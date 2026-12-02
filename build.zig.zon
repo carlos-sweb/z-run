@@ -14,8 +14,8 @@
     },
     .dependencies = .{
         .zinterpreter = .{
-            .url = "git+https://github.com/carlos-sweb/z-interpreter#ed1d43507ad69d669fc6161dedb12bc6e62a412d",
-            .hash = "zinterpreter-0.4.19-xWdFayM2NACqBSQEdlrL57Zqatfj5zVZIza-RkdcUyfy",
+            .url = "git+https://github.com/carlos-sweb/z-interpreter#b5891f3c9dd8266994315447ea68e1aaf80b6888",
+            .hash = "zinterpreter-0.4.19-xWdFayS5NAAiryL96_9enLGBOj4LAtTzr60LoVJXIv4u",
         },
         .zvalue = .{
             .url = "https://github.com/carlos-sweb/z-value/archive/refs/tags/v0.1.9.tar.gz",
