@@ -14,20 +14,20 @@
     },
     .dependencies = .{
         .zinterpreter = .{
-            .url = "git+https://github.com/carlos-sweb/z-interpreter#31c7c4393ad2a9819f6163e9b3ede6f45cdd5c32",
-            .hash = "zinterpreter-0.4.19-xWdFa6CDMwBcvxFOjybb3BZkxlU8JKhDCa1DKS-acDge",
+            .url = "git+https://github.com/carlos-sweb/z-interpreter#dd1535af3dbf5f591341cfaa27af5f6260b60a2c",
+            .hash = "zinterpreter-0.4.19-xWdFa7PmMwBmouWAxWFErP9DgxbaxlMaUl2Mrb7KYJj_",
         },
         .zvalue = .{
-            .url = "https://github.com/carlos-sweb/z-value/archive/refs/tags/v0.1.8.tar.gz",
-            .hash = "zvalue-0.1.0-DI9AtW7EAQAq-wX4fElt0lgoUV1InWllJmKoigzztECo",
+            .url = "https://github.com/carlos-sweb/z-value/archive/refs/tags/v0.1.9.tar.gz",
+            .hash = "zvalue-0.1.0-DI9AtXHMAQDQ2EwmVLh-Lnm8r4yXUZ-5EB1jwADvzRd1",
         },
         .zyaml = .{
-            .url = "https://github.com/carlos-sweb/z-yaml/archive/refs/tags/v0.2.7.tar.gz",
-            .hash = "zyaml-0.1.0-XOM84sH1AAAHyYP-XeQjCQP_gXCoXHm9sUQlJWwnnqoA",
+            .url = "https://github.com/carlos-sweb/z-yaml/archive/refs/tags/v0.2.8.tar.gz",
+            .hash = "zyaml-0.1.0-XOM84sH1AADJSL6gAmsb2i_Lq76VvaYd1x8wxUQ6pSO3",
         },
         .ztoml = .{
-            .url = "https://github.com/carlos-sweb/z-toml/archive/refs/tags/v0.2.7.tar.gz",
-            .hash = "ztoml-0.1.0-uwXZ6NThAACPvNKJtP1Kqa5vSR-gEguWA3Syhubp5msP",
+            .url = "https://github.com/carlos-sweb/z-toml/archive/refs/tags/v0.2.8.tar.gz",
+            .hash = "ztoml-0.1.0-uwXZ6NThAACiLhTR0-SZXAfLMD5nAgg9YQIs0RrKk2-4",
         },
         .zuuid = .{
             .url = "https://github.com/carlos-sweb/z-uuid/archive/refs/tags/1.0.0.tar.gz",
@@ -42,8 +42,8 @@
             .hash = "zargs-0.1.0-PvR7OLAkAQAl6DabyEwAdil8uPoqiDaMAq8arTsG0OBt",
         },
         .zjson = .{
-            .url = "git+https://github.com/carlos-sweb/z-json?ref=v0.1.7#0664e320bf0f819dac087d21c869d97e54bc3f3e",
-            .hash = "zjson-0.1.0-HTnR70G_AACE7F4ErEGCV35QyRcfoCIF7ijCc4lXcQYF",
+            .url = "https://github.com/carlos-sweb/z-json/archive/refs/tags/v0.1.9.tar.gz",
+            .hash = "zjson-0.1.0-HTnR7xTAAAB1-NTH5u72t0NrGkz5Ufg0WMeXIrRQ102k",
         },
     },
 }
