@@ -55,10 +55,11 @@ pub fn main(init: std.process.Init) !u8 {
     // `tryReadEmbeddedPayload`'s doc comment.
     if (try zrun.payload.tryReadEmbeddedPayload(io, gpa)) |source| {
         defer gpa.free(source);
-        var payload_args_it = std.process.Args.Iterator.init(init.minimal.args);
+        var payload_args_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, arena);
+        defer payload_args_it.deinit();
         _ = payload_args_it.skip(); // argv[0]
         var script_args: std.ArrayList([]const u8) = .empty;
-        while (payload_args_it.next()) |a| try script_args.append(arena, a);
+        while (payload_args_it.next()) |a| try script_args.append(arena, try arena.dupe(u8, a));
 
         var interp = try zinterpreter.Interpreter.init(gpa, stdout);
         interp.console_error_writer = stderr;
@@ -87,21 +88,23 @@ pub fn main(init: std.process.Init) !u8 {
     // `z-run ./compile` or `z-run -- compile` (documented narrowing, see
     // `~/.plans/z-run-compile-a2.md`).
     {
-        var peek_it = std.process.Args.Iterator.init(init.minimal.args);
+        var peek_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, arena);
+        defer peek_it.deinit();
         _ = peek_it.skip(); // argv[0]
         if (peek_it.next()) |first| {
             if (std.mem.eql(u8, first, "compile")) {
                 var rest: std.ArrayList([:0]const u8) = .empty;
-                while (peek_it.next()) |a| try rest.append(arena, a);
+                while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
                 return zrun.compile_cmd.run(gpa, io, stdout, stderr, rest.items);
             }
         }
     }
 
-    var argv_it = std.process.Args.Iterator.init(init.minimal.args);
+    var argv_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, arena);
+    defer argv_it.deinit();
     _ = argv_it.skip(); // argv[0]
     var argv_rest: std.ArrayList([:0]const u8) = .empty;
-    while (argv_it.next()) |a| try argv_rest.append(arena, a);
+    while (argv_it.next()) |a| try argv_rest.append(arena, try arena.dupeSentinel(u8, a, 0));
 
     const args = try zrun.cli_args.parse(arena, argv_rest.items) orelse {
         try stderr.writeAll(usage_text);

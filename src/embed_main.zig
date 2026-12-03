@@ -22,10 +22,11 @@ pub fn main(init: std.process.Init) !u8 {
     const stderr = &stderr_writer.interface;
 
     // No script-path argument here: every argv[1..] is a script arg.
-    var args_it = std.process.Args.Iterator.init(init.minimal.args);
+    var args_it = try std.process.Args.Iterator.initAllocator(init.minimal.args, arena);
+    defer args_it.deinit();
     _ = args_it.skip(); // argv[0]
     var script_args: std.ArrayList([]const u8) = .empty;
-    while (args_it.next()) |a| try script_args.append(arena, a);
+    while (args_it.next()) |a| try script_args.append(arena, try arena.dupe(u8, a));
 
     var stdout_buf: [4096]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buf);
