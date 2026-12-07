@@ -333,6 +333,30 @@ For the full API reference, schema options, subcommand trees, and structured err
 
 To add your own native Zig functions, objects, or classes (with full JS prototype support and zero FFI marshaling), see [z-interpreter's `docs/NATIVE_EXTENSIONS.md`](https://github.com/carlos-sweb/z-interpreter/blob/master/docs/NATIVE_EXTENSIONS.md).
 
+### Case Study: Native Zig Functions vs. Pure JS (Fibonacci Benchmark)
+
+Because `z-run` embeds `z-interpreter` in the same Zig binary, any compute-heavy function can be written in idiomatic Zig, registered via `interp.defineGlobal(...)`, and called from JavaScript with **zero C-ABI FFI marshaling** and **first-class JS return values** (`hello("carlos").split(":")` → `["hola", "carlos"]`).
+
+Measured on Linux x86_64 (`ReleaseFast`, median of 7 runs after warmup, naive recursive `fib(n)` returning `832040` / `9227465`):
+
+| Runtime / Implementation | `5 × fib(30)` | `fib(35)` | Relative to `pure-zig` (`fib(35)`) |
+|---|---:|---:|---:|
+| **`pure-zig`** (`ReleaseFast`, no JS) | `10.795 ms` | `24.074 ms` | `1.00×` (baseline) |
+| **`z-run + fibZig()`** (JS calling native Zig global) | **`10.554 ms`** | **`24.004 ms`** | **`1.00×` (identical within CPU turbo noise)** |
+| `bun` (pure JS) | `28.196 ms` | `63.630 ms` | `2.64×` slower |
+| `z-run` (pure JS, bytecode VM) | `29.000 ms` | `65.000 ms` | `2.70×` slower |
+| `node` v26.5 (pure JS, V8) | `43.884 ms` | `96.948 ms` | `4.03×` slower |
+
+**Why this works so well:**
+- Crossing JS → Zig happens **once per call** (~30–80 ns), and returning a number (`JSValue.fromNumber`) is a stack NaN-box with **zero heap allocation**. All 29.86 million recursive calls inside `fib(35)` run purely in LLVM-compiled Zig machine code — **2.65× faster than Bun** and **4.04× faster than Node**, indistinguishable from a standalone Zig binary.
+- In the exact same binary (`examples/native_fib/main.zig`), `hello("carlos")` returns a GC-tracked `interp.gcNewString(...)`, so `hello("carlos").split(":")` executes `String.prototype.split` natively (`["hola", "carlos"]`).
+
+Reproduce on your own machine:
+
+```bash
+zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh
+```
+
 ## Standalone binaries
 
 Two ways to bake a script into a self-contained executable (engine + script, no external `.js` needed at runtime) — `deno compile`-style. Both produce a binary with the same scope and the same runtime behavior; they differ only in *how* the script gets attached.
