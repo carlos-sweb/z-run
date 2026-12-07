@@ -1,6 +1,6 @@
 .{
     .name = .zrun,
-    .version = "0.1.10",
+    .version = "0.1.11",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x8af1e23654497736,
     .description = "Minimal script runtime (CLI + synchronous fs bindings) for the z-* ECMAScript engine",
@@ -14,8 +14,8 @@
     },
     .dependencies = .{
         .zinterpreter = .{
-            .url = "https://github.com/carlos-sweb/z-interpreter/archive/refs/tags/v0.4.26.tar.gz",
-            .hash = "zinterpreter-0.4.26-xWdFa_kvOQCpaHODIRXOBst8nTJtEFG1fF4SYo0TlJ3o",
+            .url = "https://github.com/carlos-sweb/z-interpreter/archive/refs/tags/v0.4.27.tar.gz",
+            .hash = "zinterpreter-0.4.27-xWdFa0MlOgAAmz-MpTcPf_bQfZbnqwciywByuNwL9mHc",
         },
         .zvalue = .{
             .url = "https://github.com/carlos-sweb/z-value/archive/refs/tags/v0.1.13.tar.gz",
@@ -30,8 +30,8 @@
             .hash = "zcrypto-0.1.0-A1KWhWZ5AAA1Nj-yoFDEzt7w7nmsGHxAHwwiOwRIQRv8",
         },
         .zargs = .{
-            .url = "https://github.com/carlos-sweb/z-args/archive/refs/tags/v0.1.0.tar.gz",
-            .hash = "zargs-0.1.0-PvR7OLAkAQAl6DabyEwAdil8uPoqiDaMAq8arTsG0OBt",
+            .url = "https://github.com/carlos-sweb/z-args/archive/refs/tags/v0.2.0.tar.gz",
+            .hash = "zargs-0.2.0-PvR7OCadAQAKGyKmu9oOkm134SD6-Htay7GMct7ab1lu",
         },
         .zjson = .{
             .url = "https://github.com/carlos-sweb/z-json/archive/refs/tags/v0.2.0.tar.gz",

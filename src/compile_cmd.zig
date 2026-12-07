@@ -19,10 +19,31 @@ const payload = @import("payload.zig");
 const CompileCli = struct {
     output: Declarative.Flag([]const u8, .{ .short = 'o', .long = "output", .help = "Output binary path" }),
     force: Declarative.Flag(bool, .{ .short = 'f', .long = "force", .help = "Overwrite the output if it already exists", .default = false }),
+    help: Declarative.Flag(bool, .{ .short = 'h', .long = "help", .help = "Print this help and exit", .default = false }),
     script: Declarative.Positional([]const u8, .{ .help = "Script to bake into the binary" }),
 };
 
 const usage_banner = "Usage: z-run compile <script.js> -o <output> [-f|--force]";
+
+fn wantsHelp(args: []const [:0]const u8) bool {
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = std.mem.sliceTo(args[i], 0);
+        if (std.mem.eql(u8, a, "--")) return false;
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) return true;
+        if (std.mem.eql(u8, a, "-o") or std.mem.eql(u8, a, "--output")) {
+            i += 1;
+            continue;
+        }
+        if (a.len > 2 and a[0] == '-' and a[1] != '-') {
+            for (a[1..]) |ch| {
+                if (ch == 'o') break;
+                if (ch == 'h') return true;
+            }
+        }
+    }
+    return false;
+}
 
 /// `args` is argv AFTER the leading "compile" token (already consumed by
 /// the caller). Resolves the running executable's own path and delegates
@@ -49,6 +70,14 @@ pub fn runWithExePath(
     self_exe_path: []const u8,
     args: []const [:0]const u8,
 ) !u8 {
+    if (wantsHelp(args)) {
+        const usage = try Declarative.usageAlloc(CompileCli, gpa, usage_banner);
+        defer gpa.free(usage);
+        try stdout.writeAll(usage);
+        try stdout.flush();
+        return 0;
+    }
+
     var diag: Declarative.Diagnostics = .{};
     const cli = Declarative.parseStruct(CompileCli, gpa, args, &diag) catch |err| {
         try stderr.print("z-run compile: {t}", .{err});

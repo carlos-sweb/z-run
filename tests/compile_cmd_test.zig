@@ -144,3 +144,17 @@ test "without --force an existing output is left untouched; --force overwrites i
     try testing.expect(read_back != null);
     try testing.expectEqualStrings("1", read_back.?);
 }
+
+test "compile -h and --help print usage to stdout with exit code 0" {
+    const io = testing.io;
+    inline for ([_][:0]const u8{ "-h", "--help" }) |flag| {
+        var w = Writers.init();
+        defer w.deinit();
+        const args = [_][:0]const u8{flag};
+        const code = try compile_cmd.runWithExePath(testing.allocator, io, &w.stdout.writer, &w.stderr.writer, "/nonexistent/z-run", &args);
+        try testing.expectEqual(@as(u8, 0), code);
+        try testing.expectEqualStrings("", w.stderr.written());
+        try testing.expect(std.mem.indexOf(u8, w.stdout.written(), "Usage: z-run compile") != null);
+        try testing.expect(std.mem.indexOf(u8, w.stdout.written(), "--help") != null);
+    }
+}

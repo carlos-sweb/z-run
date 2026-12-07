@@ -11,7 +11,7 @@ pub fn build(b: *std.Build) void {
     // gated by the `crypto` master switch (see `enable_crypto_*` below).
     const enable_yaml = b.option(bool, "yaml", "Enable the YAML global (YAML.parse/stringify)") orelse true;
     const enable_toml = b.option(bool, "toml", "Enable the TOML global (TOML.parse/stringify)") orelse true;
-    const enable_args = b.option(bool, "args", "Enable the os.argsParser.* namespace (z-args' Simple tier)") orelse true;
+    const enable_args = b.option(bool, "args", "Enable the ParseArgs global (Tiers 1-4) and os.argsParser.*") orelse true;
     const enable_crypto = b.option(bool, "crypto", "Enable the os.crypto.* namespace (master switch)") orelse true;
     const enable_crypto_uuid = enable_crypto and (b.option(bool, "crypto-uuid", "Enable os.crypto.uuid.*") orelse true);
     const enable_crypto_random = enable_crypto and (b.option(bool, "crypto-random", "Enable os.crypto.random.*") orelse true);
@@ -44,6 +44,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .toml = enable_toml,
         .yaml = enable_yaml,
+        .args = enable_args,
     });
     const zinterpreter_module = zinterpreter_dep.module("zinterpreter");
 
@@ -63,8 +64,7 @@ pub fn build(b: *std.Build) void {
     // conditionally-fetched siblings below): `compile_cmd.zig` (the
     // `z-run compile` subcommand) always needs its Declarative tier,
     // independent of `-Dargs` -- that flag only gates the JS-visible
-    // `os.argsParser.*` surface (see `args_globals.zig`'s own
-    // `if (comptime !build_options.enable_args) return;` guard).
+    // `ParseArgs` global and `os.argsParser.*` alias (see `args_globals.zig`).
     const zargs_dep = b.dependency("zargs", .{ .target = target, .optimize = optimize });
     zrun_module.addImport("zargs", zargs_dep.module("zargs"));
 

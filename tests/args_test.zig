@@ -115,3 +115,50 @@ test "os.argsParser.simple rejects a spec with neither short nor long" {
     );
     try testing.expectEqualStrings("TypeError\n", ctx.allocating.written());
 }
+
+test "ParseArgs global is installed and exposes Tiers 1-4 alongside os.argsParser.simple shim" {
+    var ctx = try Ctx.init();
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\const t1a = JSON.stringify(os.argsParser.simple(['-v'], [{ short: 'v', long: 'verbose' }]));
+        \\const t1b = JSON.stringify(ParseArgs.simple(['-v'], [{ short: 'v', long: 'verbose' }]));
+        \\console.log(typeof ParseArgs, t1a === t1b);
+        \\
+        \\// Tier 2: fluent Builder
+        \\const b = new ParseArgs('Usage: app [opts]')
+        \\  .flag('verbose', { short: 'v' })
+        \\  .option('port', { short: 'p' });
+        \\const br = b.parse(['-v', '-p', '8080', 'src.js']);
+        \\console.log(br.flags.verbose, br.options.port, br.positionals.join(','));
+        \\
+        \\// Tier 3: Schema (declarative)
+        \\const sr = ParseArgs.parse(['--port', '3000', '--no-color', 'index.js'], {
+        \\  flags: {
+        \\    port: { type: 'int', default: 8080 },
+        \\    color: { type: 'boolean', default: true },
+        \\  },
+        \\  positionals: [{ name: 'entry', type: 'string', required: true }],
+        \\});
+        \\console.log(sr.values.port, sr.values.color, sr.positionals.entry);
+        \\
+        \\// Tier 4: Commands
+        \\const out = ParseArgs.run(['b', '--release', 'app.js'], {
+        \\  name: 'cli',
+        \\  commands: [{
+        \\    name: 'build',
+        \\    alias: 'b',
+        \\    flags: { release: { type: 'boolean', default: false } },
+        \\    positionals: [{ name: 'file', type: 'string', required: true }],
+        \\    action(c) { return `${c.command}:${c.values.release}:${c.positionals.file}`; },
+        \\  }],
+        \\});
+        \\console.log(out);
+    );
+    try testing.expectEqualStrings(
+        \\function true
+        \\true 8080 src.js
+        \\3000 false index.js
+        \\build:true:app.js
+        \\
+    , ctx.allocating.written());
+}
