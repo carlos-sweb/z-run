@@ -49,9 +49,20 @@ test "YAML.parse failure is a catchable SyntaxError" {
     var ctx = try Ctx.init();
     defer ctx.deinit();
     _ = try ctx.interp.run(
-        \\try { YAML.parse("a: &x 1"); } catch (e) { console.log(e.name); }
+        \\try { YAML.parse("a:\n\tb: 1"); } catch (e) { console.log(e.name); }
     );
     try testing.expectEqualStrings("SyntaxError\n", ctx.allocating.written());
+}
+
+test "YAML 1.2 block scalars, anchors/merge keys, and YAML.parseAll" {
+    var ctx = try Ctx.init();
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\const cfg = YAML.parse("base: &b\n  port: 8080\nsvc:\n  <<: *b\n  host: localhost\nscript: |-\n  echo hi\n");
+        \\const docs = YAML.parseAll("---\na: 1\n---\nb: 2\n");
+        \\console.log(cfg.svc.host, cfg.svc.port, cfg.script, docs.length, docs[1].b);
+    );
+    try testing.expectEqualStrings("localhost 8080 echo hi 2 2\n", ctx.allocating.written());
 }
 
 test "reading a .yaml config file end-to-end with os.readFile" {

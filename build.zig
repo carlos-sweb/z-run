@@ -43,6 +43,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
         .toml = enable_toml,
+        .yaml = enable_yaml,
     });
     const zinterpreter_module = zinterpreter_dep.module("zinterpreter");
 
@@ -72,10 +73,6 @@ pub fn build(b: *std.Build) void {
     // top of the corresponding `*_globals.zig install()` means the
     // disabled module's import is never referenced, so it's fine for it
     // to not exist in the import table at all.
-    if (enable_yaml) {
-        const zyaml_dep = b.dependency("zyaml", .{ .target = target, .optimize = optimize });
-        zrun_module.addImport("zyaml", zyaml_dep.module("zyaml"));
-    }
     if (enable_crypto_uuid) {
         const zuuid_dep = b.dependency("zuuid", .{ .target = target, .optimize = optimize });
         zrun_module.addImport("zuuid", zuuid_dep.module("zuuid"));
