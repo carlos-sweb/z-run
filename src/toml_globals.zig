@@ -1,9 +1,8 @@
 //! The `TOML` global -- a z-run host binding (like `os`/`YAML`), NOT part
 //! of z-interpreter's core: TOML isn't ECMA-262, so it doesn't belong in
-//! the engine. Backed by z-toml, a pure-Zig subset parser/stringifier
-//! over JSValue (see its README for the exact scope: tables, arrays of
-//! tables, dotted keys, inline tables, single-line strings, int/float/
-//! bool -- no multi-line strings, no native date-time typing).
+//! the engine. Backed by z-toml, a pure-Zig SIMD-accelerated TOML 1.0.0
+//! compliant parser/stringifier over JSValue (dates/times are exposed as
+//! RFC 3339 JS strings).
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const build_options = @import("build_options");

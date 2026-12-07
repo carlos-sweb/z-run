@@ -1,6 +1,6 @@
 .{
     .name = .zrun,
-    .version = "0.1.7",
+    .version = "0.1.8",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x8af1e23654497736,
     .description = "Minimal script runtime (CLI + synchronous fs bindings) for the z-* ECMAScript engine",
@@ -26,8 +26,8 @@
             .hash = "zyaml-0.1.0-XOM84sL1AABPH2n219sdXc3ON-mB33buuRmsZrOYVpSH",
         },
         .ztoml = .{
-            .url = "https://github.com/carlos-sweb/z-toml/archive/refs/tags/v0.2.12.tar.gz",
-            .hash = "ztoml-0.1.0-uwXZ6NXhAAAidOamgG1FWlmVgpauyJ2Ef_dRfcCIPzAT",
+            .url = "https://github.com/carlos-sweb/z-toml/archive/refs/tags/v0.3.0.tar.gz",
+            .hash = "ztoml-0.3.0-uwXZ6BA_BADvjapa-lOvEpHOgdVkObFwHHiMYlipVhkx",
         },
         .zuuid = .{
             .url = "https://github.com/carlos-sweb/z-uuid/archive/refs/tags/1.0.0.tar.gz",
