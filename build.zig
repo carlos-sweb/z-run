@@ -39,7 +39,11 @@ pub fn build(b: *std.Build) void {
     feature_options.addOption(bool, "enable_crypto_jws", enable_crypto_jws);
     const build_options_module = feature_options.createModule();
 
-    const zinterpreter_dep = b.dependency("zinterpreter", .{ .target = target, .optimize = optimize });
+    const zinterpreter_dep = b.dependency("zinterpreter", .{
+        .target = target,
+        .optimize = optimize,
+        .toml = enable_toml,
+    });
     const zinterpreter_module = zinterpreter_dep.module("zinterpreter");
 
     const zvalue_dep = b.dependency("zvalue", .{ .target = target, .optimize = optimize });
@@ -71,10 +75,6 @@ pub fn build(b: *std.Build) void {
     if (enable_yaml) {
         const zyaml_dep = b.dependency("zyaml", .{ .target = target, .optimize = optimize });
         zrun_module.addImport("zyaml", zyaml_dep.module("zyaml"));
-    }
-    if (enable_toml) {
-        const ztoml_dep = b.dependency("ztoml", .{ .target = target, .optimize = optimize });
-        zrun_module.addImport("ztoml", ztoml_dep.module("ztoml"));
     }
     if (enable_crypto_uuid) {
         const zuuid_dep = b.dependency("zuuid", .{ .target = target, .optimize = optimize });
