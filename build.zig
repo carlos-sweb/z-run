@@ -12,6 +12,7 @@ pub fn build(b: *std.Build) void {
     const enable_yaml = b.option(bool, "yaml", "Enable the YAML global (YAML.parse/stringify)") orelse true;
     const enable_toml = b.option(bool, "toml", "Enable the TOML global (TOML.parse/stringify)") orelse true;
     const enable_args = b.option(bool, "args", "Enable the ParseArgs global (Tiers 1-4) and os.argsParser.*") orelse true;
+    const enable_voca = b.option(bool, "voca", "Enable the Voca global (voca.js string API via z-voca)") orelse true;
     const enable_crypto = b.option(bool, "crypto", "Enable the os.crypto.* namespace (master switch)") orelse true;
     const enable_crypto_uuid = enable_crypto and (b.option(bool, "crypto-uuid", "Enable os.crypto.uuid.*") orelse true);
     const enable_crypto_random = enable_crypto and (b.option(bool, "crypto-random", "Enable os.crypto.random.*") orelse true);
@@ -27,6 +28,7 @@ pub fn build(b: *std.Build) void {
     feature_options.addOption(bool, "enable_yaml", enable_yaml);
     feature_options.addOption(bool, "enable_toml", enable_toml);
     feature_options.addOption(bool, "enable_args", enable_args);
+    feature_options.addOption(bool, "enable_voca", enable_voca);
     feature_options.addOption(bool, "enable_crypto", enable_crypto);
     feature_options.addOption(bool, "enable_crypto_uuid", enable_crypto_uuid);
     feature_options.addOption(bool, "enable_crypto_random", enable_crypto_random);
@@ -45,6 +47,7 @@ pub fn build(b: *std.Build) void {
         .toml = enable_toml,
         .yaml = enable_yaml,
         .args = enable_args,
+        .voca = enable_voca,
     });
     const zinterpreter_module = zinterpreter_dep.module("zinterpreter");
 
@@ -149,6 +152,7 @@ pub fn build(b: *std.Build) void {
         "tests/toml_test.zig",
         "tests/crypto_test.zig",
         "tests/args_test.zig",
+        "tests/voca_test.zig",
         "tests/payload_test.zig",
         "tests/compile_cmd_test.zig",
         "tests/cli_args_test.zig",

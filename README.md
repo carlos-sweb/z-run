@@ -160,18 +160,19 @@ $ z-run count-words.js notes.txt
 
 ## Compile-time feature flags
 
-`os.crypto`/`os.argsParser`/`ParseArgs`/`YAML`/`TOML` are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
+`os.crypto`/`os.argsParser`/`ParseArgs`/`Voca`/`YAML`/`TOML` are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`/`z-voca`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
 
 ```bash
 zig build install -Dyaml=false -Dtoml=false      # drop the YAML/TOML globals entirely
 zig build install -Dargs=false                    # drop ParseArgs and os.argsParser.* entirely
+zig build install -Dvoca=false                    # drop the Voca global entirely
 zig build install -Dcrypto=false                  # drop os.crypto.* entirely
 zig build install -Dcrypto-uuid=false              # keep os.crypto.* but forget os.crypto.uuid.*
 ```
 
 Finer sub-namespace flags exist within `crypto`, each implicitly ANDed with the `-Dcrypto` master switch: `-Dcrypto-uuid`, `-Dcrypto-random`, `-Dcrypto-hash`, `-Dcrypto-hmac`, `-Dcrypto-aead`, `-Dcrypto-password`, `-Dcrypto-base32`, `-Dcrypto-totp`, `-Dcrypto-jws`. Run `zig build --help` for the full, self-documenting list.
 
-## Library reference: YAML, TOML, os.crypto, ParseArgs
+## Library reference: YAML, TOML, os.crypto, ParseArgs, Voca
 
 Every function below is runnable as-is against `z-run script.js`. Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) don't support `Array.from`/spread yet (a known engine gap — index/`.length` work fine), so the examples read them back with a plain index loop or round-trip them through `os.crypto.base32.encode` for a printable form.
 
@@ -330,6 +331,20 @@ true 3000 app.js
 (the `--` is z-run's own flag terminator, not the script's — see Usage above; without it, `-v` would be parsed as z-run's `--version` instead of reaching `os.args`. Standalone binaries built with `z-run compile` pass every argument straight into `os.args` without needing `--`.)
 
 For the full API reference, schema options, subcommand trees, and structured error codes (`e.code`), see [z-interpreter's `docs/PARSE_ARGS.md`](https://github.com/carlos-sweb/z-interpreter/blob/master/docs/PARSE_ARGS.md).
+
+### `Voca` — `voca.js`-compatible string utilities
+
+Enabled by default via `-Dvoca=true` (provided natively by `z-interpreter` on top of [z-voca](https://github.com/carlos-sweb/z-voca) v0.2.0). Exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), `Voca.version`, and fluent chaining via `Voca.chain(str)`:
+
+```js
+Voca.slugify('Café del Mar!');                       // "cafe-del-mar"
+Voca.camelCase('bird flight');                       // "birdFlight"
+Voca.sprintf('%s has %d apples (%.1f kg)', 'Alex', 3, 0.5);
+// "Alex has 3 apples (0.5 kg)"
+Voca.countWhere('hola!', (c) => Voca.isAlpha(c));    // 4
+Voca.chain('  Hello World!  ').trim().kebabCase().value();
+// "hello-world"
+```
 
 To add your own native Zig functions, objects, or classes (with full JS prototype support and zero FFI marshaling), see [z-interpreter's `docs/NATIVE_EXTENSIONS.md`](https://github.com/carlos-sweb/z-interpreter/blob/master/docs/NATIVE_EXTENSIONS.md).
 
