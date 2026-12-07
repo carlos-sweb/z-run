@@ -331,6 +331,8 @@ true 3000 app.js
 
 For the full API reference, schema options, subcommand trees, and structured error codes (`e.code`), see [z-interpreter's `docs/PARSE_ARGS.md`](https://github.com/carlos-sweb/z-interpreter/blob/master/docs/PARSE_ARGS.md).
 
+To add your own native Zig functions, objects, or classes (with full JS prototype support and zero FFI marshaling), see [z-interpreter's `docs/NATIVE_EXTENSIONS.md`](https://github.com/carlos-sweb/z-interpreter/blob/master/docs/NATIVE_EXTENSIONS.md).
+
 ## Standalone binaries
 
 Two ways to bake a script into a self-contained executable (engine + script, no external `.js` needed at runtime) — `deno compile`-style. Both produce a binary with the same scope and the same runtime behavior; they differ only in *how* the script gets attached.
