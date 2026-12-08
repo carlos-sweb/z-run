@@ -25,6 +25,9 @@ const usage_text =
     \\  -h, --help          print this help and exit
     \\  --engine=<eng>      execution engine: bytecode (default), ast, or tree
     \\  --disasm            print bytecode disassembly before execution
+    \\  --preload <file>    evaluate <file> as a script before running the target
+    \\  --module            force ES Module goal symbol for <script.js>
+    \\  --script            force classic Script goal symbol for <script.js>
     \\  --                  treat every following argument as positional
     \\
     \\with no script and no -e, starts a REPL.
@@ -127,7 +130,7 @@ pub fn main(init: std.process.Init) !u8 {
             const script_path = args.script_path.?;
             // Existence check up front for a clean CLI error (the loader's
             // not-found becomes a JS-level error otherwise).
-            _ = std.Io.Dir.cwd().readFileAlloc(io, script_path, arena, max_script_bytes) catch |err| {
+            const script_source = std.Io.Dir.cwd().readFileAlloc(io, script_path, arena, max_script_bytes) catch |err| {
                 try stderr.print("z-run: {t}: cannot open '{s}'\n", .{ err, script_path });
                 try stderr.flush();
                 return 1;
@@ -144,13 +147,31 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            // Every script runs as a module (the engine is always-strict, so
-            // a script with no imports behaves identically) -- import/export
-            // just work, resolved relative to each file.
             var loader_ctx = zrun.LoaderCtx{ .io = io };
             interp.setModuleLoader(zrun.loader(&loader_ctx));
 
-            _ = interp.runModule(script_path) catch |err| {
+            for (args.preloads) |preload_path| {
+                const preload_src = std.Io.Dir.cwd().readFileAlloc(io, preload_path, arena, max_script_bytes) catch |err| {
+                    try stderr.print("z-run: {t}: cannot open preload '{s}'\n", .{ err, preload_path });
+                    try stderr.flush();
+                    return 1;
+                };
+                _ = interp.runPreload(preload_src) catch |err| {
+                    try stdout.flush();
+                    try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
+                    try stderr.flush();
+                    return 1;
+                };
+            }
+
+            const exec_res = if (args.force_module)
+                interp.runModuleStrict(script_path)
+            else if (args.force_script)
+                interp.runScriptFile(script_path, script_source)
+            else
+                interp.runModule(script_path);
+
+            _ = exec_res catch |err| {
                 // console output emitted before the failure must still land,
                 // in order, before the error report.
                 try stdout.flush();

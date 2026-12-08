@@ -29,6 +29,9 @@ pub const Args = struct {
     print_result: bool = false,
     engine: Engine = .bytecode,
     disasm: bool = false,
+    force_module: bool = false,
+    force_script: bool = false,
+    preloads: [][]const u8 = &.{},
     script_path: ?[]const u8 = null,
     script_args: [][]const u8,
 };
@@ -40,6 +43,9 @@ const specs = [_]Simple.OptionSpec{
     .{ .short = 'p', .long = "print", .kind = .flag },
     .{ .short = null, .long = "engine", .kind = .value },
     .{ .short = null, .long = "disasm", .kind = .flag },
+    .{ .short = null, .long = "module", .kind = .flag },
+    .{ .short = null, .long = "script", .kind = .flag },
+    .{ .short = null, .long = "preload", .kind = .value },
 };
 
 /// `args` is argv WITHOUT the program name (`argv[0]` already skipped by
@@ -55,6 +61,9 @@ pub fn parse(arena: Allocator, args: []const [:0]const u8) !?Args {
     var print_result = false;
     var engine: Engine = .bytecode;
     var disasm = false;
+    var force_module = false;
+    var force_script = false;
+    var preloads: std.ArrayList([]const u8) = .empty;
     var script_path: ?[]const u8 = null;
     var script_args: std.ArrayList([]const u8) = .empty;
 
@@ -68,6 +77,8 @@ pub fn parse(arena: Allocator, args: []const [:0]const u8) !?Args {
                 if (f.short == 'p') print_result = true;
                 if (f.long) |l| {
                     if (std.mem.eql(u8, l, "disasm")) disasm = true;
+                    if (std.mem.eql(u8, l, "module")) force_module = true;
+                    if (std.mem.eql(u8, l, "script")) force_script = true;
                 }
             },
             .option => |o| {
@@ -81,6 +92,8 @@ pub fn parse(arena: Allocator, args: []const [:0]const u8) !?Args {
                         } else {
                             return null;
                         }
+                    } else if (std.mem.eql(u8, l, "preload")) {
+                        try preloads.append(arena, o.value);
                     }
                 }
             },
@@ -108,6 +121,9 @@ pub fn parse(arena: Allocator, args: []const [:0]const u8) !?Args {
         .print_result = print_result,
         .engine = engine,
         .disasm = disasm,
+        .force_module = force_module,
+        .force_script = force_script,
+        .preloads = preloads.items,
         .script_path = script_path,
         .script_args = script_args.items,
     };
