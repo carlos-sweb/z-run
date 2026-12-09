@@ -11,7 +11,7 @@ z-run script.js data.json --verbose
 
 ## Design: the QuickJS cut
 
-The split copies QuickJS's engine/runtime boundary deliberately: [z-interpreter](https://github.com/carlos-sweb/z-interpreter) (the engine) knows nothing about files, processes, or event loops — its one concession to hosts is `Interpreter.defineGlobal`. Everything OS-flavored lives here, installed as an `os` global (like `console`/`Math`; these become ES modules when the engine grows `import`, roadmap item 14):
+The split copies QuickJS's engine/runtime boundary deliberately: [z-interpreter](https://github.com/carlos-sweb/z-interpreter) (the engine) knows nothing about files or processes — its host boundary is `Interpreter.defineGlobal` and `Interpreter.setModuleLoader`. Everything OS-flavored lives here, installed as an `os` global (like `console`/`Math`), while user files can use standard relative ES Module `import`/`export`:
 
 - **`os.readFile(path)`** → string. Failures are *catchable JS errors* naming the path (`try { os.readFile(p) } catch (e) { ... }`).
 - **`os.writeFile(path, contents)`** — create/truncate + write.
@@ -20,26 +20,27 @@ The split copies QuickJS's engine/runtime boundary deliberately: [z-interpreter]
 
 File I/O is **synchronous**, exactly like quickjs-libc's `os` module — for the scripts a runtime like this exists to run, that's the 90% case, and it needs nothing from the async machinery. The CLI: reads the script, installs `os`, runs, flushes stdout **before** reporting any error (output emitted before a crash lands in order), and exits 0 on success / 1 on usage, parse errors, or uncaught exceptions (`Uncaught TypeError: ...` on stderr, Node-style).
 
-All file access goes through this Zig's `std.Io` interface (the `main(init: std.process.Init)` convention supplies the blocking `Threaded` implementation) — so when the event loop arrives, the same seam can host an evented backend without touching the bindings' shape.
+All file access goes through this Zig's `std.Io` interface (the `main(init: std.process.Init)` convention supplies the blocking `Threaded` implementation) — so when async file I/O arrives, the same seam can host an evented backend without touching the bindings' shape.
 
 ## What deliberately isn't here (yet)
 
-Per the project's async/runtime design (agreed 2026-07-18):
+Per the project's async/runtime design:
 
-- **Event loop, `setTimeout`, promises, async fs** — Etapa C of the roadmap. The loop will live *here* (drain-jobs-then-poll, like `qjs`'s `js_std_loop`), driving the engine's public job-queue API; promise-fs arrives as blocking syscalls on a thread pool resolving promises via macrotasks.
-- **`setReadHandler`-style fd callbacks** (stdin/pipes/sockets) — same phase.
-- ~~Modules~~ — implemented: every script now runs as an ES module (`interp.runModule`), with this repo's loader resolving **relative** specifiers (`./x.js`, `../y.js`) against each file's directory and reading through `std.Io`. Bare specifiers (`'lodash'`) are not resolved — no node_modules algorithm. `os` stays a global (it may become an importable module later).
-- ~~REPL, node-style flags (`-e`, `-p`)~~ — implemented, see Usage below. Still missing: smart multi-line continuation (an unterminated statement is just a SyntaxError on that line, not a `...` continuation prompt), Ctrl+C handling, and line editing/history (raw stdin, no readline).
+- **Async fs & `setReadHandler`-style fd callbacks** (non-blocking stdin/pipes/sockets, thread-pool file I/O). Promises, `async`/`await`, Top-Level `await`, microtask draining, and `setTimeout`/`clearTimeout` **are** implemented in the engine and run automatically via `interp.runEventLoop()`.
+- **Bare specifier resolution** (`import 'lodash'` / `node_modules`). ES Modules **are** implemented (`interp.runModule` / `--module`), including dynamic `import()`, Top-Level `await`, import attributes (`with { type: 'json' | 'text' | 'bytes' }`), `import defer`, and `import source`, resolving **relative** specifiers (`./x.js`, `../y.js`) against each file's directory via `std.Io`. `os` stays a global.
+- **Full readline REPL** — the REPL persists bindings line to line, but still lacks multi-line continuation (`...`), Ctrl+C handling, and line editing/history.
 - **Windows** — POSIX only, like the rest of the ecosystem.
 
 ## Usage
 
 Requires **Zig 0.17.0** (`mise install` uses the included toolchain pin).
 Dependencies are downloaded automatically from pinned GitHub releases with
-verified package hashes; sibling checkouts are not required. `z-interpreter`
-uses release `v0.2.1` with z-temporal `v0.2.0`; `z-value`, `z-yaml`, `z-toml`, `z-crypto`, and `z-args`
-use release `v0.1.0`.
-`z-uuid` uses release `1.0.0`, also compatible with Zig 0.17.
+verified package hashes; sibling checkouts are not required. `z-run v0.1.22`
+pins `z-interpreter v0.4.41` (with `z-temporal v0.2.9`, `z-regex v0.9.6`,
+`z-yaml v0.3.1`, `z-toml v0.3.1`, `z-voca v0.2.1`, `z-lexer v0.1.7`,
+`z-parser v0.1.14`, `z-statements v0.2.15`, `z-functions v0.2.15`),
+`z-value v0.1.14`, `z-json v0.2.1`, `z-args v0.2.0`, `z-crypto v0.1.0`,
+and `z-uuid 1.0.0`.
 
 ```bash
 zig build install          # produces zig-out/bin/z-run
@@ -47,75 +48,63 @@ zig build test             # library-level tests (real files on a tmp dir)
 ```
 
 ```bash
-z-run count-words.js notes.txt      # run a script file
+z-run count-words.js notes.txt       # run a file (auto-detects ES Module / Script)
+z-run --script legacy.js             # force classic Script goal symbol
+z-run --module app.js                # force strict ES Module goal symbol
+z-run --preload setup.js app.js      # evaluate setup.js as a script before app.js
+z-run --engine=bytecode app.js       # execution engine: bytecode (default), ast, or tree
+z-run --disasm -e "1 + 2"            # print bytecode disassembly before execution
 z-run                                # REPL (bindings persist line to line)
 z-run -e "1 + 1" -p                  # eval a code string and print the result
-z-run -e "console.log('hi')"        # eval without printing (Node's -e behavior)
+z-run -e "console.log('hi')"         # eval without printing (Node's -e behavior)
 z-run -v                             # print the version
 z-run -h                             # usage/help
 z-run script.js -- --foo             # `--` ends flag parsing; --foo lands in os.args
 z-run compile script.js -o app       # bake script.js into a standalone binary -- see "Standalone binaries" below
 ```
 
-The whole engine is available to scripts: classes, destructuring, getters/setters, closures, exceptions, `JSON`, `Math`, `Date`, hoisting/TDZ — everything z-interpreter's 663-test suite covers.
+The whole engine is available to scripts: ES2015–ES2025 core language (100% of Test262 `test/language/` including classes, private fields/methods, Stage 3 decorators, ES Modules, Top-Level `await`, dynamic `import()`, `import attributes`/`bytes`/`defer`/`source`, `using`/`await using`, Proper Tail Calls, generators/async generators), built-ins (`Temporal` 100%, `Atomics.waitAsync` + multi-threaded agents, `Proxy`, `ShadowRealm`, `ResizableArrayBuffer`/`ImmutableArrayBuffer`, `Iterator` helpers, `JSON.rawJSON`, `Uint8Array` Base64/Hex, `DisposableStack`), Bytecode VM + Baseline/OSR JIT.
 
 ## Release notes
 
-### v0.1.2
+### v0.1.22
 
-- Update z-interpreter to v0.2.1, incorporating z-temporal v0.2.0.
-- Fix four PlainTime calendar-annotation and three Instant rounding-increment
-  Test262 failures through the updated dependency.
-- The full Test262 baseline below remains the recorded v0.2.0 interpreter sweep;
-  it has not been replaced by a new full-suite measurement.
+- Bump `z-interpreter` to **v0.4.41** (`074e9bd`): ES2015 Proper Tail Calls (TCO) in both the Bytecode VM (`.tail_call`/`.tail_call_global` in-place frame reuse) and the tree-walker trampoline.
+- **Test262**: **45,636 / 45,639 PASS (99.993%, `100.0%` in `REPORT.md`)**, **3 FAIL**, **0 CRASH**, **0 TIMEOUT**, **1,742 SKIP** — **100.0% across all 28/28 `test/language/` areas** and **63/64 `test/built-ins/` areas**.
 
-### v0.1.1
+### v0.1.16 – v0.1.21
 
-- Bump z-interpreter to v0.2.0 (Zig 0.17, includes the Claude corrections:
-  ownership, GC, yield/await, prototypes, wrappers).
+- **v0.1.21** (`z-interpreter v0.4.40`): TC39 Stage 3 Decorators (`@` class and element decorators) + `break`/`continue` support in top-level script Bytecode VM (`45,606 PASS / 99.93%`).
+- **v0.1.20** (`z-interpreter v0.4.39`): Unicode 15.1.0 `Other_ID_Continue` (`U+30FB`, `U+FF65`), `UpdateExpression **`, ``new tag`tpl` ``, `async [no LT] function`, BigInt keys in object patterns, division after function/class expressions, `#x in <non-object>` `TypeError` (`45,592 PASS / 99.90%`).
+- **v0.1.19** (`z-interpreter v0.4.38`): static import attributes (`json`/`text`/`bytes`), `import defer` / `import.defer()`, `import source` / `import.source()`, `%AbstractModuleSource%` (`45,580 PASS / 99.87%`).
+- **v0.1.18** (`z-interpreter v0.4.37`): Top-Level `await` across cyclic async module graphs (`45,310 PASS / 99.28%`).
+- **v0.1.17** (`z-interpreter v0.4.36`): dynamic `import(specifier, options)` + ES2025 `with` attributes (`45,059 PASS / 98.73%`).
+- **v0.1.16** (`z-interpreter v0.4.35`): `--preload`, `--module`, `--script` CLI flags and ES Modules Core (`44,603 PASS / 97.73%`).
 
-Known regression:
+## Test262 measurement — 2026-12-09
 
-- Test262: `test/built-ins/RegExp/named-groups/lookbehind.js` now fails with
-  `SyntaxError`. Cause: v0.2.0 correctly passes the `u` flag to z-regex;
-  z-regex v0.9.1 declares `/(?<=(?<a>\w){3})f/u` as `UnsupportedFeature`.
-  Previously it passed only because the `u` flag was not propagated. This
-  exposes a z-regex limitation; forwarding the flag is a correctness fix,
-  while this test remains a reproducible PASS-to-FAIL outcome.
-- Full Test262: **31,726 PASS / 13,803 FAIL / 108 TIMEOUT / 2 CRASH /
-  1,742 SKIP**, an improvement over v0.1.0 (**29,856 PASS**). These are the
-  historical runner's 47,381-case results with 8 workers and a 5-second
-  timeout, not an ECMA-262 certification. Of the timeouts, 103 passed in
-  isolated 60-second rechecks. Both crashes also reproduced with v0.1.0.
-
-
-## Test262 baseline — 2026-10-14
-
-Current baseline: **z-interpreter v0.2.0**, Zig **0.17.0**, ReleaseFast.
-These are the raw full-sweep results from `results.jsonl`, before serial
-rechecks; recovered timeouts are not substituted into the baseline.
+Current measurement: **z-interpreter v0.4.41 (`074e9bd`)**, **z-run v0.1.22 (`1a1ec34`)**, Zig **0.17.0**, ReleaseFast.
 
 | Result | Count |
 |---|---:|
-| PASS | 31,726 |
-| FAIL | 13,803 |
-| TIMEOUT | 108 |
-| CRASH | 2 |
+| PASS | 45,636 |
+| FAIL | 3 |
+| TIMEOUT | 0 |
+| CRASH | 0 |
 | SKIP | 1,742 |
 | **Total** | **47,381** |
+| **Executed** | **45,639** |
 
-Known PASS-to-FAIL outcome:
-`test/built-ins/RegExp/named-groups/lookbehind.js`. z-regex v0.9.1 does not
-support lookbehind with captures under `u`; the interpreter now propagates
-that flag and reports the unsupported pattern as `SyntaxError`.
+Pass rate: **99.993% of executed tests** (`100.0%` in [z-test262/REPORT.md](https://github.com/carlos-sweb/z-test262/blob/master/REPORT.md); **28/28 `test/language/` areas at 100.0%**, **63/64 `test/built-ins/` areas at 100.0%**, **Temporal 4,611/4,611 at 100.0%**).
 
-Measurement: `/home/sweb/z-test262/runner.py`, scope `test/language test/built-ins`, 8 workers, 5-second timeout and a 2 GiB per-process limit.
+Remaining 3 FAILs (all in `test/built-ins/RegExp`, known `z-regex v0.9.6` limitations):
+- `test/built-ins/RegExp/S15.10.4.1_A9_T3.js`
+- `test/built-ins/RegExp/lookBehind/nested-lookaround.js`
+- `test/built-ins/RegExp/named-groups/lookbehind.js`
+
+Measurement: `z-test262/runner.py`, scope `test/language test/built-ins`, 3 workers, 5-second timeout, and a 2 GiB per-process address-space limit.
 Test262 checkout: `9e61c12835c5e4a3bdba93850427e6742c4f64c4`.
-The runner has no separately selectable UTF-16/WTF-8 modes. Its historical
-host limitations still apply; these figures are not ECMA-262 certification.
-
-Source artifacts from this run:
-`/tmp/zrun-v020-test262-20261014/{results.jsonl,report.md,transitions.md,rechecks.jsonl}`.
+`noStrict` tests (1,742) are skipped because the engine is always-strict by design. Full breakdown and progression history live in [z-test262](https://github.com/carlos-sweb/z-test262).
 
 ## Examples
 
@@ -174,7 +163,7 @@ Finer sub-namespace flags exist within `crypto`, each implicitly ANDed with the 
 
 ## Library reference: YAML, TOML, os.crypto, ParseArgs, Voca
 
-Every function below is runnable as-is against `z-run script.js`. Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) don't support `Array.from`/spread yet (a known engine gap — index/`.length` work fine), so the examples read them back with a plain index loop or round-trip them through `os.crypto.base32.encode` for a printable form.
+Every function below is runnable as-is against `z-run script.js`. Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) are full ECMA-262 `Uint8Array` instances — indexing, `.length`, `Array.from(...)`, `[...bytes]`, `.toHex()`, `.toBase64()`, and `os.crypto.base32.encode(...)` all work natively.
 
 ### YAML — `YAML.parse` / `YAML.stringify`
 
@@ -231,7 +220,9 @@ Same signature for all three (`(data) -> Uint8Array`), shown here via `base32.en
 
 ```js
 os.crypto.base32.encode(os.crypto.hash.sha256('hello'));
-// PF3UBEAULQ7SMOLJ35SZWVYGXKQ5AMCF2P2VAAWPC7NFJZ4I7QRA====
+// FTZE3OS7WCRQ4JXIHMVMLOPCTYNRMHS4D6TUEXTTAQZWFE4LTASA====
+os.crypto.hash.sha256('hello').toHex();
+// 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
 os.crypto.base32.encode(os.crypto.hash.blake3('hello'));
 ```
 
@@ -334,7 +325,7 @@ For the full API reference, schema options, subcommand trees, and structured err
 
 ### `Voca` — `voca.js`-compatible string utilities
 
-Enabled by default via `-Dvoca=true` (provided natively by `z-interpreter` on top of [z-voca](https://github.com/carlos-sweb/z-voca) v0.2.0). Exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), `Voca.version`, and fluent chaining via `Voca.chain(str)`:
+Enabled by default via `-Dvoca=true` (provided natively by `z-interpreter` on top of [z-voca](https://github.com/carlos-sweb/z-voca) v0.2.1). Exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), `Voca.version`, and fluent chaining via `Voca.chain(str)`:
 
 ```js
 Voca.slugify('Café del Mar!');                       // "cafe-del-mar"
