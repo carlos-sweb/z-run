@@ -25,6 +25,7 @@ const max_file_bytes: std.Io.Limit = .limited(256 * 1024 * 1024);
 /// `args` (script arguments as an array of strings), `exit(code)`.
 /// Call before the first `run()`.
 pub fn install(interp: *Interpreter, io: std.Io, args: []const []const u8) !void {
+    interp.host_io = io;
     const arena = interp.arena_state.allocator();
 
     const ctx = try arena.create(RunCtx);

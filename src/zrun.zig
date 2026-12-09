@@ -20,10 +20,9 @@ pub const installYaml = yaml_globals.install;
 /// Installs the `TOML` global (`TOML.parse`/`TOML.stringify`) -- same
 /// contract as `installYaml`.
 pub const installToml = toml_globals.install;
-/// Attaches `os.crypto` (`uuid`/`random`/`hash`/`hmac`/`aead`/`password`)
-/// onto the ALREADY-installed `os` global -- call after `install`, not
-/// standalone (unlike `installYaml`/`installToml`, which add their own
-/// top-level globals and don't depend on `os` existing yet).
+/// Attaches `os.crypto` (alias to the native `Crypto` global) onto the
+/// ALREADY-installed `os` global and binds `interp.host_io` -- call after
+/// `install`, not standalone.
 pub const installCrypto = crypto_globals.install;
 /// Attaches `os.argsParser` (alias to `ParseArgs.simple`) onto the
 /// ALREADY-installed `os` global -- same contract as `installCrypto`.
@@ -31,7 +30,7 @@ pub const installArgsParser = args_globals.install;
 
 /// Keep in sync with build.zig.zon's `.version` by hand -- no build-time
 /// plumbing for a single string.
-pub const version = "0.1.23";
+pub const version = "0.1.24";
 
 /// Report a pending JS exception when present; otherwise classify the Zig
 /// failure without turning resource or engine failures into SyntaxError.

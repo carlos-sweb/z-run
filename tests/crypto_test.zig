@@ -253,3 +253,13 @@ test "os.crypto.password hash/verify round-trips through real JS" {
     );
     try testing.expectEqualStrings("true true false\n", ctx.allocating.written());
 }
+
+test "Crypto global is primary and os.crypto is a direct alias" {
+    var ctx = try Ctx.init();
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\console.log(typeof Crypto, os.crypto === Crypto, Object.prototype.toString.call(Crypto));
+        \\console.log(Crypto.hash.sha256('abc').length, Crypto.uuid.v4().length);
+    );
+    try testing.expectEqualStrings("object true [object Crypto]\n32 36\n", ctx.allocating.written());
+}

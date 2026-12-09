@@ -13,16 +13,16 @@ pub fn build(b: *std.Build) void {
     const enable_toml = b.option(bool, "toml", "Enable the TOML global (TOML.parse/stringify)") orelse true;
     const enable_args = b.option(bool, "args", "Enable the ParseArgs global (Tiers 1-4) and os.argsParser.*") orelse true;
     const enable_voca = b.option(bool, "voca", "Enable the Voca global (voca.js string API via z-voca)") orelse true;
-    const enable_crypto = b.option(bool, "crypto", "Enable the os.crypto.* namespace (master switch)") orelse true;
-    const enable_crypto_uuid = enable_crypto and (b.option(bool, "crypto-uuid", "Enable os.crypto.uuid.*") orelse true);
-    const enable_crypto_random = enable_crypto and (b.option(bool, "crypto-random", "Enable os.crypto.random.*") orelse true);
-    const enable_crypto_hash = enable_crypto and (b.option(bool, "crypto-hash", "Enable os.crypto.hash.*") orelse true);
-    const enable_crypto_hmac = enable_crypto and (b.option(bool, "crypto-hmac", "Enable os.crypto.hmac.*") orelse true);
-    const enable_crypto_aead = enable_crypto and (b.option(bool, "crypto-aead", "Enable os.crypto.aead.*") orelse true);
-    const enable_crypto_password = enable_crypto and (b.option(bool, "crypto-password", "Enable os.crypto.password.*") orelse true);
-    const enable_crypto_base32 = enable_crypto and (b.option(bool, "crypto-base32", "Enable os.crypto.base32.*") orelse true);
-    const enable_crypto_totp = enable_crypto and (b.option(bool, "crypto-totp", "Enable os.crypto.totp.*") orelse true);
-    const enable_crypto_jws = enable_crypto and (b.option(bool, "crypto-jws", "Enable os.crypto.jws.*") orelse true);
+    const enable_crypto = b.option(bool, "crypto", "Enable the Crypto global and os.crypto.* alias (master switch)") orelse true;
+    const enable_crypto_uuid = (b.option(bool, "crypto-uuid", "Enable Crypto.uuid.*") orelse true) and enable_crypto;
+    const enable_crypto_random = (b.option(bool, "crypto-random", "Enable Crypto.random.*") orelse true) and enable_crypto;
+    const enable_crypto_hash = (b.option(bool, "crypto-hash", "Enable Crypto.hash.*") orelse true) and enable_crypto;
+    const enable_crypto_hmac = (b.option(bool, "crypto-hmac", "Enable Crypto.hmac.*") orelse true) and enable_crypto;
+    const enable_crypto_aead = (b.option(bool, "crypto-aead", "Enable Crypto.aead.*") orelse true) and enable_crypto;
+    const enable_crypto_password = (b.option(bool, "crypto-password", "Enable Crypto.password.*") orelse true) and enable_crypto;
+    const enable_crypto_base32 = (b.option(bool, "crypto-base32", "Enable Crypto.base32.*") orelse true) and enable_crypto;
+    const enable_crypto_totp = (b.option(bool, "crypto-totp", "Enable Crypto.totp.*") orelse true) and enable_crypto;
+    const enable_crypto_jws = (b.option(bool, "crypto-jws", "Enable Crypto.jws.*") orelse true) and enable_crypto;
 
     const feature_options = b.addOptions();
     feature_options.addOption(bool, "enable_yaml", enable_yaml);
@@ -48,6 +48,16 @@ pub fn build(b: *std.Build) void {
         .yaml = enable_yaml,
         .args = enable_args,
         .voca = enable_voca,
+        .crypto = enable_crypto,
+        .@"crypto-uuid" = enable_crypto_uuid,
+        .@"crypto-random" = enable_crypto_random,
+        .@"crypto-hash" = enable_crypto_hash,
+        .@"crypto-hmac" = enable_crypto_hmac,
+        .@"crypto-aead" = enable_crypto_aead,
+        .@"crypto-password" = enable_crypto_password,
+        .@"crypto-base32" = enable_crypto_base32,
+        .@"crypto-totp" = enable_crypto_totp,
+        .@"crypto-jws" = enable_crypto_jws,
     });
     const zinterpreter_module = zinterpreter_dep.module("zinterpreter");
 
@@ -70,20 +80,6 @@ pub fn build(b: *std.Build) void {
     // `ParseArgs` global and `os.argsParser.*` alias (see `args_globals.zig`).
     const zargs_dep = b.dependency("zargs", .{ .target = target, .optimize = optimize });
     zrun_module.addImport("zargs", zargs_dep.module("zargs"));
-
-    // Each sibling below is only fetched/built/linked when its flag is on
-    // -- an `if (comptime !build_options.enable_x) return;` guard at the
-    // top of the corresponding `*_globals.zig install()` means the
-    // disabled module's import is never referenced, so it's fine for it
-    // to not exist in the import table at all.
-    if (enable_crypto_uuid) {
-        const zuuid_dep = b.dependency("zuuid", .{ .target = target, .optimize = optimize });
-        zrun_module.addImport("zuuid", zuuid_dep.module("zuuid"));
-    }
-    if (enable_crypto) {
-        const zcrypto_dep = b.dependency("zcrypto", .{ .target = target, .optimize = optimize });
-        zrun_module.addImport("zcrypto", zcrypto_dep.module("zcrypto"));
-    }
 
     // The z-run executable.
     const exe_module = b.createModule(.{

@@ -35,12 +35,11 @@ Per the project's async/runtime design:
 
 Requires **Zig 0.17.0** (`mise install` uses the included toolchain pin).
 Dependencies are downloaded automatically from pinned GitHub releases with
-verified package hashes; sibling checkouts are not required. `z-run v0.1.23`
-pins `z-interpreter v0.4.42` (with `z-temporal v0.2.9`, `z-regex v0.9.7`,
-`z-yaml v0.3.2`, `z-toml v0.3.2`, `z-voca v0.2.2`, `z-lexer v0.1.8`,
-`z-parser v0.1.15`, `z-statements v0.2.16`, `z-functions v0.2.16`),
-`z-value v0.1.15`, `z-json v0.2.2`, `z-args v0.2.0`, `z-crypto v0.1.0`,
-and `z-uuid 1.0.0`.
+verified package hashes; sibling checkouts are not required. `z-run v0.1.24`
+pins `z-interpreter v0.4.44` (with `z-temporal v0.2.9`, `z-regex v1.0.0`,
+`z-yaml v0.3.3`, `z-toml v0.3.3`, `z-voca v0.2.3`, `z-crypto v0.1.0`,
+`z-uuid 1.0.0`, `z-lexer v0.1.9`, `z-parser v0.1.16`, `z-statements v0.2.17`,
+`z-functions v0.2.17`), `z-value v0.1.16`, `z-json v0.2.3`, and `z-args v0.2.0`.
 
 ```bash
 zig build install          # produces zig-out/bin/z-run
@@ -150,21 +149,21 @@ $ z-run count-words.js notes.txt
 
 ## Compile-time feature flags
 
-`os.crypto`/`os.argsParser`/`ParseArgs`/`Voca`/`YAML`/`TOML` are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`/`z-voca`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
+`Crypto` (also aliased at `os.crypto`)/`os.argsParser`/`ParseArgs`/`Voca`/`YAML`/`TOML` are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`/`z-voca`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
 
 ```bash
 zig build install -Dyaml=false -Dtoml=false      # drop the YAML/TOML globals entirely
 zig build install -Dargs=false                    # drop ParseArgs and os.argsParser.* entirely
 zig build install -Dvoca=false                    # drop the Voca global entirely
-zig build install -Dcrypto=false                  # drop os.crypto.* entirely
-zig build install -Dcrypto-uuid=false              # keep os.crypto.* but forget os.crypto.uuid.*
+zig build install -Dcrypto=false                  # drop Crypto and os.crypto.* entirely
+zig build install -Dcrypto-uuid=false              # keep Crypto.* but drop Crypto.uuid.*
 ```
 
 Finer sub-namespace flags exist within `crypto`, each implicitly ANDed with the `-Dcrypto` master switch: `-Dcrypto-uuid`, `-Dcrypto-random`, `-Dcrypto-hash`, `-Dcrypto-hmac`, `-Dcrypto-aead`, `-Dcrypto-password`, `-Dcrypto-base32`, `-Dcrypto-totp`, `-Dcrypto-jws`. Run `zig build --help` for the full, self-documenting list.
 
-## Library reference: YAML, TOML, os.crypto, ParseArgs, Voca
+## Library reference: YAML, TOML, Crypto, ParseArgs, Voca
 
-Every function below is runnable as-is against `z-run script.js`. Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) are full ECMA-262 `Uint8Array` instances — indexing, `.length`, `Array.from(...)`, `[...bytes]`, `.toHex()`, `.toBase64()`, and `os.crypto.base32.encode(...)` all work natively.
+Every function below is runnable as-is against `z-run script.js`. `Crypto` is a top-level global provided natively by `z-interpreter` (`os.crypto` is kept as a direct compatibility alias: `os.crypto === Crypto`). Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) are full ECMA-262 `Uint8Array` instances — indexing, `.length`, `Array.from(...)`, `[...bytes]`, `.toHex()`, `.toBase64()`, and `Crypto.base32.encode(...)` all work natively.
 
 ### YAML — `YAML.parse` / `YAML.stringify`
 
@@ -199,91 +198,91 @@ const parsed = TOML.parse(os.readFile('config.toml'));
 console.log(parsed.name, parsed.author.name); // z-run carlos
 ```
 
-### `os.crypto.uuid` — `v4()` / `v7()`
+### `Crypto.uuid` — `v4()` / `v7()`
 
 ```js
-os.crypto.uuid.v4(); // "0146e136-7239-4405-aabb-aaba0b01ace0" -- random
-os.crypto.uuid.v7(); // "019fabc1-5fed-7869-9317-7b55556d3024" -- time-ordered (RFC 9562)
+Crypto.uuid.v4(); // "0146e136-7239-4405-aabb-aaba0b01ace0" -- random
+Crypto.uuid.v7(); // "019fabc1-5fed-7869-9317-7b55556d3024" -- time-ordered (RFC 9562)
 ```
 
-### `os.crypto.random` — `bytes(n)` / `int(min, max)` / `string(len[, alphabet])`
+### `Crypto.random` — `bytes(n)` / `int(min, max)` / `string(len[, alphabet])`
 
 ```js
-os.crypto.random.bytes(8);                          // Uint8Array(8), CSPRNG
-os.crypto.random.int(1, 6);                          // e.g. 5 -- dice roll, inclusive range
-os.crypto.random.string(12);                         // e.g. "w10vaR6EDO0T" -- default alphanumeric alphabet
-os.crypto.random.string(8, 'ABCDEF0123456789');      // e.g. "790451C1" -- custom alphabet
+Crypto.random.bytes(8);                          // Uint8Array(8), CSPRNG
+Crypto.random.int(1, 6);                          // e.g. 5 -- dice roll, inclusive range
+Crypto.random.string(12);                         // e.g. "w10vaR6EDO0T" -- default alphanumeric alphabet
+Crypto.random.string(8, 'ABCDEF0123456789');      // e.g. "790451C1" -- custom alphabet
 ```
 
-### `os.crypto.hash` — `sha256` / `sha512` / `blake3`
+### `Crypto.hash` — `sha256` / `sha512` / `blake3`
 
 Same signature for all three (`(data) -> Uint8Array`), shown here via `base32.encode` for a printable digest:
 
 ```js
-os.crypto.base32.encode(os.crypto.hash.sha256('hello'));
+Crypto.base32.encode(Crypto.hash.sha256('hello'));
 // FTZE3OS7WCRQ4JXIHMVMLOPCTYNRMHS4D6TUEXTTAQZWFE4LTASA====
-os.crypto.hash.sha256('hello').toHex();
+Crypto.hash.sha256('hello').toHex();
 // 2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824
-os.crypto.base32.encode(os.crypto.hash.blake3('hello'));
+Crypto.base32.encode(Crypto.hash.blake3('hello'));
 ```
 
-### `os.crypto.hmac` — `sha256(key, data)` / `sha512(key, data)`
+### `Crypto.hmac` — `sha256(key, data)` / `sha512(key, data)`
 
 ```js
-os.crypto.base32.encode(os.crypto.hmac.sha256('secret-key', 'message to authenticate'));
+Crypto.base32.encode(Crypto.hmac.sha256('secret-key', 'message to authenticate'));
 ```
 
-### `os.crypto.aead` — `encrypt(key, plaintext[, aad])` / `decrypt(key, blob[, aad])`
+### `Crypto.aead` — `encrypt(key, plaintext[, aad])` / `decrypt(key, blob[, aad])`
 
 XChaCha20-Poly1305, 32-byte key, `decrypt` throws a catchable error on tampering/wrong key:
 
 ```js
-const key = os.crypto.random.bytes(32);
-const blob = os.crypto.aead.encrypt(key, 'attack at dawn');
-const plaintext = os.crypto.aead.decrypt(key, blob);   // Uint8Array back to "attack at dawn"
+const key = Crypto.random.bytes(32);
+const blob = Crypto.aead.encrypt(key, 'attack at dawn');
+const plaintext = Crypto.aead.decrypt(key, blob);   // Uint8Array back to "attack at dawn"
 ```
 
-### `os.crypto.password` — `hash(password)` / `verify(hash, password)`
+### `Crypto.password` — `hash(password)` / `verify(hash, password)`
 
 Argon2id, self-describing PHC string (no separate salt to manage):
 
 ```js
-const phc = os.crypto.password.hash('correct horse battery staple');
+const phc = Crypto.password.hash('correct horse battery staple');
 // $argon2id$v=19$m=19456,t=2,p=1$...
-os.crypto.password.verify(phc, 'correct horse battery staple'); // true
-os.crypto.password.verify(phc, 'wrong password');               // false
+Crypto.password.verify(phc, 'correct horse battery staple'); // true
+Crypto.password.verify(phc, 'wrong password');               // false
 ```
 
-### `os.crypto.base32` — `encode(data)` / `decode(encoded)`
+### `Crypto.base32` — `encode(data)` / `decode(encoded)`
 
 ```js
-const encoded = os.crypto.base32.encode('hello world'); // "NBSWY3DPEB3W64TMMQ======"
-os.crypto.base32.decode(encoded);                        // Uint8Array back to "hello world"
+const encoded = Crypto.base32.encode('hello world'); // "NBSWY3DPEB3W64TMMQ======"
+Crypto.base32.decode(encoded);                        // Uint8Array back to "hello world"
 ```
 
-### `os.crypto.totp` — `hotp` / `totp` / `totpNow` / `verifyTotp`
+### `Crypto.totp` — `hotp` / `totp` / `totpNow` / `verifyTotp`
 
 RFC 4226/6238. `digits` must be 1–9; `window` on `verifyTotp` tolerates clock drift (in steps):
 
 ```js
 const secret = 'my-shared-secret';
-os.crypto.totp.hotp(secret, 0, 6);                  // "864426" -- counter-based (RFC 4226)
-os.crypto.totp.totp(secret, 1700000000, 30, 6);     // "664446" -- fixed unixTime, 30s step
-os.crypto.totp.totpNow(secret, 30, 6);              // code for the current time
-os.crypto.totp.verifyTotp(secret, code, Math.floor(Date.now() / 1000), 30, 6, /* window */ 1);
+Crypto.totp.hotp(secret, 0, 6);                  // "864426" -- counter-based (RFC 4226)
+Crypto.totp.totp(secret, 1700000000, 30, 6);     // "664446" -- fixed unixTime, 30s step
+Crypto.totp.totpNow(secret, 30, 6);              // code for the current time
+Crypto.totp.verifyTotp(secret, code, Math.floor(Date.now() / 1000), 30, 6, /* window */ 1);
 ```
 
-### `os.crypto.jws` — `sign(headerJson, payloadJson, key)` / `verify(token, key)`
+### `Crypto.jws` — `sign(headerJson, payloadJson, key)` / `verify(token, key)`
 
 Compact JWS, HS256 only. Headers/payloads are caller-serialized JSON — `jws`, not `jwt`: no claim validation, just signature integrity:
 
 ```js
 const header = JSON.stringify({ alg: 'HS256', typ: 'JWT' });
 const payload = JSON.stringify({ sub: 'carlos', admin: true });
-const token = os.crypto.jws.sign(header, payload, 'jws-signing-key');
+const token = Crypto.jws.sign(header, payload, 'jws-signing-key');
 // eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYXJsb3MiLCJhZG1pbiI6dHJ1ZX0....
 
-const verified = os.crypto.jws.verify(token, 'jws-signing-key');
+const verified = Crypto.jws.verify(token, 'jws-signing-key');
 JSON.parse(verified.payload).sub; // "carlos"
 ```
 
