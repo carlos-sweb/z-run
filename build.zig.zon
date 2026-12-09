@@ -1,6 +1,6 @@
 .{
     .name = .zrun,
-    .version = "0.1.26",
+    .version = "0.1.27",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x8af1e23654497736,
     .description = "Minimal script runtime (CLI + synchronous fs bindings) for the z-* ECMAScript engine",
@@ -30,8 +30,8 @@
             .hash = "zjson-0.2.3-HTnR758pBACbs-VFvt7gHgGtGknb-kot21AeAhKHGSVr",
         },
         .zts = .{
-            .url = "https://github.com/carlos-sweb/z-ts/archive/refs/tags/v0.2.0.tar.gz",
-            .hash = "zts-0.2.0-Mdva6lHAAQDwIe-6A5C7Hx6CHcoxxP0MNycbVb6nGv-1",
+            .url = "https://github.com/carlos-sweb/z-ts/archive/refs/tags/v0.3.0.tar.gz",
+            .hash = "zts-0.3.0-Mdva6udIAgBKWshRy5HMihaEvmBLdo23NYdgAIowoFOf",
             .lazy = true,
         },
     },

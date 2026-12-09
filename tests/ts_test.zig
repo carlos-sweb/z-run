@@ -66,7 +66,7 @@ test "TypeScript ES modules import .ts and .js->.ts fallback via module_loader" 
     var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
     defer interp.deinit();
 
-    var loader_ctx = zrun.LoaderCtx{ .io = testing.io };
+    var loader_ctx = zrun.LoaderCtx{ .io = testing.io, .ts_strip_only = true };
     interp.setModuleLoader(zrun.loader(&loader_ctx));
 
     const res = try interp.runModule(entry_path);
@@ -74,11 +74,11 @@ test "TypeScript ES modules import .ts and .js->.ts fallback via module_loader" 
     try testing.expectEqualStrings("42\n", out.written());
 }
 
-test "non-erasable TypeScript syntax returns UnsupportedSyntax with diagnostic" {
+test "non-erasable TypeScript syntax returns UnsupportedSyntax in strip_only mode" {
     var diag: zrun.ts_strip.Diagnostic = .{};
     try testing.expectError(
         error.UnsupportedSyntax,
-        zrun.ts_strip.maybeStrip(testing.allocator, "bad.ts", "enum E { A, B }\n", false, &diag),
+        zrun.ts_strip.maybeStripWithOptions(testing.allocator, "bad.ts", "enum E { A, B }\n", .{ .strip_only = true }, &diag),
     );
     try testing.expectEqual(@as(u32, 1), diag.line);
     try testing.expect(diag.message.len > 0);
@@ -135,7 +135,7 @@ test "imported TypeScript module diagnostic propagates path and line on LoaderCt
     var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
     defer interp.deinit();
 
-    var loader_ctx = zrun.LoaderCtx{ .io = testing.io };
+    var loader_ctx = zrun.LoaderCtx{ .io = testing.io, .ts_strip_only = true };
     interp.setModuleLoader(zrun.loader(&loader_ctx));
 
     try testing.expectError(error.UnsupportedSyntax, interp.runModuleStrict(entry_path));
@@ -164,4 +164,39 @@ test "payload.writePayload strips TypeScript at compile time" {
     defer testing.allocator.free(embedded);
     try testing.expect(std.mem.indexOf(u8, embedded, ": number") == null);
     try testing.expect(std.mem.indexOf(u8, embedded, "console.log(x);") != null);
+}
+
+test "Hito 2 end-to-end: enum, constructor parameter properties, and namespace run by default" {
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+
+    var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
+    defer interp.deinit();
+
+    const ts_src =
+        \\enum Status { Pending, Active = 5, Next, Done = "DONE" }
+        \\class Point {
+        \\  constructor(public x: number, private readonly y: number = 10) {}
+        \\  sum(): number { return this.x + this.y; }
+        \\}
+        \\class Point3D extends Point {
+        \\  constructor(x: number, y: number, public z: number) {
+        \\    super(x, y);
+        \\  }
+        \\  total(): number { return this.sum() + this.z; }
+        \\}
+        \\namespace MathUtils.Geo {
+        \\  export const SCALE: number = 2;
+        \\  export function dbl(n: number): number { return n * SCALE; }
+        \\}
+        \\const p = new Point3D(1, 2, 3);
+        \\console.log(Status.Pending, Status[5], Status.Next, Status.Done, p.total(), MathUtils.Geo.dbl(21));
+    ;
+
+    const js_src = try zrun.ts_strip.maybeStrip(testing.allocator, "hito2.ts", ts_src, false, null);
+    defer testing.allocator.free(js_src);
+
+    const res = try interp.run(js_src);
+    defer res.deinit();
+    try testing.expectEqualStrings("0 Active 6 DONE 6 42\n", out.written());
 }

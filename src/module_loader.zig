@@ -15,6 +15,7 @@ const ts_strip = @import("ts_strip.zig");
 pub const LoaderCtx = struct {
     io: std.Io,
     force_ts: bool = false,
+    ts_strip_only: bool = false,
     last_ts_diag: ts_strip.Diagnostic = .{},
     last_ts_path: ?[]const u8 = null,
     last_ts_err: ?ts_strip.Error = null,
@@ -53,7 +54,10 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
     };
 
     var ts_diag: ts_strip.Diagnostic = .{};
-    const source = ts_strip.maybeStrip(arena, resolved, raw_source, lc.force_ts and referrer == null, &ts_diag) catch |err| {
+    const source = ts_strip.maybeStripWithOptions(arena, resolved, raw_source, .{
+        .force_ts = lc.force_ts and referrer == null,
+        .strip_only = lc.ts_strip_only,
+    }, &ts_diag) catch |err| {
         lc.last_ts_diag = ts_diag;
         lc.last_ts_path = resolved;
         lc.last_ts_err = err;

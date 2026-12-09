@@ -28,7 +28,8 @@ const usage_text =
     \\  --preload <file>    evaluate <file> as a script before running the target
     \\  --module            force ES Module goal symbol for <script.js>
     \\  --script            force classic Script goal symbol for <script.js>
-    \\  --ts                strip TypeScript types for -e / --preload / REPL / script
+    \\  --ts                enable TypeScript support for -e / --preload / REPL / script
+    \\  --ts-strip-only     reject non-erasable TS syntax (enum, namespace, param props)
     \\  --                  treat every following argument as positional
     \\
     \\with no script and no -e, starts a REPL.
@@ -148,7 +149,7 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = args.force_ts };
+            var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = args.force_ts, .ts_strip_only = args.ts_strip_only };
             interp.setModuleLoader(zrun.loader(&loader_ctx));
 
             for (args.preloads) |preload_path| {
@@ -158,7 +159,10 @@ pub fn main(init: std.process.Init) !u8 {
                     return 1;
                 };
                 var ts_diag: zrun.ts_strip.Diagnostic = .{};
-                const preload_src = zrun.ts_strip.maybeStrip(arena, preload_path, raw_preload, args.force_ts, &ts_diag) catch |err| {
+                const preload_src = zrun.ts_strip.maybeStripWithOptions(arena, preload_path, raw_preload, .{
+                    .force_ts = args.force_ts,
+                    .strip_only = args.ts_strip_only,
+                }, &ts_diag) catch |err| {
                     try zrun.ts_strip.printError(stderr, preload_path, err, ts_diag);
                     try stderr.flush();
                     return 1;
@@ -176,7 +180,10 @@ pub fn main(init: std.process.Init) !u8 {
                 interp.runModuleStrict(script_path)
             else if (args.force_script) blk: {
                 var ts_diag: zrun.ts_strip.Diagnostic = .{};
-                const stripped = zrun.ts_strip.maybeStrip(arena, script_path, script_source, args.force_ts, &ts_diag) catch |err| {
+                const stripped = zrun.ts_strip.maybeStripWithOptions(arena, script_path, script_source, .{
+                    .force_ts = args.force_ts,
+                    .strip_only = args.ts_strip_only,
+                }, &ts_diag) catch |err| {
                     try zrun.ts_strip.printError(stderr, script_path, err, ts_diag);
                     try stderr.flush();
                     return 1;
@@ -217,7 +224,10 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installArgsParser(&interp);
 
             var ts_diag: zrun.ts_strip.Diagnostic = .{};
-            const eval_src = zrun.ts_strip.maybeStrip(arena, "<eval>", args.eval_code.?, args.force_ts, &ts_diag) catch |err| {
+            const eval_src = zrun.ts_strip.maybeStripWithOptions(arena, "<eval>", args.eval_code.?, .{
+                .force_ts = args.force_ts,
+                .strip_only = args.ts_strip_only,
+            }, &ts_diag) catch |err| {
                 try zrun.ts_strip.printError(stderr, "<eval>", err, ts_diag);
                 try stderr.flush();
                 return 1;
@@ -254,7 +264,7 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            return try repl.run(&interp, io, stdout, stderr, args.force_ts);
+            return try repl.run(&interp, io, stdout, stderr, args.force_ts, args.ts_strip_only);
         },
     }
 }

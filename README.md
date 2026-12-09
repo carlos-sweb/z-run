@@ -35,12 +35,12 @@ Per the project's async/runtime design:
 
 Requires **Zig 0.17.0** (`mise install` uses the included toolchain pin).
 Dependencies are downloaded automatically from pinned GitHub releases with
-verified package hashes; sibling checkouts are not required. `z-run v0.1.26`
+verified package hashes; sibling checkouts are not required. `z-run v0.1.27`
 pins `z-interpreter v0.4.45` (with `z-temporal v0.2.9`, `z-regex v1.0.0`,
 `z-yaml v0.3.3`, `z-toml v0.3.3`, `z-voca v0.2.3`, `z-crypto v0.1.0`,
 `z-uuid 1.0.0`, `z-lexer v0.1.9`, `z-parser v0.1.16`, `z-statements v0.2.17`,
 `z-functions v0.2.17`), `z-value v0.1.16`, `z-json v0.2.3`, `z-args v0.2.0`,
-and `z-ts v0.2.0`.
+and `z-ts v0.3.0`.
 
 ```bash
 zig build install          # produces zig-out/bin/z-run
@@ -49,7 +49,8 @@ zig build test             # library-level tests (real files on a tmp dir)
 
 ```bash
 z-run count-words.js notes.txt       # run a file (auto-detects ES Module / Script)
-z-run app.ts                         # run a TypeScript file directly (type-stripping via z-ts)
+z-run app.ts                         # run a TypeScript file directly (z-ts: strip + enum/param-props/namespace)
+z-run --ts-strip-only app.ts         # strict Node strip-only mode (reject enum/namespace/param-props)
 z-run --ts -e "const x: number = 42; console.log(x)" # eval TypeScript directly
 z-run --script legacy.js             # force classic Script goal symbol
 z-run --module app.js                # force strict ES Module goal symbol

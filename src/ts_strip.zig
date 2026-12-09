@@ -30,7 +30,15 @@ pub fn isTypeScriptPath(path: []const u8) bool {
         std.mem.endsWith(u8, path, ".cts");
 }
 
-/// Strips erasable TypeScript syntax when `force_ts` is true or `path` ends with
+pub const Options = struct {
+    force_ts: bool = false,
+    /// When false (default in z-run, matching Bun/Deno), transforms `enum`,
+    /// constructor parameter properties, and `namespace` automatically.
+    /// When true (`--ts-strip-only`, matching Node's default), rejects them.
+    strip_only: bool = false,
+};
+
+/// Strips/transforms TypeScript syntax when `force_ts` is true or `path` ends with
 /// `.ts`/`.mts`/`.cts`. For plain JS paths without `force_ts`, returns `source`
 /// unchanged with zero allocation.
 pub fn maybeStrip(
@@ -40,7 +48,17 @@ pub fn maybeStrip(
     force_ts: bool,
     diag: ?*Diagnostic,
 ) Error![]const u8 {
-    if (!force_ts and !isTypeScriptPath(path)) return source;
+    return maybeStripWithOptions(allocator, path, source, .{ .force_ts = force_ts }, diag);
+}
+
+pub fn maybeStripWithOptions(
+    allocator: Allocator,
+    path: []const u8,
+    source: []const u8,
+    opts: Options,
+    diag: ?*Diagnostic,
+) Error![]const u8 {
+    if (!opts.force_ts and !isTypeScriptPath(path)) return source;
     if (comptime !build_options.enable_ts) {
         if (diag) |d| {
             d.* = .{ .line = 1, .column = 1, .message = "TypeScript support was disabled at build time (-Dts=false)" };
@@ -49,7 +67,7 @@ pub fn maybeStrip(
     }
     var inner_diag: zts.Diagnostic = .{};
     const stripped = zts.stripTypesWithOptions(allocator, source, .{
-        .erasable_only = true,
+        .erasable_only = opts.strip_only,
         .diagnostic = &inner_diag,
     }) catch |err| {
         if (diag) |d| {
