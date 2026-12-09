@@ -1,6 +1,6 @@
 .{
     .name = .zrun,
-    .version = "0.1.20",
+    .version = "0.1.21",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x8af1e23654497736,
     .description = "Minimal script runtime (CLI + synchronous fs bindings) for the z-* ECMAScript engine",
@@ -14,8 +14,8 @@
     },
     .dependencies = .{
         .zinterpreter = .{
-            .url = "https://github.com/carlos-sweb/z-interpreter/archive/refs/tags/v0.4.39.tar.gz",
-            .hash = "zinterpreter-0.4.39-xWdFa4AFPgCT60VFBKgro2y48ibB-E-0Ow2jdWXNrUhH",
+            .url = "https://github.com/carlos-sweb/z-interpreter/archive/refs/tags/v0.4.40.tar.gz",
+            .hash = "zinterpreter-0.4.40-xWdFa2VCPgCA7U3yNPutkkif4OnEJnZKdZwatuejHL-6",
         },
         .zvalue = .{
             .url = "https://github.com/carlos-sweb/z-value/archive/refs/tags/v0.1.14.tar.gz",
