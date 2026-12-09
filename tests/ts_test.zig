@@ -200,3 +200,52 @@ test "Hito 2 end-to-end: enum, constructor parameter properties, and namespace r
     defer res.deinit();
     try testing.expectEqualStrings("0 Active 6 DONE 6 42\n", out.written());
 }
+
+test "Bun-parity end-to-end: extensionless imports, auto type-only elision, enum const-eval, and namespace merge" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "lib.ts",
+        .data =
+        \\export interface Cfg { factor: number }
+        \\export enum Flags { A = 1 << 2, B = A | 1, C }
+        \\export function compute(c: Cfg): number { return c.factor * Flags.C; }
+        ,
+    });
+    try tmp.dir.createDirPath(testing.io, "pkg");
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "pkg/index.ts",
+        .data =
+        \\export function greet(name: string): string { return name; }
+        \\export namespace greet {
+        \\  export const version: number = 3;
+        \\}
+        ,
+    });
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "entry.ts",
+        .data =
+        \\import { Cfg, compute } from './lib';
+        \\import { greet } from './pkg';
+        \\const c: Cfg = { factor: 7 };
+        \\console.log(compute(c), greet('ok'), greet.version);
+        ,
+    });
+
+    const entry_path = try tmp.dir.realPathFileAlloc(testing.io, "entry.ts", testing.allocator);
+    defer testing.allocator.free(entry_path);
+
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+
+    var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
+    defer interp.deinit();
+
+    var loader_ctx = zrun.LoaderCtx{ .io = testing.io };
+    interp.setModuleLoader(zrun.loader(&loader_ctx));
+
+    const res = try interp.runModule(entry_path);
+    defer res.deinit();
+    try testing.expectEqualStrings("42 ok 3\n", out.written());
+}

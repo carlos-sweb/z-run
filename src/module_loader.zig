@@ -1,14 +1,18 @@
 //! z-run's module loader: resolves RELATIVE specifiers (`./x.js`,
-//! `../y.ts`) against the referrer's directory (pure string work via
+//! `../y.ts`, `./utils`) against the referrer's directory (pure string work via
 //! std.fs.path -- no Io involved in resolution) and reads sources
 //! through the host's std.Io. Bare specifiers ('lodash') are not
 //! resolved -- there is no node_modules algorithm here (documented).
 //!
-//! TypeScript support: `.ts`/`.mts`/`.cts` sources are automatically passed
-//! through `ts_strip.maybeStrip`, and a `.ts` referrer importing `./foo.js`
-//! falls back to `./foo.ts` when `./foo.js` does not exist (standard TS ESM).
+//! TypeScript & extensionless resolution:
+//! - When `-Dts=true`, `.ts`/`.mts`/`.cts` sources are automatically passed
+//!   through `ts_strip.maybeStripWithOptions`, and a `.ts` referrer importing
+//!   `./foo.js` falls back to `./foo.ts` when `./foo.js` does not exist.
+//! - Extensionless imports (`./foo`, `./dir`) try `.ts`/`.mts`/`.js`/`.mjs`
+//!   and `/index.ts`..`/index.mjs` (or `.js`/`.mjs` only when `-Dts=false`).
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const build_options = @import("build_options");
 const zinterpreter = @import("zinterpreter");
 const ts_strip = @import("ts_strip.zig");
 
@@ -43,12 +47,20 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
     };
 
     const raw_source = std.Io.Dir.cwd().readFileAlloc(lc.io, resolved, arena, max_module_bytes) catch blk: {
-        // Standard TypeScript ESM convention: `import ... from './foo.js'` inside a `.ts` file
-        // resolves to `./foo.ts` if `./foo.js` does not exist on disk.
-        if (try tryTsFallback(arena, resolved, referrer)) |alt_path| {
-            const alt_src = std.Io.Dir.cwd().readFileAlloc(lc.io, alt_path, arena, max_module_bytes) catch return null;
-            resolved = alt_path;
-            break :blk alt_src;
+        // 1. Standard TypeScript ESM convention: `import ... from './foo.js'` inside a `.ts` file
+        //    resolves to `./foo.ts` if `./foo.js` does not exist on disk.
+        if (comptime build_options.enable_ts) {
+            if (try tryTsFallback(arena, resolved, referrer)) |alt_path| {
+                if (std.Io.Dir.cwd().readFileAlloc(lc.io, alt_path, arena, max_module_bytes)) |alt_src| {
+                    resolved = alt_path;
+                    break :blk alt_src;
+                } else |_| {}
+            }
+        }
+        // 2. Extensionless file or directory index resolution (`./foo` -> `./foo.ts` / `./foo/index.ts`).
+        if (try tryExtensionlessFallback(lc.io, arena, resolved)) |found| {
+            resolved = found.path;
+            break :blk found.source;
         }
         return null;
     };
@@ -79,6 +91,26 @@ fn tryTsFallback(arena: Allocator, resolved: []const u8, referrer: ?[]const u8) 
             const stem = resolved[0 .. resolved.len - pair[0].len];
             return try std.fmt.allocPrint(arena, "{s}{s}", .{ stem, pair[1] });
         }
+    }
+    return null;
+}
+
+const ResolvedFile = struct {
+    path: []u8,
+    source: []u8,
+};
+
+fn tryExtensionlessFallback(io: std.Io, arena: Allocator, resolved: []const u8) !?ResolvedFile {
+    const suffixes = if (comptime build_options.enable_ts)
+        [_][]const u8{ ".ts", ".mts", ".js", ".mjs", "/index.ts", "/index.mts", "/index.js", "/index.mjs" }
+    else
+        [_][]const u8{ ".js", ".mjs", "/index.js", "/index.mjs" };
+
+    for (suffixes) |suffix| {
+        const candidate = try std.fmt.allocPrint(arena, "{s}{s}", .{ resolved, suffix });
+        if (std.Io.Dir.cwd().readFileAlloc(io, candidate, arena, max_module_bytes)) |src| {
+            return .{ .path = candidate, .source = src };
+        } else |_| {}
     }
     return null;
 }
