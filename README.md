@@ -35,11 +35,11 @@ Per the project's async/runtime design:
 
 Requires **Zig 0.17.0** (`mise install` uses the included toolchain pin).
 Dependencies are downloaded automatically from pinned GitHub releases with
-verified package hashes; sibling checkouts are not required. `z-run v0.1.22`
-pins `z-interpreter v0.4.41` (with `z-temporal v0.2.9`, `z-regex v0.9.6`,
-`z-yaml v0.3.1`, `z-toml v0.3.1`, `z-voca v0.2.1`, `z-lexer v0.1.7`,
-`z-parser v0.1.14`, `z-statements v0.2.15`, `z-functions v0.2.15`),
-`z-value v0.1.14`, `z-json v0.2.1`, `z-args v0.2.0`, `z-crypto v0.1.0`,
+verified package hashes; sibling checkouts are not required. `z-run v0.1.23`
+pins `z-interpreter v0.4.42` (with `z-temporal v0.2.9`, `z-regex v0.9.7`,
+`z-yaml v0.3.2`, `z-toml v0.3.2`, `z-voca v0.2.2`, `z-lexer v0.1.8`,
+`z-parser v0.1.15`, `z-statements v0.2.16`, `z-functions v0.2.16`),
+`z-value v0.1.15`, `z-json v0.2.2`, `z-args v0.2.0`, `z-crypto v0.1.0`,
 and `z-uuid 1.0.0`.
 
 ```bash
@@ -67,10 +67,16 @@ The whole engine is available to scripts: ES2015–ES2025 core language (100% of
 
 ## Release notes
 
+### v0.1.23
+
+- Bump `z-interpreter` to **v0.4.42** (`ee4ec8d`) with **`z-regex` v0.9.7**: full backward lookbehind under `u`/`v`, lookarounds nested inside variable-length lookbehinds, and `-` as a class range endpoint outside `v` (`[a--z]` is a `SyntaxError`).
+- `z-run -v` now reports the real version (it was stuck at `0.1.12`).
+- **Test262**: **45,639 / 45,639 PASS (100.000%)**, **0 FAIL**, **0 CRASH**, **0 TIMEOUT**, **1,742 SKIP** — **every one of the 92 Test262 areas at 100.0%**.
+
 ### v0.1.22
 
 - Bump `z-interpreter` to **v0.4.41** (`074e9bd`): ES2015 Proper Tail Calls (TCO) in both the Bytecode VM (`.tail_call`/`.tail_call_global` in-place frame reuse) and the tree-walker trampoline.
-- **Test262**: **45,636 / 45,639 PASS (99.993%, `100.0%` in `REPORT.md`)**, **3 FAIL**, **0 CRASH**, **0 TIMEOUT**, **1,742 SKIP** — **100.0% across all 28/28 `test/language/` areas** and **63/64 `test/built-ins/` areas**.
+- **Test262**: 45,636 / 45,639 PASS (99.993%), 3 FAIL (`z-regex v0.9.6`), 0 CRASH, 0 TIMEOUT — 100.0% across all 28/28 `test/language/` areas.
 
 ### v0.1.16 – v0.1.21
 
@@ -83,24 +89,19 @@ The whole engine is available to scripts: ES2015–ES2025 core language (100% of
 
 ## Test262 measurement — 2026-12-09
 
-Current measurement: **z-interpreter v0.4.41 (`074e9bd`)**, **z-run v0.1.22 (`1a1ec34`)**, Zig **0.17.0**, ReleaseFast.
+Current measurement: **z-interpreter v0.4.42 (`ee4ec8d`)**, **z-run v0.1.23**, **z-regex v0.9.7**, Zig **0.17.0**, ReleaseFast.
 
 | Result | Count |
 |---|---:|
-| PASS | 45,636 |
-| FAIL | 3 |
+| PASS | 45,639 |
+| FAIL | 0 |
 | TIMEOUT | 0 |
 | CRASH | 0 |
 | SKIP | 1,742 |
 | **Total** | **47,381** |
 | **Executed** | **45,639** |
 
-Pass rate: **99.993% of executed tests** (`100.0%` in [z-test262/REPORT.md](https://github.com/carlos-sweb/z-test262/blob/master/REPORT.md); **28/28 `test/language/` areas at 100.0%**, **63/64 `test/built-ins/` areas at 100.0%**, **Temporal 4,611/4,611 at 100.0%**).
-
-Remaining 3 FAILs (all in `test/built-ins/RegExp`, known `z-regex v0.9.6` limitations):
-- `test/built-ins/RegExp/S15.10.4.1_A9_T3.js`
-- `test/built-ins/RegExp/lookBehind/nested-lookaround.js`
-- `test/built-ins/RegExp/named-groups/lookbehind.js`
+Pass rate: **100.000% of executed tests** (see [z-test262/REPORT.md](https://github.com/carlos-sweb/z-test262/blob/master/REPORT.md)): **28/28 `test/language/` areas** and **64/64 `test/built-ins/` areas at 100.0%** (including `RegExp` 1,878/1,878 and `Temporal` 4,611/4,611). Zero FAIL, zero CRASH, zero TIMEOUT.
 
 Measurement: `z-test262/runner.py`, scope `test/language test/built-ins`, 3 workers, 5-second timeout, and a 2 GiB per-process address-space limit.
 Test262 checkout: `9e61c12835c5e4a3bdba93850427e6742c4f64c4`.
