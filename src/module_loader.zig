@@ -15,6 +15,9 @@ const ts_strip = @import("ts_strip.zig");
 pub const LoaderCtx = struct {
     io: std.Io,
     force_ts: bool = false,
+    last_ts_diag: ts_strip.Diagnostic = .{},
+    last_ts_path: ?[]const u8 = null,
+    last_ts_err: ?ts_strip.Error = null,
 };
 
 const max_module_bytes: std.Io.Limit = .limited(64 * 1024 * 1024);
@@ -49,7 +52,13 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
         return null;
     };
 
-    const source = try ts_strip.maybeStrip(arena, resolved, raw_source, lc.force_ts and referrer == null, null);
+    var ts_diag: ts_strip.Diagnostic = .{};
+    const source = ts_strip.maybeStrip(arena, resolved, raw_source, lc.force_ts and referrer == null, &ts_diag) catch |err| {
+        lc.last_ts_diag = ts_diag;
+        lc.last_ts_path = resolved;
+        lc.last_ts_err = err;
+        return err;
+    };
     return .{ .path = resolved, .source = source };
 }
 

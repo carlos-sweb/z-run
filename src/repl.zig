@@ -12,7 +12,7 @@ const zrun = @import("zrun");
 
 /// Runs the REPL loop until EOF (Ctrl+D) or `os.exit()`. Returns the
 /// process exit code.
-pub fn run(interp: *Interpreter, io: std.Io, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !u8 {
+pub fn run(interp: *Interpreter, io: std.Io, stdout: *std.Io.Writer, stderr: *std.Io.Writer, force_ts: bool) !u8 {
     var stdin_buf: [4096]u8 = undefined;
     var stdin_reader = std.Io.File.stdin().reader(io, &stdin_buf);
     const stdin = &stdin_reader.interface;
@@ -37,7 +37,15 @@ pub fn run(interp: *Interpreter, io: std.Io, stdout: *std.Io.Writer, stderr: *st
         const line = std.mem.trimEnd(u8, raw, "\r\n");
         if (line.len == 0) continue;
 
-        const result = interp.run(line) catch |err| {
+        var ts_diag: zrun.ts_strip.Diagnostic = .{};
+        const eval_line = zrun.ts_strip.maybeStrip(interp.arena_state.allocator(), "<repl>", line, force_ts, &ts_diag) catch |err| {
+            try stdout.flush();
+            try zrun.ts_strip.printError(stderr, "<repl>", err, ts_diag);
+            try stderr.flush();
+            continue;
+        };
+
+        const result = interp.run(eval_line) catch |err| {
             try stdout.flush();
             try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
             try stderr.flush();

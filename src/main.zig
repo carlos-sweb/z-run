@@ -28,7 +28,7 @@ const usage_text =
     \\  --preload <file>    evaluate <file> as a script before running the target
     \\  --module            force ES Module goal symbol for <script.js>
     \\  --script            force classic Script goal symbol for <script.js>
-    \\  --ts                strip TypeScript types for -e / --preload / script
+    \\  --ts                strip TypeScript types for -e / --preload / REPL / script
     \\  --                  treat every following argument as positional
     \\
     \\with no script and no -e, starts a REPL.
@@ -171,7 +171,8 @@ pub fn main(init: std.process.Init) !u8 {
                 };
             }
 
-            const exec_res = if (args.force_module)
+            const is_mts = std.mem.endsWith(u8, script_path, ".mts");
+            const exec_res = if (args.force_module or is_mts)
                 interp.runModuleStrict(script_path)
             else if (args.force_script) blk: {
                 var ts_diag: zrun.ts_strip.Diagnostic = .{};
@@ -187,6 +188,13 @@ pub fn main(init: std.process.Init) !u8 {
                 // console output emitted before the failure must still land,
                 // in order, before the error report.
                 try stdout.flush();
+                if (loader_ctx.last_ts_path) |ts_path| {
+                    if (loader_ctx.last_ts_err) |ts_err| {
+                        try zrun.ts_strip.printError(stderr, ts_path, ts_err, loader_ctx.last_ts_diag);
+                        try stderr.flush();
+                        return 1;
+                    }
+                }
                 try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
                 try stderr.flush();
                 return 1;
@@ -246,7 +254,7 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            return try repl.run(&interp, io, stdout, stderr);
+            return try repl.run(&interp, io, stdout, stderr, args.force_ts);
         },
     }
 }

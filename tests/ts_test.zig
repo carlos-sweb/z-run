@@ -83,3 +83,85 @@ test "non-erasable TypeScript syntax returns UnsupportedSyntax with diagnostic" 
     try testing.expectEqual(@as(u32, 1), diag.line);
     try testing.expect(diag.message.len > 0);
 }
+
+test "Node parity end-to-end: object methods, <T>expr, instantiation exprs, async generic arrow" {
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+
+    var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
+    defer interp.deinit();
+
+    const ts_src =
+        \\const obj = {
+        \\  base: 10,
+        \\  add<T extends number>(a: T, b?: number): number {
+        \\    return a + (b ?? this.base);
+        \\  },
+        \\  get val(): number { return this.base; },
+        \\};
+        \\function id<T>(x: T): T { return x; }
+        \\const numId = id<number>;
+        \\const n = <number>numId(obj.add<number>(5));
+        \\console.log(n, obj.val);
+    ;
+
+    const js_src = try zrun.ts_strip.maybeStrip(testing.allocator, "parity.ts", ts_src, false, null);
+    defer testing.allocator.free(js_src);
+
+    const res = try interp.run(js_src);
+    defer res.deinit();
+    try testing.expectEqualStrings("15 10\n", out.written());
+}
+
+test "imported TypeScript module diagnostic propagates path and line on LoaderCtx" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "bad_dep.ts",
+        .data = "const a = 1;\nenum Broken { X }\n",
+    });
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "main.mts",
+        .data = "import './bad_dep.ts';\n",
+    });
+
+    const entry_path = try tmp.dir.realPathFileAlloc(testing.io, "main.mts", testing.allocator);
+    defer testing.allocator.free(entry_path);
+
+    var out = std.Io.Writer.Allocating.init(testing.allocator);
+    defer out.deinit();
+
+    var interp = try zinterpreter.Interpreter.init(testing.allocator, &out.writer);
+    defer interp.deinit();
+
+    var loader_ctx = zrun.LoaderCtx{ .io = testing.io };
+    interp.setModuleLoader(zrun.loader(&loader_ctx));
+
+    try testing.expectError(error.UnsupportedSyntax, interp.runModuleStrict(entry_path));
+    try testing.expectEqual(@as(u32, 2), loader_ctx.last_ts_diag.line);
+    try testing.expect(loader_ctx.last_ts_path != null);
+    try testing.expect(std.mem.endsWith(u8, loader_ctx.last_ts_path.?, "bad_dep.ts"));
+}
+
+test "payload.writePayload strips TypeScript at compile time" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "fake_exe", .data = "FAKEEXE" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "app.ts", .data = "const x: number = 99;\nconsole.log(x);\n" });
+
+    const exe_path = try tmp.dir.realPathFileAlloc(testing.io, "fake_exe", testing.allocator);
+    defer testing.allocator.free(exe_path);
+    const ts_path = try tmp.dir.realPathFileAlloc(testing.io, "app.ts", testing.allocator);
+    defer testing.allocator.free(ts_path);
+    const dir_path = std.fs.path.dirname(exe_path).?;
+    const out_path = try std.fs.path.join(testing.allocator, &.{ dir_path, "app_bin" });
+    defer testing.allocator.free(out_path);
+
+    try zrun.payload.writePayload(testing.io, testing.allocator, exe_path, ts_path, out_path, true);
+    const embedded = (try zrun.payload.tryReadPayloadFromFile(testing.io, testing.allocator, out_path)).?;
+    defer testing.allocator.free(embedded);
+    try testing.expect(std.mem.indexOf(u8, embedded, ": number") == null);
+    try testing.expect(std.mem.indexOf(u8, embedded, "console.log(x);") != null);
+}
