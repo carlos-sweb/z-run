@@ -89,7 +89,7 @@ The whole engine is available to scripts: ES2015–ES2025 core language (100% of
 
 ## Test262 measurement — 2026-12-09
 
-Current measurement: **z-interpreter v0.4.42 (`ee4ec8d`)**, **z-run v0.1.23**, **z-regex v0.9.7**, Zig **0.17.0**, ReleaseFast.
+Current measurement: **z-interpreter v0.4.42 (`ee4ec8d`)**, **z-run v0.1.23 (`66ea4ab`)**, **z-regex v0.9.7**, Zig **0.17.0**, ReleaseFast.
 
 | Result | Count |
 |---|---:|
