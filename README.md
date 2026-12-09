@@ -166,6 +166,40 @@ zig build install -Dcrypto-uuid=false              # keep Crypto.* but drop Cryp
 
 Finer sub-namespace flags exist within `crypto`, each implicitly ANDed with the `-Dcrypto` master switch: `-Dcrypto-uuid`, `-Dcrypto-random`, `-Dcrypto-hash`, `-Dcrypto-hmac`, `-Dcrypto-aead`, `-Dcrypto-password`, `-Dcrypto-base32`, `-Dcrypto-totp`, `-Dcrypto-jws`. Run `zig build --help` for the full, self-documenting list.
 
+## TypeScript support
+
+`z-run` runs `.ts`, `.mts`, and `.cts` files directly via [`z-ts`](https://github.com/carlos-sweb/z-ts) (enabled by default; compile out completely for a JS-only binary with `-Dts=false`). Like Node.js, Bun, and Deno, `z-run` executes TypeScript without running a static type-checker — use `tsc --noEmit` in your editor or CI for type checking.
+
+### What works
+
+- **All erasable TypeScript syntax** (1:1 line preservation with zero source maps):
+  - Type annotations on `const`/`let`/`var`/`using`/`await using` (including `!:` definite assignment, destructuring, `for`-loops, and `catch (e: unknown)`).
+  - `interface`, `type` aliases (unions, intersections, generics, conditionals, mapped/tuple/function/template literal types), and `declare` statements.
+  - Function, arrow function, method, and object-literal method parameters (`?`, `...rest`, `this: Ctx`, defaults), return types, type predicates (`x is T`, `asserts x`), and overload signatures.
+  - Generic type parameters (`<T extends U = V>`) on functions, `async` arrows, classes, and methods; generic type arguments on calls, `new`, tagged templates, and instantiation expressions (`makeBox<string>`).
+  - `as Type`, `as const`, `satisfies Type`, legacy `<Type>expr` assertions, and postfix non-null `!`.
+  - Classes: `abstract`, `implements`, member modifiers (`public`/`private`/`protected`/`readonly`/`override`/`abstract`/`declare`), Stage 3 `accessor` fields, typed/optional/definite fields, and index signatures.
+- **Non-erasable transforms (enabled by default, matching Bun/Deno):**
+  - `enum` (numeric with constant-expression evaluation `1 << 2` / `A | B`, auto-increment, reverse mapping, string enums, `export enum`, `const enum`).
+  - Constructor parameter properties (`constructor(public x: number, private readonly y = 0)`), respecting `super(...)` in subclasses.
+  - `namespace` (simple, `export`, dotted `A.B`, and declaration merging with `function`/`class`/`enum`).
+  - Automatic elision of `import` bindings only used as types (`import { MyInterface, myFn } from './mod'` without requiring the `type` keyword), while always preserving side-effect imports (`import './init'`).
+- **Module resolution & CLI:**
+  - Extensionless and directory index imports (`'./lib'` → `.ts`/`.mts`/`.js`/`.mjs`, `'./pkg'` → `/index.ts`..`/index.mjs`) plus TS ESM fallback (`'./lib.js'` → `'./lib.ts'`).
+  - `.mts` files always execute as strict ES Modules.
+  - `--ts` enables TypeScript for `-e`/`--eval`, `--preload`, and the interactive REPL.
+  - `--ts-strip-only` enforces Node's strict erasable-only mode (rejecting `enum`, `namespace`, and parameter properties with `TypeScriptError` + `file:line:col`).
+  - `z-run compile app.ts -o app` strips/transforms TypeScript at compile time so the standalone binary starts with zero runtime transform overhead.
+
+### What is NOT supported
+
+- **No static type-checking:** type mismatches are not reported at runtime (run `tsc --noEmit` in your editor/CI).
+- **No `tsconfig.json` resolution:** `compilerOptions.paths`, `baseUrl`, and compiler flags in `tsconfig.json` are ignored.
+- **No `node_modules` resolution:** imports must be relative (`./...`, `../...`) or absolute, matching `z-run`'s JS module loader.
+- **No legacy `experimentalDecorators` / `emitDecoratorMetadata`:** only standard ES2025 (Stage 3) decorators are supported natively by `z-interpreter`.
+- **No legacy CommonJS TS syntax:** `import x = require(...)` and `export = ...` are rejected (use standard ES `import`/`export`).
+- **No cross-file `const enum` inlining:** `const enum` is emitted as a regular local enum object.
+
 ## Library reference: YAML, TOML, Crypto, ParseArgs, Voca
 
 Every function below is runnable as-is against `z-run script.js`. `Crypto` is a top-level global provided natively by `z-interpreter` (`os.crypto` is kept as a direct compatibility alias: `os.crypto === Crypto`). Byte outputs (`Uint8Array`, from `hash`/`hmac`/`aead`/`random.bytes`/`base32.decode`) are full ECMA-262 `Uint8Array` instances — indexing, `.length`, `Array.from(...)`, `[...bytes]`, `.toHex()`, `.toBase64()`, and `Crypto.base32.encode(...)` all work natively.
