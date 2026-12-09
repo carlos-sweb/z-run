@@ -13,6 +13,7 @@ pub fn build(b: *std.Build) void {
     const enable_toml = b.option(bool, "toml", "Enable the TOML global (TOML.parse/stringify)") orelse true;
     const enable_args = b.option(bool, "args", "Enable the ParseArgs global (Tiers 1-4) and os.argsParser.*") orelse true;
     const enable_voca = b.option(bool, "voca", "Enable the Voca global (voca.js string API via z-voca)") orelse true;
+    const enable_ts = b.option(bool, "ts", "Enable TypeScript type stripping (.ts/.mts/.cts and --ts via z-ts)") orelse true;
     const enable_crypto = b.option(bool, "crypto", "Enable the Crypto global and os.crypto.* alias (master switch)") orelse true;
     const enable_crypto_uuid = (b.option(bool, "crypto-uuid", "Enable Crypto.uuid.*") orelse true) and enable_crypto;
     const enable_crypto_random = (b.option(bool, "crypto-random", "Enable Crypto.random.*") orelse true) and enable_crypto;
@@ -29,6 +30,7 @@ pub fn build(b: *std.Build) void {
     feature_options.addOption(bool, "enable_toml", enable_toml);
     feature_options.addOption(bool, "enable_args", enable_args);
     feature_options.addOption(bool, "enable_voca", enable_voca);
+    feature_options.addOption(bool, "enable_ts", enable_ts);
     feature_options.addOption(bool, "enable_crypto", enable_crypto);
     feature_options.addOption(bool, "enable_crypto_uuid", enable_crypto_uuid);
     feature_options.addOption(bool, "enable_crypto_random", enable_crypto_random);
@@ -80,6 +82,12 @@ pub fn build(b: *std.Build) void {
     // `ParseArgs` global and `os.argsParser.*` alias (see `args_globals.zig`).
     const zargs_dep = b.dependency("zargs", .{ .target = target, .optimize = optimize });
     zrun_module.addImport("zargs", zargs_dep.module("zargs"));
+
+    if (enable_ts) {
+        if (b.lazyDependency("zts", .{ .target = target, .optimize = optimize })) |zts_dep| {
+            zrun_module.addImport("zts", zts_dep.module("zts"));
+        }
+    }
 
     // The z-run executable.
     const exe_module = b.createModule(.{
@@ -153,6 +161,7 @@ pub fn build(b: *std.Build) void {
         "tests/compile_cmd_test.zig",
         "tests/cli_args_test.zig",
         "tests/diagnostics_test.zig",
+        "tests/ts_test.zig",
     };
 
     inline for (test_files) |test_file| {

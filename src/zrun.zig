@@ -9,6 +9,7 @@ const args_globals = @import("args_globals.zig");
 pub const payload = @import("payload.zig");
 pub const compile_cmd = @import("compile_cmd.zig");
 pub const cli_args = @import("cli_args.zig");
+pub const ts_strip = @import("ts_strip.zig");
 
 pub const install = os_globals.install;
 pub const RunCtx = os_globals.RunCtx;
@@ -30,7 +31,7 @@ pub const installArgsParser = args_globals.install;
 
 /// Keep in sync with build.zig.zon's `.version` by hand -- no build-time
 /// plumbing for a single string.
-pub const version = "0.1.24";
+pub const version = "0.1.25";
 
 /// Report a pending JS exception when present; otherwise classify the Zig
 /// failure without turning resource or engine failures into SyntaxError.
@@ -83,4 +84,5 @@ test {
     _ = @import("toml_globals.zig");
     _ = @import("crypto_globals.zig");
     _ = @import("args_globals.zig");
+    _ = @import("ts_strip.zig");
 }

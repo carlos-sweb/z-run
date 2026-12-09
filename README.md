@@ -35,11 +35,12 @@ Per the project's async/runtime design:
 
 Requires **Zig 0.17.0** (`mise install` uses the included toolchain pin).
 Dependencies are downloaded automatically from pinned GitHub releases with
-verified package hashes; sibling checkouts are not required. `z-run v0.1.24`
-pins `z-interpreter v0.4.44` (with `z-temporal v0.2.9`, `z-regex v1.0.0`,
+verified package hashes; sibling checkouts are not required. `z-run v0.1.25`
+pins `z-interpreter v0.4.45` (with `z-temporal v0.2.9`, `z-regex v1.0.0`,
 `z-yaml v0.3.3`, `z-toml v0.3.3`, `z-voca v0.2.3`, `z-crypto v0.1.0`,
 `z-uuid 1.0.0`, `z-lexer v0.1.9`, `z-parser v0.1.16`, `z-statements v0.2.17`,
-`z-functions v0.2.17`), `z-value v0.1.16`, `z-json v0.2.3`, and `z-args v0.2.0`.
+`z-functions v0.2.17`), `z-value v0.1.16`, `z-json v0.2.3`, `z-args v0.2.0`,
+and `z-ts v0.1.0`.
 
 ```bash
 zig build install          # produces zig-out/bin/z-run
@@ -48,6 +49,8 @@ zig build test             # library-level tests (real files on a tmp dir)
 
 ```bash
 z-run count-words.js notes.txt       # run a file (auto-detects ES Module / Script)
+z-run app.ts                         # run a TypeScript file directly (type-stripping via z-ts)
+z-run --ts -e "const x: number = 42; console.log(x)" # eval TypeScript directly
 z-run --script legacy.js             # force classic Script goal symbol
 z-run --module app.js                # force strict ES Module goal symbol
 z-run --preload setup.js app.js      # evaluate setup.js as a script before app.js
@@ -59,7 +62,7 @@ z-run -e "console.log('hi')"         # eval without printing (Node's -e behavior
 z-run -v                             # print the version
 z-run -h                             # usage/help
 z-run script.js -- --foo             # `--` ends flag parsing; --foo lands in os.args
-z-run compile script.js -o app       # bake script.js into a standalone binary -- see "Standalone binaries" below
+z-run compile app.ts -o app          # bake a .js or .ts script into a standalone binary -- see "Standalone binaries" below
 ```
 
 The whole engine is available to scripts: ES2015–ES2025 core language (100% of Test262 `test/language/` including classes, private fields/methods, Stage 3 decorators, ES Modules, Top-Level `await`, dynamic `import()`, `import attributes`/`bytes`/`defer`/`source`, `using`/`await using`, Proper Tail Calls, generators/async generators), built-ins (`Temporal` 100%, `Atomics.waitAsync` + multi-threaded agents, `Proxy`, `ShadowRealm`, `ResizableArrayBuffer`/`ImmutableArrayBuffer`, `Iterator` helpers, `JSON.rawJSON`, `Uint8Array` Base64/Hex, `DisposableStack`), Bytecode VM + Baseline/OSR JIT.
@@ -149,12 +152,13 @@ $ z-run count-words.js notes.txt
 
 ## Compile-time feature flags
 
-`Crypto` (also aliased at `os.crypto`)/`os.argsParser`/`ParseArgs`/`Voca`/`YAML`/`TOML` are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`/`z-voca`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
+`Crypto` (also aliased at `os.crypto`)/`os.argsParser`/`ParseArgs`/`Voca`/`YAML`/`TOML` and TypeScript type-stripping (`z-ts`) are host extensions (not ECMA-262), so they can be compiled out — the disabled sibling dependency (`z-crypto`/`z-uuid`/`z-yaml`/`z-toml`/`z-args`/`z-voca`/`z-ts`) is never fetched, built, or linked, and the corresponding global/property is simply never attached, all default `true`:
 
 ```bash
 zig build install -Dyaml=false -Dtoml=false      # drop the YAML/TOML globals entirely
 zig build install -Dargs=false                    # drop ParseArgs and os.argsParser.* entirely
 zig build install -Dvoca=false                    # drop the Voca global entirely
+zig build install -Dts=false                      # drop TypeScript stripping (z-ts) entirely
 zig build install -Dcrypto=false                  # drop Crypto and os.crypto.* entirely
 zig build install -Dcrypto-uuid=false              # keep Crypto.* but drop Crypto.uuid.*
 ```

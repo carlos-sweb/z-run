@@ -28,6 +28,7 @@ const usage_text =
     \\  --preload <file>    evaluate <file> as a script before running the target
     \\  --module            force ES Module goal symbol for <script.js>
     \\  --script            force classic Script goal symbol for <script.js>
+    \\  --ts                strip TypeScript types for -e / --preload / script
     \\  --                  treat every following argument as positional
     \\
     \\with no script and no -e, starts a REPL.
@@ -147,12 +148,18 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            var loader_ctx = zrun.LoaderCtx{ .io = io };
+            var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = args.force_ts };
             interp.setModuleLoader(zrun.loader(&loader_ctx));
 
             for (args.preloads) |preload_path| {
-                const preload_src = std.Io.Dir.cwd().readFileAlloc(io, preload_path, arena, max_script_bytes) catch |err| {
+                const raw_preload = std.Io.Dir.cwd().readFileAlloc(io, preload_path, arena, max_script_bytes) catch |err| {
                     try stderr.print("z-run: {t}: cannot open preload '{s}'\n", .{ err, preload_path });
+                    try stderr.flush();
+                    return 1;
+                };
+                var ts_diag: zrun.ts_strip.Diagnostic = .{};
+                const preload_src = zrun.ts_strip.maybeStrip(arena, preload_path, raw_preload, args.force_ts, &ts_diag) catch |err| {
+                    try zrun.ts_strip.printError(stderr, preload_path, err, ts_diag);
                     try stderr.flush();
                     return 1;
                 };
@@ -166,10 +173,15 @@ pub fn main(init: std.process.Init) !u8 {
 
             const exec_res = if (args.force_module)
                 interp.runModuleStrict(script_path)
-            else if (args.force_script)
-                interp.runScriptFile(script_path, script_source)
-            else
-                interp.runModule(script_path);
+            else if (args.force_script) blk: {
+                var ts_diag: zrun.ts_strip.Diagnostic = .{};
+                const stripped = zrun.ts_strip.maybeStrip(arena, script_path, script_source, args.force_ts, &ts_diag) catch |err| {
+                    try zrun.ts_strip.printError(stderr, script_path, err, ts_diag);
+                    try stderr.flush();
+                    return 1;
+                };
+                break :blk interp.runScriptFile(script_path, stripped);
+            } else interp.runModule(script_path);
 
             _ = exec_res catch |err| {
                 // console output emitted before the failure must still land,
@@ -196,7 +208,14 @@ pub fn main(init: std.process.Init) !u8 {
             try zrun.installCrypto(&interp, io);
             try zrun.installArgsParser(&interp);
 
-            const result = interp.run(args.eval_code.?) catch |err| {
+            var ts_diag: zrun.ts_strip.Diagnostic = .{};
+            const eval_src = zrun.ts_strip.maybeStrip(arena, "<eval>", args.eval_code.?, args.force_ts, &ts_diag) catch |err| {
+                try zrun.ts_strip.printError(stderr, "<eval>", err, ts_diag);
+                try stderr.flush();
+                return 1;
+            };
+
+            const result = interp.run(eval_src) catch |err| {
                 try stdout.flush();
                 try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
                 try stderr.flush();

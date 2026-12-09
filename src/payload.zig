@@ -9,6 +9,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
+const ts_strip = @import("ts_strip.zig");
 
 const magic = "ZRUNPAY1";
 pub const footer_len = magic.len + 8; // magic + u64 LE script length
@@ -75,8 +76,15 @@ pub fn writePayload(
 ) !void {
     const exe_bytes = try Io.Dir.cwd().readFileAlloc(io, self_exe_path, allocator, .limited(256 * 1024 * 1024));
     defer allocator.free(exe_bytes);
-    const script_bytes = try Io.Dir.cwd().readFileAlloc(io, script_path, allocator, .limited(64 * 1024 * 1024));
-    defer allocator.free(script_bytes);
+    const raw_script_bytes = try Io.Dir.cwd().readFileAlloc(io, script_path, allocator, .limited(64 * 1024 * 1024));
+    defer allocator.free(raw_script_bytes);
+
+    const stripped_owned = if (ts_strip.isTypeScriptPath(script_path))
+        try ts_strip.maybeStrip(allocator, script_path, raw_script_bytes, true, null)
+    else
+        null;
+    defer if (stripped_owned) |s| allocator.free(s);
+    const script_bytes = stripped_owned orelse raw_script_bytes;
 
     var footer: [footer_len]u8 = undefined;
     @memcpy(footer[0..magic.len], magic);
