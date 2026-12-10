@@ -1340,6 +1340,12 @@ EOF
 cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
         },
         {
+          type: "callout",
+          kind: "info",
+          title: "SDK Roadmap: nested JS objects and arrays",
+          text: "Today the C-ABI covers primitives (`number`, `bool`, `string`), zero-copy `Uint8Array`, and JS exceptions. If you need to return nested structures like `parseMyFormat()` (similar to `YAML.parse` or `TOML.parse`), you can currently return a JSON string and parse it in JS via `JSON.parse(...)`, or use direct Zig embedding (**Zig Extensions** section). **Planned for the SDK:** we intend to expose `zrun_new_object`, `zrun_set_prop`, `zrun_new_array`, and `zrun_array_push` in `include/zrun.h` and `zrun_sdk.zig` so extensions can build nested JS objects and arrays directly against `libzrun.a` with ~3 s builds.",
+        },
+        {
           type: "heading",
           text: "Measured Benchmarks (Linux x86_64, ReleaseFast)",
         },

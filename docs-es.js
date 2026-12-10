@@ -1340,6 +1340,12 @@ EOF
 cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
         },
         {
+          type: "callout",
+          kind: "info",
+          title: "Roadmap del SDK: objetos y arrays JS anidados",
+          text: "Actualmente el C-ABI cubre primitivos (`number`, `bool`, `string`), `Uint8Array` zero-copy y excepciones JS. Si hoy necesitas devolver estructuras anidadas tipo `parseMyFormat()` (al estilo de `YAML.parse` o `TOML.parse`), puedes devolver un string JSON y parsearlo en JS con `JSON.parse(...)`, o usar la integración directa en Zig (sección **Extensiones Zig**). **Próximamente en el SDK:** agregaremos `zrun_new_object`, `zrun_set_prop`, `zrun_new_array` y `zrun_array_push` en `include/zrun.h` y `zrun_sdk.zig` para construir objetos y arrays complejos directamente desde `libzrun.a` en compilaciones de ~3 s.",
+        },
+        {
           type: "heading",
           text: "Benchmarks reales medidos (Linux x86_64, ReleaseFast)",
         },
