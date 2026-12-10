@@ -67,7 +67,7 @@ detect_target() {
 
 resolve_latest_tag() {
   local final_url
-  final_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  final_url="$(curl -fsSLI -H 'Cache-Control: no-cache' -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
   case "$final_url" in
     */releases/tag/*) printf '%s' "${final_url##*/releases/tag/}" ;;
     *) printf '' ;;
