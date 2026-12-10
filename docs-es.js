@@ -1,0 +1,664 @@
+window.ZRUN_DOCS = window.ZRUN_DOCS || {};
+
+window.ZRUN_DOCS.es = {
+  ui: {
+    searchPlaceholder: "Buscar apartado, API o flag...",
+    noResults: "Sin resultados para esa búsqueda.",
+    menuLabel: "Apartados de documentación",
+    prev: "Anterior",
+    next: "Siguiente",
+    flagLabel: "Feature flag:",
+    copy: "Copiar",
+    copied: "Copiado ✓",
+  },
+  groups: [
+    { id: "start", label: "Primeros pasos" },
+    { id: "runtime", label: "Runtime y E/S" },
+    { id: "stdlib", label: "Librerías Nativas" },
+    { id: "engine", label: "Motor y Avanzado" },
+  ],
+  sections: [
+    // 1. INTRO
+    {
+      id: "intro",
+      group: "start",
+      title: "Introducción y Arquitectura",
+      short: "Introducción",
+      badge: "v0.1.32",
+      keywords: "arquitectura quickjs zig z-interpreter test262 bytecode",
+      summary: "Cómo está diseñado z-run, la separación entre motor y runtime, y las garantías de conformidad ECMAScript.",
+      blocks: [
+        {
+          type: "prose",
+          text: "z-run es un runtime de scripts JavaScript y TypeScript escrito desde cero en Zig 0.17. Sigue deliberadamente la separación arquitectónica de QuickJS: el motor (`z-interpreter`) no sabe nada de archivos ni procesos, mientras que `z-run` inyecta las capacidades del sistema operativo (`os`, cargador de módulos relativos, CLI, REPL y compilación a binarios standalone).",
+        },
+        {
+          type: "cards",
+          items: [
+            { title: "Test262 100.00%", desc: "45,639 / 45,639 tests ejecutados en verde (0 FAIL, 0 CRASH, 0 TIMEOUT) en las 92 áreas del estándar." },
+            { title: "Bytecode VM + Tree-Walker", desc: "Compila scripts a bytecode de registros con fallback transparente al tree-walker cuando se usan construcciones avanzadas." },
+            { title: "Zero-dependency static binary", desc: "En Linux musl produce un ELF 100% estático sin dependencia de glibc. Funciona en cualquier distro o contenedor mínimo." },
+            { title: "Modularidad por linker", desc: "Cada librería nativa (TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) puede eliminarse en tiempo de compilación con flags `-D`." },
+          ],
+        },
+        {
+          type: "heading",
+          text: "Ecosistema modular z-*",
+        },
+        {
+          type: "table",
+          headers: ["Paquete", "Versión fijada", "Responsabilidad"],
+          rows: [
+            ["z-interpreter", "v0.4.48", "Motor ECMAScript 2025, Bytecode VM, GC, Temporal, RegExp, console y globales nativos"],
+            ["z-regex", "v1.0.0", "Motor RegExp Unicode /u y /v (set notation, lookbehind variable, DFA + JIT)"],
+            ["z-temporal", "v0.2.9", "Implementación completa de TC39 Temporal (4,611 / 4,611 Test262)"],
+            ["z-ts", "v0.5.0", "Type-stripping y transformaciones TypeScript (99.54% conformidad oficial)"],
+            ["z-crypto + z-uuid", "v0.1.0 / v1.0.0", "UUID v4/v7, CSPRNG, SHA/BLAKE3, HMAC, XChaCha20-Poly1305, Argon2id, Base32, TOTP, JWS"],
+            ["z-yaml / z-toml / z-json", "v0.3.3 / v0.2.3", "Parsers y serializadores nativos en Zig"],
+            ["z-args / z-voca", "v0.2.0 / v0.2.3", "Parseo CLI en 4 tiers y 68 utilidades de strings compatibles con voca.js"],
+          ],
+        },
+      ],
+    },
+
+    // 2. CLI & REPL
+    {
+      id: "cli",
+      group: "start",
+      title: "CLI, REPL y Modos de Ejecución",
+      short: "CLI y REPL",
+      badge: "CLI",
+      keywords: "eval print repl engine bytecode disasm preload script module exit",
+      summary: "Todas las opciones de línea de comandos, evaluación rápida con -e/-p, modo interactivo REPL y códigos de salida.",
+      blocks: [
+        {
+          type: "table",
+          headers: ["Comando / Flag", "Descripción"],
+          rows: [
+            ["z-run <archivo> [args...]", "Ejecuta un script .js, .mjs, .ts, .mts o .cts. Autodetecta ES Module vs Script y TypeScript."],
+            ["-e, --eval <código>", "Evalúa una cadena de código directamente. Igual que Node, no imprime el resultado salvo con -p."],
+            ["-p, --print", "Usado junto a -e: imprime el valor resultante usando el formateador con color."],
+            ["--ts", "Activa soporte TypeScript para -e, --preload, REPL o archivos sin extensión .ts."],
+            ["--ts-strip-only", "Modo estricto compatible con Node: rechaza enum, namespace y parameter properties."],
+            ["--module / --script", "Fuerza el goal symbol como ES Module estricto o Classic Script."],
+            ["--preload <archivo>", "Evalúa un archivo previo antes del script principal (puede repetirse)."],
+            ["--engine=bytecode|ast|tree", "Selecciona el motor de ejecución (bytecode por defecto)."],
+            ["--disasm", "Imprime el desensamblado de bytecode y avisos de fallback antes de ejecutar."],
+            ["--", "Termina el parseo de flags de z-run; todo lo que sigue pasa a os.args."],
+            ["z-run compile <in> -o <out>", "Empaqueta un script .js o .ts en un ejecutable standalone."],
+            ["-v, --version / -h, --help", "Muestra la versión instalada o el mensaje de ayuda."],
+          ],
+        },
+        {
+          type: "heading",
+          text: "Evaluación rápida y REPL interactivo",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Evaluar sin imprimir (requiere console.log)
+z-run -e "console.log('Hola mundo')"
+
+# Evaluar e imprimir el resultado formateado y con color
+z-run -e "[1, 2, 3].map(x => x * 10)" -p
+
+# Evaluar TypeScript al vuelo
+z-run --ts -e "const n: number = 21; n * 2" -p
+
+# Pasar flags al script sin que z-run los intercepte (usando --)
+z-run mi_cli.js -- -v --port 3000
+
+# Iniciar REPL (las variables persisten entre líneas; Ctrl+D sale)
+z-run`,
+        },
+        {
+          type: "callout",
+          kind: "note",
+          title: "Códigos de salida y orden de buffers",
+          text: "z-run vacía stdout antes de reportar cualquier error en stderr, de modo que los logs previos a una excepción siempre aparecen en orden. Sale con código 0 en éxito y 1 ante errores de uso, sintaxis o excepciones no capturadas (`Uncaught TypeError: ...`).",
+        },
+      ],
+    },
+
+    // 3. ES MODULES
+    {
+      id: "modules",
+      group: "start",
+      title: "ES Modules e Importación",
+      short: "ES Modules",
+      badge: "ESM",
+      keywords: "import export dynamic top-level await with json text bytes defer source",
+      summary: "Resolución relativa de módulos ES, Top-Level await, dynamic import() y atributos de importación ES2025.",
+      blocks: [
+        {
+          type: "prose",
+          text: "z-run implementa el grafo completo de ES Modules sobre `std.Io`, incluyendo módulos cíclicos asíncronos, Top-Level `await`, `import()` dinámico, atributos `with` para datos estáticos y las propuestas modernas `import defer` e `import source`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// Importación relativa estándar
+import { sumar } from "./utils/math.js";
+
+// Import attributes (ES2025): JSON, texto plano y bytes (Uint8Array)
+import pkg from "./package.json" with { type: "json" };
+import plantilla from "./email.txt" with { type: "text" };
+import firma from "./clave.bin" with { type: "bytes" };
+
+// Importación dinámica
+const mod = await import("./plugin.js");
+
+// Top-Level await
+const dato = await Promise.resolve(sumar(20, 22));
+console.log(pkg.name, dato, firma.byteLength);`,
+        },
+        {
+          type: "callout",
+          kind: "warning",
+          title: "Resolución relativa (sin node_modules)",
+          text: "Los especificadores deben ser relativos (`./...`, `../...`) o rutas absolutas. z-run no resuelve paquetes bare desde `node_modules` (como `import 'lodash'`).",
+        },
+      ],
+    },
+
+    // 4. TYPESCRIPT
+    {
+      id: "typescript",
+      group: "start",
+      title: "Soporte TypeScript (z-ts)",
+      short: "TypeScript (z-ts)",
+      badge: "-Dts=true",
+      keywords: "ts mts cts strip-only enum namespace interface type zod valibot radash",
+      summary: "Ejecución directa de archivos .ts, .mts y .cts con type-stripping 1:1 y transformaciones nativas sin paso de build.",
+      blocks: [
+        {
+          type: "prose",
+          text: "Al igual que Bun, Deno y Node, z-run ejecuta TypeScript directamente sin correr un type-checker estático en tiempo de ejecución (usa `tsc --noEmit` en tu editor o CI para validación de tipos). El motor `z-ts` alcanza 99.54% en la suite oficial de conformidad TypeScript (`--ts-strip-only`) y 98.81% en modo completo.",
+        },
+        {
+          type: "heading",
+          text: "Qué soporta",
+        },
+        {
+          type: "table",
+          headers: ["Categoría", "Características soportadas"],
+          rows: [
+            ["Sintaxis borrable (1:1)", "Anotaciones de tipo en variables, destructuring, parámetros (`?`, `...rest`, `this: Ctx`), `catch (e: unknown)`, `interface`, `type`, `declare`, generics `<T extends U = V>`, `as`, `as const`, `satisfies`, `<Type>expr`, non-null `!`, `abstract`, `implements`, `override`, `accessor`, overloads."],
+            ["Transformaciones (por defecto)", "`enum` (numéricos con expresiones constantes `1 << 2`, auto-incremento, reverse mapping, string enums, `export enum`, `const enum`), parameter properties en constructores (`constructor(public x: number)` respetando `super()`), `namespace` (simple, `export`, `A.B` y declaration merging) y elisión automática de imports usados solo como tipo."],
+            ["Resolución de módulos TS", "Imports sin extensión (`'./lib'` → `.ts`/`.mts`/`.js`/`.mjs`), índices de directorio (`'./pkg'` → `/index.ts`), y fallback ESM (`'./lib.js'` → `'./lib.ts'`)."],
+            ["Librerías reales verificadas", "Probado directo desde código fuente `.ts` sin transpilación previa con Zod v4, Valibot, Radash, Neverthrow y Superstruct."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "ts",
+          code: `interface Config {
+  host: string;
+  port: number;
+}
+
+enum Perm {
+  Read = 1 << 0,
+  Write = 1 << 1,
+  RW = Read | Write,
+}
+
+class Server {
+  constructor(public readonly cfg: Config, private retries = 3) {}
+  label(): string {
+    return \`\${this.cfg.host}:\${this.cfg.port} (perm=\${Perm[Perm.RW]})\`;
+  }
+}
+
+console.log(new Server({ host: "127.0.0.1", port: 8080 }).label());`,
+        },
+        {
+          type: "heading",
+          text: "Modo estricto (--ts-strip-only) y límites",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Ejecución normal (permite enum, namespace y parameter properties)
+z-run app.ts
+
+# Modo estricto compatible con Node (rechaza sintaxis no borrable con línea/columna)
+z-run --ts-strip-only app.ts`,
+        },
+        {
+          type: "callout",
+          kind: "warning",
+          title: "Lo que NO soporta deliberadamente",
+          text: "No hace type-checking estático; ignora `tsconfig.json` (`paths`, `baseUrl`); no resuelve `node_modules`; no soporta `experimentalDecorators` legacy (sí soporta Decorators estándar ES2025 Stage 3); no soporta CommonJS TS (`import x = require(...)` / `export =`); y `const enum` se emite como enum local sin inlining entre archivos.",
+        },
+      ],
+    },
+
+    // 5. OS GLOBAL
+    {
+      id: "os",
+      group: "runtime",
+      title: "Global os (Archivos, Args y Proceso)",
+      short: "Global os",
+      badge: "Core",
+      keywords: "readFile writeFile args exit fs archivos enoent",
+      summary: "E/S de archivos síncrona estilo QuickJS, argumentos del script y terminación del proceso.",
+      blocks: [
+        {
+          type: "table",
+          headers: ["Miembro", "Firma / Tipo", "Descripción"],
+          rows: [
+            ["os.readFile", "(path: string) => string", "Lee un archivo completo como UTF-8 (límite 256 MiB). Lanza Error capturable con código Zig (ej. FileNotFound) si falla."],
+            ["os.writeFile", "(path: string, contents: string) => void", "Crea o trunca un archivo y escribe el contenido de forma síncrona."],
+            ["os.args", "string[]", "Arreglo de argumentos pasados después de la ruta del script."],
+            ["os.exit", "(code?: number) => never", "Termina el proceso con el código indicado (0–255; por defecto 0)."],
+            ["os.crypto", "typeof Crypto", "Alias de compatibilidad directa: `os.crypto === Crypto`."],
+            ["os.argsParser", "{ simple }", "Shim de compatibilidad que delega a `ParseArgs.simple`."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// count-words.js
+const inputPath = os.args[0];
+if (!inputPath) {
+  console.error("Uso: z-run count-words.js <archivo>");
+  os.exit(1);
+}
+
+try {
+  const text = os.readFile(inputPath);
+  const words = text.trim().split(/\\s+/).filter(Boolean);
+  os.writeFile("out.txt", \`\${words.length} palabras\\n\`);
+  console.log("Palabras:", words.length);
+} catch (err) {
+  console.error("Error leyendo archivo:", err.message);
+  os.exit(1);
+}`,
+        },
+      ],
+    },
+
+    // 6. CONSOLE
+    {
+      id: "console",
+      group: "runtime",
+      title: "Console Expresivo y Colores ANSI",
+      short: "Console y Colores",
+      badge: "18 métodos",
+      keywords: "log warn error dir table assert time timeEnd timeLog count group clear trace ansi no_color force_color",
+      summary: "Renderizado estilo Bun con colores automáticos en TTY, tablas Unicode, protección contra ciclos, printf y cronómetros.",
+      blocks: [
+        {
+          type: "prose",
+          text: "En terminal interactiva (TTY), `console` activa automáticamente la paleta ANSI estilo Bun: amarillo para números/booleans/BigInt, verde para strings citados y Symbols, gris dim para `undefined`, negrita para `null`, cyan para funciones, magenta para `Date`/`Temporal` y rojo para `RegExp`/`Error`. En pipes o redirecciones emite texto plano automáticamente. Respeta las variables de entorno estándar `NO_COLOR` y `FORCE_COLOR`.",
+        },
+        {
+          type: "table",
+          headers: ["Método", "Destino", "Comportamiento"],
+          rows: [
+            ["log / info / debug", "stdout", "Formateo expresivo + especificadores `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%j`, `%%`."],
+            ["warn / error", "stderr", "Mismo formateo expresivo dirigido a stderr con detección TTY independiente."],
+            ["dir(obj, opts?)", "stdout", "Inspección configurable con `{ depth: number | null, colors: boolean }`."],
+            ["table(data, cols?)", "stdout", "Tabla con bordes Unicode (`┌─┬─┐`), alineación respetando ANSI y filtro opcional de columnas."],
+            ["assert(cond, ...args)", "stderr", "Si `cond` es falsy, imprime `Assertion failed: ...` en stderr."],
+            ["time / timeLog / timeEnd", "stdout", "Cronómetros monotónicos de alta resolución (`µs`, `ms`, `s`) por etiqueta."],
+            ["count / countReset", "stdout", "Contadores persistentes por etiqueta (`default: 1`, `req: 2`)."],
+            ["group / groupCollapsed / groupEnd", "stdout", "Acumula sangría de 2 espacios por nivel en todas las salidas posteriores."],
+            ["clear()", "stdout", "Limpia la terminal (`\\x1b[2J\\x1b[H`) solo cuando stdout es TTY."],
+            ["trace(...args)", "stderr", "Imprime prefijo `Trace:` seguido de los argumentos formateados."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// Objetos multi-línea, tipos ricos y referencias circulares seguras
+const a = { ok: true, count: 42n };
+a.self = a;
+console.log(a);
+console.log(new Map([["k", 1]]), new Set(["a", "b"]), new Uint8Array([1, 2, 255]));
+
+// Tabla Unicode compacta + filtro de columnas
+console.table([
+  { lang: "Zig", speed: 100, mem: "manual" },
+  { lang: "JS",  speed: 85,  mem: "gc" },
+], ["lang", "speed"]);
+
+// Cronómetros, contadores y grupos
+console.time("proceso");
+console.group("paso 1");
+console.count("item");
+console.log("usuario=%s edad=%d json=%j", "John", 30, { rol: "dev" });
+console.groupEnd();
+console.timeEnd("proceso");`,
+        },
+      ],
+    },
+
+    // 7. COMPILE
+    {
+      id: "compile",
+      group: "runtime",
+      title: "Binarios Standalone y Feature Flags",
+      short: "Compilar Binarios",
+      badge: "Standalone",
+      keywords: "compile standalone embedFile -Dscript -Dts -Dcrypto -Dyaml -Dtoml musl",
+      summary: "Dos formas de empaquetar un script en un ejecutable único sin dependencias y cómo recortar módulos con flags -D.",
+      blocks: [
+        {
+          type: "heading",
+          text: "Modo 1: z-run compile (sin instalar Zig)",
+        },
+        {
+          type: "prose",
+          text: "Anexa tu script `.js` o `.ts` (ya transformado a JS limpio si era TypeScript) al propio binario de `z-run`. Ideal para distribuir herramientas CLI desde cualquier máquina donde ya tengas `z-run`.",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `z-run compile app.ts -o ./mi-cli        # falla si ya existe
+z-run compile app.ts -o ./mi-cli -f     # sobrescribe con -f / --force
+./mi-cli --port 8080                    # todos los args pasan directo a os.args (sin --)`,
+        },
+        {
+          type: "heading",
+          text: "Modo 2: Build-time con Zig (-Dscript + cross-compile)",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Embebe el script con @embedFile y cross-compila a Linux musl estático
+zig build install -Dscript=app.js -Dname=mi-app \\
+  -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast`,
+        },
+        {
+          type: "heading",
+          text: "Recorte modular en tiempo de compilación",
+        },
+        {
+          type: "table",
+          headers: ["Flag de compilación", "Default", "Qué elimina del binario"],
+          rows: [
+            ["-Dts=false", "true", "Elimina z-ts (soporte TypeScript). Binario solo JavaScript."],
+            ["-Dcrypto=false", "true", "Elimina todo Crypto y os.crypto (z-crypto + z-uuid)."],
+            ["-Dcrypto-<submod>=false", "true", "Granular: uuid, random, hash, hmac, aead, password, base32, totp, jws."],
+            ["-Dyaml=false", "true", "Elimina el global YAML y z-yaml."],
+            ["-Dtoml=false", "true", "Elimina el global TOML y z-toml."],
+            ["-Dvoca=false", "true", "Elimina el global Voca y z-voca."],
+            ["-Dargs=false", "true", "Elimina ParseArgs y os.argsParser."],
+          ],
+        },
+        {
+          type: "callout",
+          kind: "note",
+          title: "Alcance de archivo único",
+          text: "Los binarios standalone ejecutan un único archivo como Script (siempre en modo estricto). Los `import`/`export` entre múltiples archivos no se resuelven dentro de un binario empaquetado.",
+        },
+      ],
+    },
+
+    // 8. CRYPTO
+    {
+      id: "crypto",
+      group: "stdlib",
+      title: "Global Crypto (9 Sub-módulos)",
+      short: "Crypto",
+      badge: "-Dcrypto=true",
+      keywords: "uuid v4 v7 random bytes sha256 sha512 blake3 hmac aead xchacha20 argon2 password base32 totp hotp jws",
+      summary: "Criptografía moderna nativa en Zig: UUID, CSPRNG, hashing, HMAC, cifrado autenticado AEAD, Argon2id, Base32, TOTP y JWS.",
+      blocks: [
+        {
+          type: "prose",
+          text: "`Crypto` es un global nativo de `z-interpreter` (con alias `os.crypto === Crypto`). Las salidas binarias devuelven instancias reales de `Uint8Array`, por lo que puedes llamar `.toHex()`, `.toBase64()` o `Crypto.base32.encode(...)` directamente.",
+        },
+        {
+          type: "table",
+          headers: ["Sub-módulo", "Métodos (firmas exactas)", "Algoritmo / Estándar"],
+          rows: [
+            ["Crypto.uuid", "v4(), v7()", "RFC 9562 (v4 aleatorio, v7 ordenable por tiempo)"],
+            ["Crypto.random", "bytes(n), int(min, max), string(len[, alphabet])", "CSPRNG del sistema operativo"],
+            ["Crypto.hash", "sha256(data), sha512(data), blake3(data)", "Retorna Uint8Array (32 / 64 / 32 bytes)"],
+            ["Crypto.hmac", "sha256(key, data), sha512(key, data)", "HMAC autenticado (retorna Uint8Array)"],
+            ["Crypto.aead", "encrypt(key, plaintext[, aad]), decrypt(key, blob[, aad])", "XChaCha20-Poly1305 (clave 32 bytes, lanza error si hay manipulación)"],
+            ["Crypto.password", "hash(password), verify(phcHash, password)", "Argon2id en formato PHC autodescriptivo"],
+            ["Crypto.base32", "encode(data), decode(encoded)", "RFC 4648 Base32"],
+            ["Crypto.totp", "hotp(secret, counter, digits), totp(secret, unixTime, step, digits), totpNow(secret, step, digits), verifyTotp(secret, code, unixTime, step, digits, window)", "RFC 4226 / RFC 6238 (1–9 dígitos)"],
+            ["Crypto.jws", "sign(headerJson, payloadJson, key), verify(token, key)", "Compact JWS con HS256 (integridad de firma)"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// UUID y aleatoriedad
+const id = Crypto.uuid.v7();
+const token = Crypto.random.string(16);
+
+// Hashing y representación hex/base32
+const digestHex = Crypto.hash.sha256("hola").toHex();
+const b3 = Crypto.base32.encode(Crypto.hash.blake3("hola"));
+
+// Cifrado autenticado XChaCha20-Poly1305 (AEAD)
+const key = Crypto.random.bytes(32);
+const blob = Crypto.aead.encrypt(key, "mensaje secreto", "aad-opcional");
+const plainBytes = Crypto.aead.decrypt(key, blob, "aad-opcional");
+
+// Contraseñas con Argon2id
+const phc = Crypto.password.hash("mi-clave-segura");
+const ok = Crypto.password.verify(phc, "mi-clave-segura"); // true
+
+// TOTP (2FA) y JWS (HS256)
+const code = Crypto.totp.totpNow("mi-secreto-compartido", 30, 6);
+const valid = Crypto.totp.verifyTotp(
+  "mi-secreto-compartido", code, Math.floor(Date.now() / 1000), 30, 6, 1
+);
+
+const header = JSON.stringify({ alg: "HS256", typ: "JWT" });
+const payload = JSON.stringify({ sub: "john", admin: true });
+const jws = Crypto.jws.sign(header, payload, "signing-key");
+const verified = Crypto.jws.verify(jws, "signing-key");
+console.log(JSON.parse(verified.payload).sub); // "john"`,
+        },
+      ],
+    },
+
+    // 9. FORMATS
+    {
+      id: "formats",
+      group: "stdlib",
+      title: "YAML, TOML y JSON",
+      short: "YAML / TOML / JSON",
+      badge: "-Dyaml / -Dtoml",
+      keywords: "yaml parse parseAll stringify toml json rawJSON isRawJSON config",
+      summary: "Lectura y serialización nativa de archivos de configuración YAML, TOML y JSON (incluyendo JSON.rawJSON ES2025).",
+      blocks: [
+        {
+          type: "table",
+          headers: ["Global", "Métodos", "Notas"],
+          rows: [
+            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val)", "Soporta documentos múltiples con parseAll (`---`)."],
+            ["TOML", "TOML.parse(str), TOML.stringify(obj)", "Tablas, arrays de tablas, strings multilínea y tipos nativos."],
+            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "Incluye propuesta ES2025 JSON.rawJSON para precisión exacta."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// Leer, modificar y guardar YAML
+const cfg = YAML.parse(os.readFile("config.yaml"));
+cfg.features.push("crypto");
+os.writeFile("config.yaml", YAML.stringify(cfg));
+
+// TOML ida y vuelta
+const tomlStr = TOML.stringify({
+  name: "z-run",
+  server: { host: "0.0.0.0", port: 8080 },
+});
+const parsed = TOML.parse(tomlStr);
+console.log(parsed.server.port); // 8080`,
+        },
+      ],
+    },
+
+    // 10. PARSEARGS
+    {
+      id: "parseargs",
+      group: "stdlib",
+      title: "ParseArgs (CLI en 4 Tiers)",
+      short: "ParseArgs",
+      badge: "-Dargs=true",
+      keywords: "parseargs cli flags subcommands schema builder getopt z-args",
+      summary: "Parseo profesional de argumentos de línea de comandos desde tokenizer POSIX hasta árboles de subcomandos tipados.",
+      blocks: [
+        {
+          type: "table",
+          headers: ["Tier", "API", "Cuándo usarlo"],
+          rows: [
+            ["Tier 1", "ParseArgs.simple(argv, specs)", "Tokenizer estilo POSIX/GNU `getopt_long` ligero y explícito."],
+            ["Tier 2", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "Builder fluido con `.requires()`, `.conflicts()` y `.usage()`."],
+            ["Tier 3", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "Esquema declarativo tipado (`boolean`, `string`, `int`, `number`, `enum`, `--no-*`, `multiple`, posicionales)."],
+            ["Tier 4", "ParseArgs.run(argv, tree) / resolve / commandUsage", "CLIs con subcomandos anidados, alias y ayuda automática por comando."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// Ejemplo Tier 3 (esquema declarativo tipado)
+const schema = {
+  banner: "Uso: deploy [opciones] <entorno>",
+  flags: {
+    verbose: { type: "boolean", short: "v", default: false, help: "Salida detallada" },
+    port:    { type: "int", short: "p", default: 8080, help: "Puerto del servidor" },
+    mode:    { type: "enum", values: ["fast", "safe"], default: "fast", help: "Modo" },
+  },
+  positionals: [
+    { name: "env", type: "string", required: true, help: "Entorno destino" },
+  ],
+};
+
+const { values, positionals } = ParseArgs.parse(os.args, schema);
+console.log(values.verbose, values.port, values.mode, positionals.env);`,
+        },
+        {
+          type: "callout",
+          kind: "tip",
+          title: "Uso de -- con z-run vs binarios compilados",
+          text: "Al correr un script con `z-run deploy.js -- -v -p 3000 prod`, el `--` indica que `-v` es para tu script y no para `z-run --version`. En un binario generado con `z-run compile`, todos los argumentos llegan directo a `os.args` sin necesitar `--`.",
+        },
+      ],
+    },
+
+    // 11. VOCA
+    {
+      id: "voca",
+      group: "stdlib",
+      title: "Voca (68 Utilidades de Strings)",
+      short: "Voca",
+      badge: "-Dvoca=true",
+      keywords: "voca string slugify camelCase kebabCase sprintf chain escape strip",
+      summary: "API compatible con voca.js implementada en Zig: 68 funciones en 10 capítulos más encadenamiento fluido.",
+      blocks: [
+        {
+          type: "prose",
+          text: "`Voca` expone las 68 funciones de los 10 capítulos de `voca.js` (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), además de `Voca.version` y el envoltorio encadenable `Voca.chain(str)...value()`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `Voca.slugify("Café del Mar!");                           // "cafe-del-mar"
+Voca.camelCase("bird flight");                           // "birdFlight"
+Voca.kebabCase("HelloWorldJS");                          // "hello-world-js"
+Voca.sprintf("%s tiene %d items (%.1f kg)", "Ana", 3, 0.5);
+// "Ana tiene 3 items (0.5 kg)"
+
+Voca.countWhere("hola123!", (c) => Voca.isAlpha(c));     // 4
+Voca.escapeHtml("<b>Hola</b>");                          // "&lt;b&gt;Hola&lt;/b&gt;"
+
+// Encadenamiento fluido
+const out = Voca.chain("  Hola Mundo en Zig!  ")
+  .trim()
+  .slugify()
+  .value(); // "hola-mundo-en-zig"`,
+        },
+      ],
+    },
+
+    // 12. ECMASCRIPT 2025 & TEMPORAL
+    {
+      id: "ecmascript",
+      group: "engine",
+      title: "ECMAScript 2025 y Temporal",
+      short: "ES2025 y Temporal",
+      badge: "100% Test262",
+      keywords: "temporal regexp iterator using disposable uint8array base64 hex proxy shadowrealm decorators tco atomics",
+      summary: "Cobertura completa del lenguaje moderno: 45,639 / 45,639 tests de Test262 al 100% incluyendo Temporal y RegExp /v.",
+      blocks: [
+        {
+          type: "table",
+          headers: ["Área del estándar", "Estado", "Destacados"],
+          rows: [
+            ["test/language (28/28 áreas)", "100.0%", "Clases, campos/métodos privados, Decorators Stage 3, `using`/`await using`, TCO (Proper Tail Calls), generators/async generators."],
+            ["Temporal (4,611 / 4,611)", "100.0%", "`PlainDate`, `PlainTime`, `PlainDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Instant`, `Duration`, `ZonedDateTime`."],
+            ["RegExp (1,878 / 1,878)", "100.0%", "`z-regex v1.0.0` con flags `/u` y `/v` (operaciones de conjuntos `--`/`&&`, `\\p{...}`, lookbehind variable, case-folding `iv`)."],
+            ["Built-ins ES2025", "100.0%", "Iterator helpers (`.map`, `.filter`, `.take`, `.toArray`), `DisposableStack`, `Uint8Array` Base64/Hex, `ResizableArrayBuffer`, `ImmutableArrayBuffer`, `ShadowRealm`, `Proxy`, `Atomics.waitAsync`."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// Temporal nativo (100% Test262)
+const hoy = Temporal.PlainDate.from("2026-12-10");
+const entrega = hoy.add({ days: 14 });
+console.log(entrega.toString()); // 2026-12-24
+
+// RegExp /v (set notation Unicode)
+const soloMinusculas = /^[\\p{L}--\\p{Lu}]+$/v;
+console.log(soloMinusculas.test("hola"), soloMinusculas.test("Hola")); // true false
+
+// Iterator helpers + Uint8Array Base64/Hex (ES2025)
+const pares = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
+const bytes = Uint8Array.fromHex("deadbeef");
+console.log(pares, bytes.toBase64());`,
+        },
+      ],
+    },
+
+    // 13. NATIVE ZIG EXTENSIONS
+    {
+      id: "native-zig",
+      group: "engine",
+      title: "Extensiones Nativas en Zig (Zero-FFI)",
+      short: "Extensiones Zig",
+      badge: "Benchmark",
+      keywords: "zig native extension defineGlobal ffi benchmark fibonacci bun node",
+      summary: "Cómo registrar funciones Zig nativas en el motor sin overhead de FFI y comparativa real frente a Bun y Node.",
+      blocks: [
+        {
+          type: "prose",
+          text: "Como `z-run` embebe `z-interpreter` en el mismo binario Zig, puedes registrar cualquier función intensiva en CPU mediante `interp.defineGlobal(...)` y llamarla desde JavaScript sin marshaling C-ABI. El cruce JS → Zig cuesta ~30–80 ns y devolver un número (`JSValue.fromNumber`) usa un NaN-box en stack con cero asignaciones en heap.",
+        },
+        {
+          type: "heading",
+          text: "Benchmark real: Fibonacci recursivo (fib(35))",
+        },
+        {
+          type: "table",
+          headers: ["Runtime / Implementación", "5 × fib(30)", "fib(35)", "Vs pure-zig"],
+          rows: [
+            ["pure-zig (ReleaseFast, sin JS)", "10.795 ms", "24.074 ms", "1.00× (base)"],
+            ["z-run + fibZig() (JS llamando global Zig)", "10.554 ms", "24.004 ms", "1.00× (idéntico)"],
+            ["bun (JS puro)", "28.196 ms", "63.630 ms", "2.64× más lento"],
+            ["z-run (JS puro, Bytecode VM)", "29.000 ms", "65.000 ms", "2.70× más lento"],
+            ["node v26.5 (JS puro, V8)", "43.884 ms", "96.948 ms", "4.03× más lento"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Reproduce el benchmark en tu propia máquina
+cd ~/z-run
+zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`,
+        },
+      ],
+    },
+  ],
+};
