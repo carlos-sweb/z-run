@@ -849,7 +849,7 @@ console.log(sum, rev.toHex());           // 206 "efbeadde"`,
         },
         {
           type: "prose",
-          text: "Fibonacci recursivo (`examples/native_fib`, 29.86 millones de llamadas en `fib(35)`):",
+          text: "Fibonacci recursivo (`examples/native_fib`, 29.860.703 llamadas recursivas en `fib(35)`):",
         },
         {
           type: "table",
