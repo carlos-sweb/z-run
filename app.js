@@ -707,7 +707,7 @@
                             : "text-[#949BA8] hover:text-[#F4F5F7] hover:bg-[#1B1E27]/60"),
                       },
                       [
-                        m("span", { class: "truncate" }, item.short),
+                        m("span", { class: "truncate" }, item.short || item.title),
                         active ? m("span", { class: "w-1.5 h-1.5 rounded-full bg-[#F5A623] shrink-0" }) : null,
                       ]
                     );

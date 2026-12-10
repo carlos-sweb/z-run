@@ -1042,6 +1042,7 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
       id: "sdk",
       group: "engine",
       title: "Precompiled SDK (libzrun)",
+      short: "Precompiled SDK (libzrun)",
       badge: "C-ABI · 3 s",
       summary: "Build native Zig, C, C++, or Rust extensions in ~2–3 seconds by linking against precompiled libzrun.a (default, 7 targets) or libzrun.so with 0% performance loss.",
       blocks: [
