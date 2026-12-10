@@ -23,7 +23,7 @@ ok()    { printf "${GREEN}✓${RESET} %s\n" "$*"; }
 err()   { printf "${RED}error:${RESET} %s\n" "$*" >&2; exit 1; }
 
 need_cmd() {
-  command -v "$1" >/dev/null 2>&1 || err "Se requiere '$1' para instalar z-run."
+  command -v "$1" >/dev/null 2>&1 || err "'$1' is required to install z-run."
 }
 
 need_cmd curl
@@ -40,25 +40,25 @@ detect_target() {
         x86_64|amd64)       echo "x86_64-linux-musl" ;;
         aarch64|arm64)      echo "aarch64-linux-musl" ;;
         riscv64)            echo "riscv64-linux-musl" ;;
-        *) err "Arquitectura Linux no soportada: $arch" ;;
+        *) err "Unsupported Linux architecture: $arch" ;;
       esac
       ;;
     Darwin)
       case "$arch" in
         arm64|aarch64) echo "aarch64-macos" ;;
         x86_64)        echo "x86_64-macos" ;;
-        *) err "Arquitectura macOS no soportada: $arch" ;;
+        *) err "Unsupported macOS architecture: $arch" ;;
       esac
       ;;
     FreeBSD)
       case "$arch" in
         amd64|x86_64)  echo "x86_64-freebsd" ;;
         arm64|aarch64) echo "aarch64-freebsd" ;;
-        *) err "Arquitectura FreeBSD no soportada: $arch" ;;
+        *) err "Unsupported FreeBSD architecture: $arch" ;;
       esac
       ;;
     *)
-      err "Sistema operativo no soportado: $os (z-run soporta Linux, macOS y FreeBSD)."
+      err "Unsupported OS: $os (z-run supports Linux, macOS, and FreeBSD)."
       ;;
   esac
 }
@@ -78,11 +78,11 @@ SUMS_URL="${BASE_URL}/SHA256SUMS.txt"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-info "Instalando z-run (${TARGET})..."
-printf "${DIM}  Descargando %s${RESET}\n" "$DOWNLOAD_URL"
+info "Installing z-run (${TARGET})..."
+printf "${DIM}  Downloading %s${RESET}\n" "$DOWNLOAD_URL"
 
 curl -fsSL --retry 3 "$DOWNLOAD_URL" -o "$TMP_DIR/$ARCHIVE" \
-  || err "No se pudo descargar $DOWNLOAD_URL (verifica que exista el release para $TARGET)."
+  || err "Failed to download $DOWNLOAD_URL (check that a release exists for $TARGET)."
 
 # Verify SHA256 if checksums and tool are available
 if curl -fsSL "$SUMS_URL" -o "$TMP_DIR/SHA256SUMS.txt" 2>/dev/null; then
@@ -96,9 +96,9 @@ if curl -fsSL "$SUMS_URL" -o "$TMP_DIR/SHA256SUMS.txt" 2>/dev/null; then
     fi
     if [ -n "$ACTUAL" ]; then
       if [ "$ACTUAL" != "$EXPECTED" ]; then
-        err "SHA256 inválido para $ARCHIVE (esperado $EXPECTED, obtenido $ACTUAL)"
+        err "SHA256 mismatch for $ARCHIVE (expected $EXPECTED, got $ACTUAL)"
       fi
-      ok "SHA256 verificado"
+      ok "SHA256 verified"
     fi
   fi
 fi
@@ -110,12 +110,12 @@ if [ -f "$TMP_DIR/z-run" ]; then
   mv "$TMP_DIR/z-run" "$BIN_DIR/z-run"
 else
   FOUND="$(find "$TMP_DIR" -maxdepth 2 -type f -name 'z-run' | head -n 1 || true)"
-  [ -n "$FOUND" ] || err "Binario 'z-run' no encontrado dentro de $ARCHIVE."
+  [ -n "$FOUND" ] || err "Binary 'z-run' not found inside $ARCHIVE."
   mv "$FOUND" "$BIN_DIR/z-run"
 fi
 
 chmod +x "$BIN_DIR/z-run"
-ok "Instalado en $BIN_DIR/z-run"
+ok "Installed to $BIN_DIR/z-run"
 
 # Add to PATH in user shell rc if not already present
 add_to_path() {
@@ -125,7 +125,7 @@ add_to_path() {
     return 0
   fi
   printf '\n# z-run\n%s\n' "$line" >> "$rc_file"
-  ok "PATH actualizado en $rc_file"
+  ok "Updated PATH in $rc_file"
 }
 
 case ":${PATH}:" in
@@ -144,7 +144,7 @@ case ":${PATH}:" in
       fish)
         mkdir -p "$HOME/.config/fish/conf.d"
         echo 'fish_add_path "$HOME/.z-run/bin"' > "$HOME/.config/fish/conf.d/z-run.fish"
-        ok "PATH actualizado en ~/.config/fish/conf.d/z-run.fish"
+        ok "Updated PATH in ~/.config/fish/conf.d/z-run.fish"
         ;;
       *)    add_to_path "$HOME/.profile" ;;
     esac
@@ -152,7 +152,7 @@ case ":${PATH}:" in
 esac
 
 INSTALLED_VER="$("$BIN_DIR/z-run" -v 2>/dev/null || echo "z-run")"
-printf "\n${GREEN}${BOLD}%s listo para usar.${RESET}\n" "$INSTALLED_VER"
-printf "Reinicia tu terminal o ejecuta:\n\n"
+printf "\n${GREEN}${BOLD}%s is ready to use.${RESET}\n" "$INSTALLED_VER"
+printf "Restart your terminal or run:\n\n"
 printf "  ${AMBER}export PATH=\"\$HOME/.z-run/bin:\$PATH\"${RESET}\n"
-printf "  ${AMBER}z-run -e 'console.log(\"Hola desde z-run\", 42)'${RESET}\n\n"
+printf "  ${AMBER}z-run -e 'console.log(\"Hello from z-run\", 42)'${RESET}\n\n"
