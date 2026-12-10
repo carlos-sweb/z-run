@@ -1029,6 +1029,198 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
           title: "Checklist de memoria y GC al escribir extensiones",
           text: "1) Crea siempre cualquier valor que devuelvas a JS con `interp.gcNew*` (nunca `JSValue.newArrayBuffer`/`newString` directo con `allocator`, o el GC no podrá rastrearlo). 2) Usa el parámetro `allocator` solo para buffers temporales y libéralo con `defer`. 3) Valida `isDetached()` e `isOutOfBounds()` antes de leer un `TypedArray`. 4) Para construir clases nativas con `new` y estado privado (`\\x00` slots), consulta `z-interpreter/docs/NATIVE_EXTENSIONS.md`.",
         },
+        {
+          type: "callout",
+          kind: "info",
+          title: "¿Quieres compilar extensiones en ~2–3 s en lugar de recompilar todo el motor?",
+          text: "Usa el apartado **SDK Precompilado (`libzrun`)** justo debajo: enlazas solo tu `main.zig` contra `libzrun.a` (estático, default) o `libzrun.so` (dinámico) sin importar el grafo interno de `z-interpreter`, manteniendo 0% pérdida de rendimiento.",
+        },
+      ],
+    },
+
+    {
+      id: "sdk",
+      group: "engine",
+      title: "SDK Precompilado (libzrun)",
+      badge: "C-ABI · 3 s",
+      summary: "Compila extensiones nativas Zig, C, C++ o Rust en ~2–3 segundos enlazando contra libzrun.a (default, 7 targets) o libzrun.so con 0% pérdida de rendimiento.",
+      blocks: [
+        {
+          type: "prose",
+          text: "Compilar todo `z-run` desde cero en `ReleaseFast` toma ~45 segundos porque optimiza el motor ECMAScript completo (`z-interpreter`, `z-regex`, `z-temporal`, `z-ts`, `z-crypto`). Para iterar rápido al escribir tus propias extensiones nativas, `z-run` ofrece el motor precompilado como librería **`libzrun.a`** (estática, por defecto) o **`libzrun.so`** (dinámica), junto con el wrapper **`sdk/zrun_sdk.zig`** y el header C11 **`include/zrun.h`**.",
+        },
+        {
+          type: "heading",
+          text: "Los 3 modos de enlace",
+        },
+        {
+          type: "table",
+          headers: ["Modo", "Artefacto", "Tiempo ReleaseFast", "Dependencias", "Cuándo usarlo"],
+          rows: [
+            ["static (default)", "libzrun.a (7.6 MB)", "3.01 s", "Ninguna (0 libc)", "Producción y distribución: binario standalone en Linux, macOS y FreeBSD."],
+            ["dynamic", "libzrun.so / .dylib (6.3 MB)", "2.41 s", "libc + rpath", "Iteración local ultrarrápida o múltiples binarios compartiendo el motor."],
+            ["source", "zig build example-*", "~45 s", "Toolchain Zig + árbol fuente", "Cuando necesitas modificar el motor interno o acceder a internals sin C-ABI."],
+          ],
+        },
+        {
+          type: "callout",
+          kind: "info",
+          title: "Compatibilidad multi-arquitectura (incluyendo macOS)",
+          text: "En **Linux, macOS y FreeBSD**, las librerías estáticas comparten el formato estándar `.a` (`libzrun.a`). Como el build estático de `libzrun.a` no enlaza `libc`, cada release publica paquetes `libzrun-<target>.tar.gz` precompilados para las **7 arquitecturas** (Linux musl x64/ARM64/RISC-V, macOS Apple Silicon/Intel y FreeBSD x64/ARM64). Solo la versión dinámica cambia de extensión (`.so` en Linux/FreeBSD, `.dylib` en macOS) y se compila localmente.",
+        },
+        {
+          type: "heading",
+          text: "Opción A: Descargar el SDK precompilado (sin compilar z-run)",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Descarga libzrun.a + sdk/zrun_sdk.zig + include/zrun.h para tu arquitectura
+# Ejemplo Linux x86_64 (en macOS Apple Silicon usa aarch64-macos):
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/latest/download/libzrun-x86_64-linux-musl.tar.gz
+mkdir -p zrun-sdk && tar -xzf libzrun-x86_64-linux-musl.tar.gz -C zrun-sdk
+
+# Contenido del paquete:
+#   zrun-sdk/lib/libzrun.a
+#   zrun-sdk/sdk/zrun_sdk.zig
+#   zrun-sdk/include/zrun.h`,
+        },
+        {
+          type: "heading",
+          text: "Opción B: Compilar el SDK localmente",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `cd ~/z-run
+zig build lib -Doptimize=ReleaseFast                 # default: zig-out/lib/libzrun.a (7.6 MB, sin libc)
+zig build lib -Dlinkage=dynamic -Doptimize=ReleaseFast # solo dinámica: zig-out/lib/libzrun.so (6.3 MB)
+zig build lib -Dlinkage=both -Doptimize=ReleaseFast    # ambas: .a + .so + sdk/ + include/`,
+        },
+        {
+          type: "heading",
+          text: "Ejemplo en Zig con sdk/zrun_sdk.zig",
+        },
+        {
+          type: "prose",
+          text: "Tu código importa únicamente `std` y `zrun_sdk` (cero imports de `z-interpreter`, `z-value` o `z-regex`). Cada valor `zrun.Value` viaja en un único registro de 64 bits (el NaN-box directo de `JSValue`), por lo que cruzar la frontera C-ABI tiene sobrecoste prácticamente cero:",
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn xorChecksumFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("xorChecksum: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return zrun.Value.fromNumber(@floatFromInt(acc));
+}
+
+fn reverseBytesFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("reverseBytes: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    const out = engine.allocUint8Array(input.len) orelse return zrun.Value.undefinedVal();
+    for (input, 0..) |b, i| out.bytes[input.len - 1 - i] = b;
+    return out.value;
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("xorChecksum", 1, xorChecksumFn, null);
+    try engine.defineFn("reverseBytes", 1, reverseBytesFn, null);
+
+    try engine.eval(
+        \\\\const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+        \\\\console.log(xorChecksum(payload), reverseBytes(payload).toHex());
+    );
+}`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# 1. Enlace estático con libzrun.a (default, ~3.0 s, binario 100% standalone)
+zig build-exe -OReleaseFast -fstrip \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+# 2. Enlace dinámico con libzrun.so (~2.4 s, requiere -lc y -rpath)
+zig build-exe -OReleaseFast -fstrip -lc \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zig-out/sdk/zrun_sdk.zig \\
+  zig-out/lib/libzrun.so -rpath zig-out/lib -femit-bin=./my-app-dyn
+
+# 3. Benchmark oficial incluido en el repo (static | dynamic | both | source | all)
+bash examples/sdk_fast_build/bench_build.sh both`,
+        },
+        {
+          type: "heading",
+          text: "Referencia C-ABI (include/zrun.h) — C, C++ y Rust",
+        },
+        {
+          type: "prose",
+          text: "El header `include/zrun.h` expone las mismas 22 funciones `extern \"C\"` para embeber `z-run` desde C, C++ o Rust (`bindgen` / `extern \"C\"`):",
+        },
+        {
+          type: "table",
+          headers: ["Grupo", "Funciones en include/zrun.h"],
+          rows: [
+            ["Ciclo de vida", "`zrun_create`, `zrun_destroy`, `zrun_eval(engine, ptr, len, is_ts)`, `zrun_eval_file`"],
+            ["Funciones host", "`zrun_define_fn(engine, name, len, arity, fn_ptr, user_ctx)`"],
+            ["Valores inmediatos", "`zrun_val_undefined`, `zrun_val_null`, `zrun_val_bool`, `zrun_val_number`, `zrun_val_is_number`, `zrun_val_as_number`, `zrun_val_is_bool`, `zrun_val_as_bool`, `zrun_val_is_string`"],
+            ["Strings y Uint8Array", "`zrun_string_slice`, `zrun_new_string`, `zrun_uint8array_slice` (zero-copy), `zrun_new_uint8array` (GC-safe)"],
+            ["Excepciones JS", "`zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Ejemplo mínimo en C enlazando contra libzrun.a
+cat << 'EOF' > demo.c
+#include "zrun.h"
+#include <string.h>
+
+int main(void) {
+    ZRunEngine *engine = zrun_create();
+    const char *code = "const x: number = 21 * 2; console.log({ answer: x });";
+    int rc = zrun_eval(engine, (const uint8_t *)code, strlen(code), true);
+    zrun_destroy(engine);
+    return rc;
+}
+EOF
+cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
+        },
+        {
+          type: "heading",
+          text: "Benchmarks reales medidos (Linux x86_64, ReleaseFast)",
+        },
+        {
+          type: "table",
+          headers: ["Modo / Runtime", "Compilación fría", "sumSq(10M)", "xor(10MB)", "rev(1MB)"],
+          rows: [
+            ["pure-zig (base)", "—", "0.000 ms", "2.750 ms", "0.277 ms"],
+            ["sdk + libzrun.a (estático, 7.6 MB)", "3.01 s", "0.000 ms", "2.776 ms", "0.534 ms"],
+            ["sdk + libzrun.so (dinámico, 6.3 MB)", "2.41 s", "0.001 ms", "2.760 ms", "0.550 ms"],
+            ["z-run + native (desde fuente)", "~45 s", "0.000 ms", "2.580 ms", "0.754 ms"],
+            ["bun (JS puro)", "—", "11.415 ms", "3.244 ms", "0.793 ms"],
+            ["node (JS puro)", "—", "19.027 ms", "6.422 ms", "1.212 ms"],
+          ],
+        },
       ],
     },
   ],

@@ -901,21 +901,34 @@
               ]),
               m("tbody", { class: "divide-y divide-[#262A36]/70" },
                 list.map((t) => {
-                  const filename = `z-run-${t.target}.tar.gz`;
+                  const cliFile = `z-run-${t.target}.tar.gz`;
+                  const sdkFile = `libzrun-${t.target}.tar.gz`;
                   return m("tr", { class: "hover:bg-[#1B1E27]/50" }, [
                     m("td", { class: "px-4 py-3.5 font-mono text-xs sm:text-sm text-[#F4F5F7] whitespace-nowrap" }, t.target),
                     m("td", { class: "px-4 py-3.5 text-[#949BA8]" }, t.os),
                     m("td", { class: "px-4 py-3.5 text-[#D1D5DB]" }, t.arch),
                     m("td", { class: "px-4 py-3.5 text-xs text-[#949BA8] hidden md:table-cell" }, p.targetNotes[t.target] || ""),
                     m("td", { class: "px-4 py-3.5 text-right whitespace-nowrap" },
-                      m(
-                        "a",
-                        {
-                          href: `${baseDownload}/${filename}`,
-                          class: "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-mono bg-[#F5A623]/15 text-[#F5A623] border border-[#F5A623]/30 hover:bg-[#F5A623] hover:text-[#0B0C10] transition-colors",
-                        },
-                        "tar.gz ↓"
-                      )
+                      m("div", { class: "inline-flex items-center gap-2" }, [
+                        m(
+                          "a",
+                          {
+                            href: `${baseDownload}/${cliFile}`,
+                            title: cliFile,
+                            class: "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-mono bg-[#F5A623]/15 text-[#F5A623] border border-[#F5A623]/30 hover:bg-[#F5A623] hover:text-[#0B0C10] transition-colors",
+                          },
+                          "CLI ↓"
+                        ),
+                        m(
+                          "a",
+                          {
+                            href: `${baseDownload}/${sdkFile}`,
+                            title: `${sdkFile} (libzrun.a + zrun_sdk.zig + zrun.h)`,
+                            class: "inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-mono bg-[#1B1E27] text-[#D1D5DB] border border-[#262A36] hover:border-[#F5A623]/60 hover:text-[#F5A623] transition-colors",
+                          },
+                          "SDK .a ↓"
+                        ),
+                      ])
                     ),
                   ]);
                 })
