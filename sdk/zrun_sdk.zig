@@ -1,0 +1,155 @@
+//! Idiomatic Zig SDK for linking precompiled `libzrun.a`.
+//!
+//! Zero dependency on `z-interpreter` or `z-value` sources: only imports `std`
+//! and links against `libzrun.a` so ReleaseFast builds finish in < 1 second.
+const std = @import("std");
+
+pub const RawValue = u64;
+
+pub const NativeFn = *const fn (
+    engine: *Engine,
+    user_ctx: ?*anyopaque,
+    this_val: Value,
+    args: [*]const Value,
+    argc: usize,
+) callconv(.c) Value;
+
+extern fn zrun_create() callconv(.c) ?*Engine;
+extern fn zrun_destroy(engine: *Engine) callconv(.c) void;
+extern fn zrun_eval(engine: *Engine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
+extern fn zrun_eval_file(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
+extern fn zrun_define_fn(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) c_int;
+
+extern fn zrun_val_undefined() callconv(.c) RawValue;
+extern fn zrun_val_null() callconv(.c) RawValue;
+extern fn zrun_val_bool(b: bool) callconv(.c) RawValue;
+extern fn zrun_val_number(n: f64) callconv(.c) RawValue;
+extern fn zrun_val_is_number(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_as_number(v: RawValue) callconv(.c) f64;
+extern fn zrun_val_is_bool(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_as_bool(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_string(v: RawValue) callconv(.c) bool;
+
+extern fn zrun_string_slice(v: RawValue, out_len: *usize) callconv(.c) ?[*]const u8;
+extern fn zrun_new_string(engine: *Engine, ptr: [*]const u8, len: usize) callconv(.c) RawValue;
+extern fn zrun_uint8array_slice(engine: *Engine, v: RawValue, out_len: *usize) callconv(.c) ?[*]u8;
+extern fn zrun_new_uint8array(engine: *Engine, len: usize, out_ptr: *?[*]u8) callconv(.c) RawValue;
+
+extern fn zrun_throw_type_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+extern fn zrun_throw_range_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+extern fn zrun_throw_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+
+/// 8-byte NaN-boxed JS value passed directly by value across the C ABI.
+pub const Value = extern struct {
+    bits: RawValue,
+
+    pub fn undefinedVal() Value {
+        return .{ .bits = zrun_val_undefined() };
+    }
+
+    pub fn nullVal() Value {
+        return .{ .bits = zrun_val_null() };
+    }
+
+    pub fn fromBool(b: bool) Value {
+        return .{ .bits = zrun_val_bool(b) };
+    }
+
+    pub fn fromNumber(n: f64) Value {
+        return .{ .bits = zrun_val_number(n) };
+    }
+
+    pub fn isNumber(self: Value) bool {
+        return zrun_val_is_number(self.bits);
+    }
+
+    pub fn asNumber(self: Value) ?f64 {
+        if (!self.isNumber()) return null;
+        return zrun_val_as_number(self.bits);
+    }
+
+    pub fn isBool(self: Value) bool {
+        return zrun_val_is_bool(self.bits);
+    }
+
+    pub fn asBool(self: Value) ?bool {
+        if (!self.isBool()) return null;
+        return zrun_val_as_bool(self.bits);
+    }
+
+    pub fn isString(self: Value) bool {
+        return zrun_val_is_string(self.bits);
+    }
+
+    pub fn asString(self: Value) ?[]const u8 {
+        var len: usize = 0;
+        const ptr = zrun_string_slice(self.bits, &len) orelse return null;
+        return ptr[0..len];
+    }
+};
+
+pub const OwnedUint8Array = struct {
+    value: Value,
+    bytes: []u8,
+};
+
+pub const Engine = opaque {
+    pub fn init() error{InitFailed}!*Engine {
+        return zrun_create() orelse error.InitFailed;
+    }
+
+    pub fn deinit(self: *Engine) void {
+        zrun_destroy(self);
+    }
+
+    pub fn eval(self: *Engine, code: []const u8) error{EvalFailed}!void {
+        if (zrun_eval(self, code.ptr, code.len, false) != 0) return error.EvalFailed;
+    }
+
+    pub fn evalTs(self: *Engine, code: []const u8) error{EvalFailed}!void {
+        if (zrun_eval(self, code.ptr, code.len, true) != 0) return error.EvalFailed;
+    }
+
+    pub fn evalFile(self: *Engine, path: []const u8) error{EvalFailed}!void {
+        if (zrun_eval_file(self, path.ptr, path.len) != 0) return error.EvalFailed;
+    }
+
+    pub fn defineFn(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) error{RegisterFailed}!void {
+        if (zrun_define_fn(self, name.ptr, name.len, arity, fn_ptr, user_ctx) != 0) {
+            return error.RegisterFailed;
+        }
+    }
+
+    pub fn newString(self: *Engine, s: []const u8) Value {
+        return .{ .bits = zrun_new_string(self, s.ptr, s.len) };
+    }
+
+    /// Zero-copy mutable slice into a JS Uint8Array. Throws TypeError in JS and
+    /// returns null if `v` is not a valid Uint8Array or is detached/out-of-bounds.
+    pub fn uint8ArraySlice(self: *Engine, v: Value) ?[]u8 {
+        var len: usize = 0;
+        const ptr = zrun_uint8array_slice(self, v.bits, &len) orelse return null;
+        return ptr[0..len];
+    }
+
+    /// Allocates a GC-tracked Uint8Array and returns both the JS `Value` and
+    /// direct mutable `bytes` slice for zero-copy writes.
+    pub fn allocUint8Array(self: *Engine, len: usize) ?OwnedUint8Array {
+        var ptr: ?[*]u8 = null;
+        const bits = zrun_new_uint8array(self, len, &ptr);
+        const p = ptr orelse return null;
+        return .{ .value = .{ .bits = bits }, .bytes = p[0..len] };
+    }
+
+    pub fn throwTypeError(self: *Engine, msg: []const u8) Value {
+        return .{ .bits = zrun_throw_type_error(self, msg.ptr, msg.len) };
+    }
+
+    pub fn throwRangeError(self: *Engine, msg: []const u8) Value {
+        return .{ .bits = zrun_throw_range_error(self, msg.ptr, msg.len) };
+    }
+
+    pub fn throwError(self: *Engine, msg: []const u8) Value {
+        return .{ .bits = zrun_throw_error(self, msg.ptr, msg.len) };
+    }
+};

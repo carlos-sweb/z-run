@@ -168,6 +168,64 @@ pub fn build(b: *std.Build) void {
         example_adv_step.dependOn(&install_adv.step);
     }
 
+    // Precompiled library (`zig build lib -Doptimize=ReleaseFast`):
+    // -Dlinkage=static (default): builds `zig-out/lib/libzrun.a`
+    // -Dlinkage=dynamic:          builds `zig-out/lib/libzrun.so` (or .dylib)
+    // -Dlinkage=both:             builds both `.a` and `.so`
+    // Strips DWARF in Release modes for compact artifacts and fast linking.
+    const LibLinkage = enum { static, dynamic, both };
+    const lib_linkage = b.option(LibLinkage, "linkage", "Library linkage for `zig build lib`: static (default), dynamic, or both") orelse .static;
+    const strip_lib = optimize != .debug;
+
+    const lib_step = b.step("lib", "Build precompiled libzrun (.a default, or -Dlinkage=dynamic|both) + SDK + C header");
+    {
+        const install_sdk = b.addInstallFile(b.path("sdk/zrun_sdk.zig"), "sdk/zrun_sdk.zig");
+        lib_step.dependOn(&install_sdk.step);
+
+        if (lib_linkage == .static or lib_linkage == .both) {
+            const c_api_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/c_api.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+            });
+            c_api_static_mod.addImport("zrun", zrun_module);
+            c_api_static_mod.addImport("zinterpreter", zinterpreter_module);
+            c_api_static_mod.addImport("zvalue", zvalue_module);
+
+            const static_lib = b.addLibrary(.{
+                .name = "zrun",
+                .root_module = c_api_static_mod,
+                .linkage = .static,
+            });
+            static_lib.installHeader(b.path("include/zrun.h"), "zrun.h");
+            const install_static = b.addInstallArtifact(static_lib, .{});
+            lib_step.dependOn(&install_static.step);
+        }
+
+        if (lib_linkage == .dynamic or lib_linkage == .both) {
+            const c_api_dyn_mod = b.createModule(.{
+                .root_source_file = b.path("src/c_api.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .link_libc = true,
+            });
+            c_api_dyn_mod.addImport("zrun", zrun_module);
+            c_api_dyn_mod.addImport("zinterpreter", zinterpreter_module);
+            c_api_dyn_mod.addImport("zvalue", zvalue_module);
+
+            const shared_lib = b.addLibrary(.{
+                .name = "zrun",
+                .root_module = c_api_dyn_mod,
+                .linkage = .dynamic,
+            });
+            shared_lib.installHeader(b.path("include/zrun.h"), "zrun.h");
+            const install_shared = b.addInstallArtifact(shared_lib, .{});
+            lib_step.dependOn(&install_shared.step);
+        }
+    }
+
     const test_step = b.step("test", "Run all tests");
 
     const test_files = [_][]const u8{
