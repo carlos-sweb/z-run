@@ -180,6 +180,7 @@ pub fn build(b: *std.Build) void {
         "tests/payload_test.zig",
         "tests/compile_cmd_test.zig",
         "tests/cli_args_test.zig",
+        "tests/manage_cmd_test.zig",
         "tests/diagnostics_test.zig",
         "tests/ts_test.zig",
     };

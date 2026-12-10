@@ -8,6 +8,7 @@ const crypto_globals = @import("crypto_globals.zig");
 const args_globals = @import("args_globals.zig");
 pub const payload = @import("payload.zig");
 pub const compile_cmd = @import("compile_cmd.zig");
+pub const manage_cmd = @import("manage_cmd.zig");
 pub const cli_args = @import("cli_args.zig");
 pub const ts_strip = @import("ts_strip.zig");
 
@@ -31,7 +32,7 @@ pub const installArgsParser = args_globals.install;
 
 /// Keep in sync with build.zig.zon's `.version` by hand -- no build-time
 /// plumbing for a single string.
-pub const version = "0.1.32";
+pub const version = "0.1.33";
 
 /// Configures `interp.console_color` and `interp.console_error_color` based on
 /// TTY detection and standard `NO_COLOR` / `FORCE_COLOR` environment variables.

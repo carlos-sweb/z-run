@@ -17,6 +17,8 @@ const max_script_bytes: std.Io.Limit = .limited(64 * 1024 * 1024);
 const usage_text =
     \\usage: z-run [options] [script.js] [args...]
     \\       z-run compile <script.js> -o <output> [-f]
+    \\       z-run update [--version <tag>] [-f]
+    \\       z-run uninstall [-y] [--keep-path]
     \\
     \\options:
     \\  -e, --eval <code>   evaluate <code> instead of a script file
@@ -102,6 +104,16 @@ pub fn main(init: std.process.Init) !u8 {
                 var rest: std.ArrayList([:0]const u8) = .empty;
                 while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
                 return zrun.compile_cmd.run(gpa, io, stdout, stderr, rest.items);
+            }
+            if (std.mem.eql(u8, first, "update")) {
+                var rest: std.ArrayList([:0]const u8) = .empty;
+                while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
+                return zrun.manage_cmd.runUpdate(gpa, io, init.environ_map, stdout, stderr, rest.items);
+            }
+            if (std.mem.eql(u8, first, "uninstall")) {
+                var rest: std.ArrayList([:0]const u8) = .empty;
+                while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
+                return zrun.manage_cmd.runUninstall(gpa, io, init.environ_map, stdout, stderr, rest.items);
             }
         }
     }
