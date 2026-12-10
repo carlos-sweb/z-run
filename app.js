@@ -500,8 +500,8 @@
     },
   };
 
-  // --- Inline backtick formatter for docs prose/callouts ---
-  function renderRichText(text) {
+  // --- Inline markdown formatter (`code` and **bold**) for docs prose/callouts ---
+  function renderInlineCode(text) {
     const parts = String(text).split(/(`[^`]+`)/g);
     return parts.map((part) => {
       if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
@@ -512,6 +512,16 @@
         );
       }
       return part;
+    });
+  }
+
+  function renderRichText(text) {
+    const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
+        return m("strong", { class: "font-semibold text-[#F4F5F7]" }, renderInlineCode(part.slice(2, -2)));
+      }
+      return renderInlineCode(part);
     });
   }
 
