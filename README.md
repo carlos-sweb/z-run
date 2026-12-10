@@ -2,6 +2,9 @@
 
 [![Zig Version](https://img.shields.io/badge/zig-0.17-orange.svg)](https://ziglang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Official Documentation](https://img.shields.io/badge/docs-official%20site-F5A623.svg)](https://carlos-sweb.github.io/z-run/#!/en/docs)
+
+> **Official Documentation:** [carlos-sweb.github.io/z-run](https://carlos-sweb.github.io/z-run/#!/en/docs) — Quick install (`curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash`), CLI & API reference, and prebuilt binaries.
 
 A **minimal script runtime** for the [z-*](https://github.com/carlos-sweb) ECMAScript engine — the first repo that makes the engine usable *outside* its own test suites. Runs a script file with real stdout, script arguments, and synchronous file I/O:
 
