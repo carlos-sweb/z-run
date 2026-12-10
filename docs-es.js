@@ -506,43 +506,194 @@ console.log(parsed.server.port); // 8080`,
       title: "ParseArgs (CLI en 4 Tiers)",
       short: "ParseArgs",
       badge: "-Dargs=true",
-      keywords: "parseargs cli flags subcommands schema builder getopt z-args",
-      summary: "Parseo profesional de argumentos de línea de comandos desde tokenizer POSIX hasta árboles de subcomandos tipados.",
+      keywords: "parseargs cli flags subcommands schema builder getopt z-args simple parse run resolve usage choices requires conflicts",
+      summary: "Parseo nativo de argumentos CLI basado en z-args: desde tokenizer POSIX hasta árboles de subcomandos tipados con errores estructurados.",
       blocks: [
         {
+          type: "prose",
+          text: "`ParseArgs` es una clase/namespace nativa en `z-interpreter` impulsada por `z-args`. Recibe siempre un arreglo explícito de strings (en `z-run` pasas `os.args` directamente) y ofrece 4 niveles progresivos de abstracción.",
+        },
+        {
           type: "table",
-          headers: ["Tier", "API", "Cuándo usarlo"],
+          headers: ["Tier", "Punto de entrada", "Cuándo usarlo"],
           rows: [
-            ["Tier 1", "ParseArgs.simple(argv, specs)", "Tokenizer estilo POSIX/GNU `getopt_long` ligero y explícito."],
-            ["Tier 2", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "Builder fluido con `.requires()`, `.conflicts()` y `.usage()`."],
-            ["Tier 3", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "Esquema declarativo tipado (`boolean`, `string`, `int`, `number`, `enum`, `--no-*`, `multiple`, posicionales)."],
-            ["Tier 4", "ParseArgs.run(argv, tree) / resolve / commandUsage", "CLIs con subcomandos anidados, alias y ayuda automática por comando."],
+            ["Tier 1 — Simple", "ParseArgs.simple(argv, specs)", "Tokenizer POSIX/GNU `getopt_long`; emite tokens y nunca lanza error de sintaxis CLI."],
+            ["Tier 2 — Builder", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "Builder fluido con `.requires()`, `.conflicts()`, `.stopAtPositional()` y `.usage()`."],
+            ["Tier 3 — Schema", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "Esquema declarativo tipado (`boolean`, `string`, `int`, `number`, `enum` con `choices`, `--no-*`, `multiple`, `rest`)."],
+            ["Tier 4 — Commands", "ParseArgs.run(argv, tree) / resolve / commandUsage", "Árboles de subcomandos anidados (estilo `git`/`docker`), alias, auto-parseo Tier 3 y ayuda jerárquica."],
+          ],
+        },
+        {
+          type: "heading",
+          text: "Tier 1 — Tokenizer POSIX (ParseArgs.simple)",
+        },
+        {
+          type: "prose",
+          text: "Convierte `argv` en un arreglo de tokens etiquetados (`flag`, `option`, `positional`, `unknownOption`, `missingValue`, `unexpectedValue`). Soporta agrupación corta (`-vo out.txt`), `--` para cortar opciones y `'-'` como posicional.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tokens = ParseArgs.simple(
+  ["-vo", "out.txt", "--", "-not-a-flag"],
+  [
+    { short: "v", long: "verbose" },
+    { short: "o", long: "output", kind: "value" },
+  ]
+);
+// [
+//   { type: "flag", short: "v", long: "verbose" },
+//   { type: "option", short: "o", long: "output", value: "out.txt" },
+//   { type: "positional", value: "-not-a-flag" }
+// ]`,
+        },
+        {
+          type: "heading",
+          text: "Tier 2 — Builder Fluido (new ParseArgs)",
+        },
+        {
+          type: "prose",
+          text: "Constructor encadenable con estado reutilizable. Si omites `short` y `long`, deriva automáticamente `--kebab-case` desde el nombre (`dryRun` → `--dry-run`). Valida dependencias (`.requires`) y exclusiones mutuas (`.conflicts`).",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const cli = new ParseArgs("Usage: deploy [options] <target>")
+  .flag("dryRun", { short: "n", help: "Preview without executing" })
+  .flag("force",  { short: "f", help: "Skip confirmation prompt" })
+  .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .requires("force", "env")
+  .conflicts("dryRun", "force");
+
+const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
+// parsed.flags       -> { dryRun: false, force: true }
+// parsed.options     -> { env: "staging" }
+// parsed.positionals -> ["web-01"]
+console.log(cli.usage());`,
+        },
+        {
+          type: "heading",
+          text: "Tier 3 — Esquema Declarativo Tipado (ParseArgs.parse)",
+        },
+        {
+          type: "prose",
+          text: "Convierte y valida tipos (`boolean`, `string`, `int`, `number`, `enum` vía `choices`), soporta negación automática `--no-<flag>` para booleanos, opciones repetibles (`multiple: true`) y posicionales nombrados + cola `rest: true`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const schema = {
+  banner: "Usage: build [options] <entry> [files...]",
+  flags: {
+    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    minify: { type: "boolean", default: true, help: "Minify output" },
+    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+  },
+  positionals: [
+    { name: "entry", type: "string", required: true, help: "Entry file" },
+    { name: "files", type: "string", rest: true, help: "Extra input files" },
+  ],
+};
+
+const { values, positionals, rest } = ParseArgs.parse(
+  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
+  schema
+);
+// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
+// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
+// rest        -> ["a.js", "b.js"]`,
+        },
+        {
+          type: "heading",
+          text: "Tier 4 — Árboles de Subcomandos (ParseArgs.run / resolve / commandUsage)",
+        },
+        {
+          type: "prose",
+          text: "Enruta subcomandos anidados (hasta 64 niveles), soporta alias cortos, ejecuta automáticamente el esquema Tier 3 del nodo coincidente y llama a `action(ctx)` con `ctx.path`, `ctx.values`, `ctx.positionals` y `ctx.usage`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tree = {
+  name: "git",
+  commands: [
+    {
+      name: "remote",
+      help: "Manage tracked repositories",
+      commands: [
+        {
+          name: "add",
+          alias: "a",
+          help: "Add a new remote",
+          flags: {
+            fetch: { type: "boolean", short: "f", default: false },
+          },
+          positionals: [
+            { name: "name", type: "string", required: true },
+            { name: "url",  type: "string", required: true },
+          ],
+          action(ctx) {
+            return {
+              path: ctx.path,
+              fetch: ctx.values.fetch,
+              name: ctx.positionals.name,
+              url: ctx.positionals.url,
+            };
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const result = ParseArgs.run(
+  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
+  tree
+);
+// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
+console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
+        },
+        {
+          type: "heading",
+          text: "Errores estructurados (e.code)",
+        },
+        {
+          type: "table",
+          headers: ["e.code", "Tiers", "Cuándo se lanza"],
+          rows: [
+            ["UNKNOWN_OPTION", "2, 3, 4", "Flag `-x` o `--foo` no reconocido."],
+            ["MISSING_VALUE", "2, 3, 4", "Opción de valor al final de `argv` sin argumento."],
+            ["UNEXPECTED_VALUE", "2, 3, 4", "`--flag=value` pasado a un flag booleano."],
+            ["INVALID_VALUE", "3, 4", "Valor inválido para `int`, `number`/`float` o `enum` (`choices`)."],
+            ["MISSING_REQUIRED_FLAG", "3, 4", "Falta un flag con `required: true`."],
+            ["MISSING_REQUIRED_POSITIONAL", "3, 4", "Falta un posicional con `required: true`."],
+            ["TOO_MANY_POSITIONALS", "3, 4", "Posicional extra cuando el esquema no termina en `rest: true`."],
+            ["MISSING_REQUIREMENT", "2, 3, 4", "Falta la opción requerida por `.requires()` / `requires`."],
+            ["CONFLICTING_OPTIONS", "2, 3, 4", "Se pasaron dos opciones mutuamente excluyentes (`.conflicts()`)."],
+            ["MISSING_SUBCOMMAND", "4", "El nodo resuelto no tiene un handler `action` invocable."],
           ],
         },
         {
           type: "code",
           lang: "js",
-          code: `// Ejemplo Tier 3 (esquema declarativo tipado)
-const schema = {
-  banner: "Uso: deploy [opciones] <entorno>",
-  flags: {
-    verbose: { type: "boolean", short: "v", default: false, help: "Salida detallada" },
-    port:    { type: "int", short: "p", default: 8080, help: "Puerto del servidor" },
-    mode:    { type: "enum", values: ["fast", "safe"], default: "fast", help: "Modo" },
-  },
-  positionals: [
-    { name: "env", type: "string", required: true, help: "Entorno destino" },
-  ],
-};
-
-const { values, positionals } = ParseArgs.parse(os.args, schema);
-console.log(values.verbose, values.port, values.mode, positionals.env);`,
+          code: `try {
+  const { values, positionals } = ParseArgs.parse(os.args, schema);
+  console.log(values, positionals);
+} catch (e) {
+  if (e.code) {
+    console.error(\`Error [\${e.code}]: \${e.message}\\n\`);
+    console.log(ParseArgs.usage(schema));
+    os.exit(1);
+  }
+  throw e;
+}`,
         },
         {
           type: "callout",
           kind: "tip",
           title: "Uso de -- con z-run vs binarios compilados",
-          text: "Al correr un script con `z-run deploy.js -- -v -p 3000 prod`, el `--` indica que `-v` es para tu script y no para `z-run --version`. En un binario generado con `z-run compile`, todos los argumentos llegan directo a `os.args` sin necesitar `--`.",
+          text: "Al correr un script con `z-run deploy.js -- -v -p 3000 prod`, el `--` separa los flags de `z-run` de los de tu script (`-v` llegaría a `z-run --version` sin `--`). En un binario generado con `z-run compile`, todos los argumentos pasan directo a `os.args` sin necesitar `--`.",
         },
       ],
     },

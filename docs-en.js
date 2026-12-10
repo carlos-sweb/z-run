@@ -506,37 +506,188 @@ console.log(parsed.server.port); // 8080`,
       title: "ParseArgs (4-Tier CLI Parser)",
       short: "ParseArgs",
       badge: "-Dargs=true",
-      keywords: "parseargs cli flags subcommands schema builder getopt z-args",
-      summary: "Full-featured CLI argument parsing from POSIX tokenizer up to nested typed subcommand trees.",
+      keywords: "parseargs cli flags subcommands schema builder getopt z-args simple parse run resolve usage choices requires conflicts",
+      summary: "Native CLI argument parsing powered by z-args: from POSIX tokenizer up to nested typed subcommand trees with structured error codes.",
       blocks: [
         {
+          type: "prose",
+          text: "`ParseArgs` is a native class/namespace built into `z-interpreter` on top of `z-args`. It always takes an explicit JS array of strings (pass `os.args` in `z-run`) and exposes four progressive tiers.",
+        },
+        {
           type: "table",
-          headers: ["Tier", "API", "When to use"],
+          headers: ["Tier", "Entry Point", "Best For"],
           rows: [
-            ["Tier 1", "ParseArgs.simple(argv, specs)", "Lightweight POSIX/GNU `getopt_long`-style pull tokenizer."],
-            ["Tier 2", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "Fluent builder with `.requires()`, `.conflicts()`, and `.usage()`."],
-            ["Tier 3", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "Typed declarative schema (`boolean`, `string`, `int`, `number`, `enum`, `--no-*`, `multiple`, positionals)."],
-            ["Tier 4", "ParseArgs.run(argv, tree) / resolve / commandUsage", "Nested subcommand trees with aliases and per-command help."],
+            ["Tier 1 — Simple", "ParseArgs.simple(argv, specs)", "POSIX/GNU `getopt_long` pull tokenizer; emits tokens and never throws on CLI syntax errors."],
+            ["Tier 2 — Builder", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "Fluent builder with `.requires()`, `.conflicts()`, `.stopAtPositional()`, and `.usage()`."],
+            ["Tier 3 — Schema", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "Typed declarative schema (`boolean`, `string`, `int`, `number`, `enum` with `choices`, `--no-*`, `multiple`, `rest`)."],
+            ["Tier 4 — Commands", "ParseArgs.run(argv, tree) / resolve / commandUsage", "Nested subcommand trees (`git`/`docker` style), aliases, per-command Tier 3 auto-parsing, and hierarchical help."],
+          ],
+        },
+        {
+          type: "heading",
+          text: "Tier 1 — POSIX Tokenizer (ParseArgs.simple)",
+        },
+        {
+          type: "prose",
+          text: "Drains `argv` into tagged token objects (`flag`, `option`, `positional`, `unknownOption`, `missingValue`, `unexpectedValue`). Supports short flag clustering (`-vo out.txt`), `--` option termination, and bare `'-'` as a positional.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tokens = ParseArgs.simple(
+  ["-vo", "out.txt", "--", "-not-a-flag"],
+  [
+    { short: "v", long: "verbose" },
+    { short: "o", long: "output", kind: "value" },
+  ]
+);
+// [
+//   { type: "flag", short: "v", long: "verbose" },
+//   { type: "option", short: "o", long: "output", value: "out.txt" },
+//   { type: "positional", value: "-not-a-flag" }
+// ]`,
+        },
+        {
+          type: "heading",
+          text: "Tier 2 — Fluent Builder (new ParseArgs)",
+        },
+        {
+          type: "prose",
+          text: "Stateful chainable builder. When both `short` and `long` are omitted, `--kebab-case` is derived automatically from the name (`dryRun` → `--dry-run`). Supports `.requires()` and `.conflicts()` constraints.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const cli = new ParseArgs("Usage: deploy [options] <target>")
+  .flag("dryRun", { short: "n", help: "Preview without executing" })
+  .flag("force",  { short: "f", help: "Skip confirmation prompt" })
+  .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .requires("force", "env")
+  .conflicts("dryRun", "force");
+
+const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
+// parsed.flags       -> { dryRun: false, force: true }
+// parsed.options     -> { env: "staging" }
+// parsed.positionals -> ["web-01"]
+console.log(cli.usage());`,
+        },
+        {
+          type: "heading",
+          text: "Tier 3 — Typed Declarative Schema (ParseArgs.parse)",
+        },
+        {
+          type: "prose",
+          text: "Validates and converts types (`boolean`, `string`, `int`, `number`, `enum` via `choices`), automatically supports `--no-<flag>` negation for booleans, repeatable options (`multiple: true`), and named positionals + `rest: true`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const schema = {
+  banner: "Usage: build [options] <entry> [files...]",
+  flags: {
+    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    minify: { type: "boolean", default: true, help: "Minify output" },
+    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+  },
+  positionals: [
+    { name: "entry", type: "string", required: true, help: "Entry file" },
+    { name: "files", type: "string", rest: true, help: "Extra input files" },
+  ],
+};
+
+const { values, positionals, rest } = ParseArgs.parse(
+  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
+  schema
+);
+// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
+// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
+// rest        -> ["a.js", "b.js"]`,
+        },
+        {
+          type: "heading",
+          text: "Tier 4 — Subcommand Trees (ParseArgs.run / resolve / commandUsage)",
+        },
+        {
+          type: "prose",
+          text: "Routes nested subcommands (up to 64 levels deep), supports aliases, automatically runs Tier 3 parsing for the matched node, and invokes `action(ctx)` with `ctx.path`, `ctx.values`, `ctx.positionals`, and `ctx.usage`.",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tree = {
+  name: "git",
+  commands: [
+    {
+      name: "remote",
+      help: "Manage tracked repositories",
+      commands: [
+        {
+          name: "add",
+          alias: "a",
+          help: "Add a new remote",
+          flags: {
+            fetch: { type: "boolean", short: "f", default: false },
+          },
+          positionals: [
+            { name: "name", type: "string", required: true },
+            { name: "url",  type: "string", required: true },
+          ],
+          action(ctx) {
+            return {
+              path: ctx.path,
+              fetch: ctx.values.fetch,
+              name: ctx.positionals.name,
+              url: ctx.positionals.url,
+            };
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const result = ParseArgs.run(
+  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
+  tree
+);
+// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
+console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
+        },
+        {
+          type: "heading",
+          text: "Structured Error Codes (e.code)",
+        },
+        {
+          type: "table",
+          headers: ["e.code", "Tiers", "When thrown"],
+          rows: [
+            ["UNKNOWN_OPTION", "2, 3, 4", "Unrecognized `-x` or `--foo` flag."],
+            ["MISSING_VALUE", "2, 3, 4", "Value option at the end of `argv` with no argument."],
+            ["UNEXPECTED_VALUE", "2, 3, 4", "`--flag=value` supplied to a boolean flag."],
+            ["INVALID_VALUE", "3, 4", "Value failed `int`, `number`/`float`, or `enum` (`choices`) validation."],
+            ["MISSING_REQUIRED_FLAG", "3, 4", "Flag with `required: true` was omitted."],
+            ["MISSING_REQUIRED_POSITIONAL", "3, 4", "Positional with `required: true` was omitted."],
+            ["TOO_MANY_POSITIONALS", "3, 4", "Extra positional supplied when schema has no `rest: true` tail."],
+            ["MISSING_REQUIREMENT", "2, 3, 4", "Missing option required by `.requires()` / `requires`."],
+            ["CONFLICTING_OPTIONS", "2, 3, 4", "Mutually exclusive options (`.conflicts()`) were both supplied."],
+            ["MISSING_SUBCOMMAND", "4", "Resolved command node has no callable `action`."],
           ],
         },
         {
           type: "code",
           lang: "js",
-          code: `// Tier 3 example (typed declarative schema)
-const schema = {
-  banner: "Usage: deploy [options] <env>",
-  flags: {
-    verbose: { type: "boolean", short: "v", default: false, help: "Verbose output" },
-    port:    { type: "int", short: "p", default: 8080, help: "Server port" },
-    mode:    { type: "enum", values: ["fast", "safe"], default: "fast", help: "Mode" },
-  },
-  positionals: [
-    { name: "env", type: "string", required: true, help: "Target environment" },
-  ],
-};
-
-const { values, positionals } = ParseArgs.parse(os.args, schema);
-console.log(values.verbose, values.port, values.mode, positionals.env);`,
+          code: `try {
+  const { values, positionals } = ParseArgs.parse(os.args, schema);
+  console.log(values, positionals);
+} catch (e) {
+  if (e.code) {
+    console.error(\`Error [\${e.code}]: \${e.message}\\n\`);
+    console.log(ParseArgs.usage(schema));
+    os.exit(1);
+  }
+  throw e;
+}`,
         },
         {
           type: "callout",
