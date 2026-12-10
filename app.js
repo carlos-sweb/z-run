@@ -514,6 +514,20 @@
     });
   }
 
+  // --- Prism.js syntax highlighter helper ---
+  function highlightCode(code, lang) {
+    if (!window.Prism || !window.Prism.languages) return null;
+    const map = { js: "javascript", ts: "typescript", sh: "bash", bash: "bash", zig: "zig" };
+    const key = map[lang] || lang;
+    const grammar = window.Prism.languages[key];
+    if (!grammar) return null;
+    try {
+      return window.Prism.highlight(code, grammar, key);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // --- Copyable Multi-line Code Card for Docs ---
   const DocCodeCard = {
     oninit(vnode) {
@@ -559,7 +573,12 @@
             copied ? ui.copied : ui.copy
           ),
         ]),
-        m("pre", { class: "p-5 text-xs sm:text-sm font-mono text-[#E5E7EB] overflow-x-auto leading-relaxed bg-[#0E1015]" }, m("code", code)),
+        m("pre", { class: "p-5 text-xs sm:text-sm font-mono text-[#E5E7EB] overflow-x-auto leading-relaxed bg-[#0E1015]" },
+          (() => {
+            const html = highlightCode(code, lang);
+            return m("code", { class: `language-${lang}` }, html !== null ? m.trust(html) : code);
+          })()
+        ),
       ]);
     },
   };

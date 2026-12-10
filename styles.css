@@ -139,6 +139,62 @@ html.light :not(.terminal-dark):not(.terminal-dark *)[class*="text-[#38BDF8]"] {
 .t-dim    { color: var(--term-dim); }
 .t-bold   { color: #FFFFFF; font-weight: 700; }
 
+/* Prism.js syntax highlighting — dark mode (default) */
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata { color: #6B7280; font-style: italic; }
+.token.punctuation { color: #949BA8; }
+.token.keyword,
+.token.atrule,
+.token.builtin { color: #38BDF8; }
+.token.string,
+.token.char,
+.token.template-string,
+.token.attr-value { color: #4ADE80; }
+.token.number,
+.token.boolean,
+.token.constant,
+.token.symbol { color: #F5A623; }
+.token.function,
+.token.class-name { color: #FBBF24; }
+.token.operator,
+.token.entity,
+.token.url { color: #E879F9; }
+.token.property,
+.token.tag,
+.token.variable { color: #F4F5F7; }
+.token.regex,
+.token.important { color: #F87171; }
+
+/* Prism.js syntax highlighting — light mode */
+html.light .token.comment,
+html.light .token.prolog,
+html.light .token.doctype,
+html.light .token.cdata { color: #6B7280; }
+html.light .token.punctuation { color: #4B5563; }
+html.light .token.keyword,
+html.light .token.atrule,
+html.light .token.builtin { color: #0369A1; }
+html.light .token.string,
+html.light .token.char,
+html.light .token.template-string,
+html.light .token.attr-value { color: #15803D; }
+html.light .token.number,
+html.light .token.boolean,
+html.light .token.constant,
+html.light .token.symbol { color: #B45309; }
+html.light .token.function,
+html.light .token.class-name { color: #C2410C; }
+html.light .token.operator,
+html.light .token.entity,
+html.light .token.url { color: #9333EA; }
+html.light .token.property,
+html.light .token.tag,
+html.light .token.variable { color: #111827; }
+html.light .token.regex,
+html.light .token.important { color: #DC2626; }
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
