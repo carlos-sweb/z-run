@@ -1070,24 +1070,157 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
         },
         {
           type: "heading",
-          text: "Opción A: Descargar el SDK precompilado (sin compilar z-run)",
+          text: "Guía paso a paso: tu primer proyecto desde una carpeta vacía",
+        },
+        {
+          type: "prose",
+          text: "No necesitas clonar `z-run` ni `z-interpreter`. Solo necesitas **Zig 0.17.0** instalado y seguir estos 4 pasos literales. Al terminar, tu carpeta tendrá esta estructura exacta:",
         },
         {
           type: "code",
           lang: "bash",
-          code: `# Descarga libzrun.a + sdk/zrun_sdk.zig + include/zrun.h para tu arquitectura
-# Ejemplo Linux x86_64 (en macOS Apple Silicon usa aarch64-macos):
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/latest/download/libzrun-x86_64-linux-musl.tar.gz
-mkdir -p zrun-sdk && tar -xzf libzrun-x86_64-linux-musl.tar.gz -C zrun-sdk
+          code: `my-zrun-app/
+├── main.zig          # Tu función nativa en Zig (fibZig) + arranque del motor
+├── app.js            # Tu script JS (o app.ts) que llama a fibZig(35)
+├── build.zig         # Opcional: para compilar con \`zig build run\`
+└── zrun-sdk/         # Extraído del Release oficial (2.4–2.8 MB)
+    ├── lib/libzrun.a
+    ├── sdk/zrun_sdk.zig
+    └── include/zrun.h`,
+        },
+        {
+          type: "prose",
+          text: "**Paso 1 — Crea el directorio y descarga el SDK para tu sistema operativo:**",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `mkdir my-zrun-app && cd my-zrun-app
 
-# Contenido del paquete:
-#   zrun-sdk/lib/libzrun.a
-#   zrun-sdk/sdk/zrun_sdk.zig
-#   zrun-sdk/include/zrun.h`,
+# Elige el paquete que corresponde a tu máquina:
+#   Linux x86_64:        libzrun-x86_64-linux-musl.tar.gz
+#   Linux ARM64:         libzrun-aarch64-linux-musl.tar.gz
+#   macOS Apple Silicon: libzrun-aarch64-macos.tar.gz
+#   macOS Intel:         libzrun-x86_64-macos.tar.gz
+#   FreeBSD x86_64:      libzrun-x86_64-freebsd.tar.gz
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/latest/download/libzrun-x86_64-linux-musl.tar.gz
+mkdir -p zrun-sdk && tar -xzf libzrun-x86_64-linux-musl.tar.gz -C zrun-sdk`,
+        },
+        {
+          type: "prose",
+          text: "**Paso 2 — Crea `app.js`** (también puede ser `app.ts`; `evalFile` detecta TypeScript automáticamente por extensión):",
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `const start = Date.now();
+const result = fibZig(35);
+const elapsedMs = Date.now() - start;
+
+console.log({ result, elapsedMs });`,
+        },
+        {
+          type: "prose",
+          text: "**Paso 3 — Crea `main.zig`** registrando `fibZig` y ejecutando `app.js` con `engine.evalFile`:",
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn fibImpl(n: u64) u64 {
+    if (n <= 1) return n;
+    return fibImpl(n - 1) + fibImpl(n - 2);
+}
+
+// IMPORTANTE: toda función nativa del SDK debe llevar \`callconv(.c)\`
+fn fibNative(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("fibZig(n): expected number");
+    const f = args[0].asNumber() orelse return engine.throwTypeError("fibZig(n): expected number");
+    if (f < 0 or !std.math.isFinite(f) or f > 45) {
+        return engine.throwRangeError("fibZig(n): n must be in [0, 45]");
+    }
+    return zrun.Value.fromNumber(@floatFromInt(fibImpl(@intFromFloat(f))));
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("fibZig", 1, fibNative, null);
+    try engine.evalFile("app.js");
+}`,
+        },
+        {
+          type: "prose",
+          text: "**Paso 4 — Compila y ejecuta (~3 segundos en ReleaseFast):** puedes hacerlo con un solo comando `zig build-exe` **o** usando un `build.zig` estándar.",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# Forma A: un solo comando directo (sin build.zig)
+zig build-exe -OReleaseFast -fstrip \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+./my-app
+# Salida esperada:
+# {
+#   result: 9227465,
+#   elapsedMs: 24,
+# }`,
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// Forma B (opcional): build.zig para compilar y correr con \`zig build run -Doptimize=ReleaseFast\`
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const sdk_mod = b.createModule(.{
+        .root_source_file = b.path("zrun-sdk/sdk/zrun_sdk.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const root_mod = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root_mod.addImport("zrun_sdk", sdk_mod);
+    root_mod.addObjectFile(b.path("zrun-sdk/lib/libzrun.a"));
+
+    const exe = b.addExecutable(.{
+        .name = "my-app",
+        .root_module = root_mod,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    const run_step = b.step("run", "Run the app");
+    run_step.dependOn(&run_cmd.step);
+}`,
+        },
+        {
+          type: "callout",
+          kind: "tip",
+          title: "Errores comunes al empezar",
+          text: "1) **Ruta de `zrun_sdk.zig`**: al descomprimir el tar en `zrun-sdk/`, el archivo queda en `zrun-sdk/sdk/zrun_sdk.zig` y la librería en `zrun-sdk/lib/libzrun.a`. 2) **`callconv(.c)` obligatorio**: todas las funciones pasadas a `engine.defineFn` deben declarar `callconv(.c)`. 3) **Misma arquitectura**: descarga el `libzrun-<target>.tar.gz` que coincida con tu OS y CPU (en Linux usa `*-linux-musl`; en Mac M1–M4 usa `aarch64-macos`).",
         },
         {
           type: "heading",
-          text: "Opción B: Compilar el SDK localmente",
+          text: "Compilar el SDK localmente (.a y .so)",
         },
         {
           type: "code",
