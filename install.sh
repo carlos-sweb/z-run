@@ -5,11 +5,13 @@ set -euo pipefail
 # Usage:
 #   curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 #   ZRUN_VERSION=v0.1.32 curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
+#   ZRUN_FORCE=1 curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 
 REPO="carlos-sweb/z-run"
 INSTALL_DIR="${ZRUN_INSTALL_DIR:-$HOME/.z-run}"
 BIN_DIR="$INSTALL_DIR/bin"
 VERSION="${ZRUN_VERSION:-latest}"
+FORCE="${ZRUN_FORCE:-0}"
 
 BOLD='\033[1m'
 AMBER='\033[33m'
@@ -63,12 +65,52 @@ detect_target() {
   esac
 }
 
+resolve_latest_tag() {
+  local final_url
+  final_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null || true)"
+  case "$final_url" in
+    */releases/tag/*) printf '%s' "${final_url##*/releases/tag/}" ;;
+    *) printf '' ;;
+  esac
+}
+
 TARGET="$(detect_target)"
 
+RESOLVED_TAG=""
 if [ "$VERSION" = "latest" ]; then
-  BASE_URL="https://github.com/$REPO/releases/latest/download"
+  RESOLVED_TAG="$(resolve_latest_tag)"
+  if [ -n "$RESOLVED_TAG" ]; then
+    BASE_URL="https://github.com/$REPO/releases/download/$RESOLVED_TAG"
+  else
+    BASE_URL="https://github.com/$REPO/releases/latest/download"
+  fi
 else
+  RESOLVED_TAG="$VERSION"
   BASE_URL="https://github.com/$REPO/releases/download/$VERSION"
+fi
+
+# Check if z-run is already installed at the target version
+EXISTING_BIN=""
+if [ -x "$BIN_DIR/z-run" ]; then
+  EXISTING_BIN="$BIN_DIR/z-run"
+elif command -v z-run >/dev/null 2>&1; then
+  EXISTING_BIN="$(command -v z-run)"
+fi
+
+EXISTING_VER=""
+if [ -n "$EXISTING_BIN" ]; then
+  EXISTING_VER="$("$EXISTING_BIN" -v 2>/dev/null | awk '{print $2}' || true)"
+fi
+
+TARGET_VER="${RESOLVED_TAG#v}"
+if [ "$FORCE" != "1" ] && [ -n "$EXISTING_VER" ] && [ -n "$TARGET_VER" ] && [ "$EXISTING_VER" = "$TARGET_VER" ]; then
+  if [ "$VERSION" = "latest" ]; then
+    ok "z-run ${EXISTING_VER} is already installed at ${EXISTING_BIN} (latest version)."
+  else
+    ok "z-run ${EXISTING_VER} is already installed at ${EXISTING_BIN}."
+  fi
+  printf "${DIM}  Set ZRUN_FORCE=1 to reinstall.${RESET}\n"
+  exit 0
 fi
 
 ARCHIVE="z-run-${TARGET}.tar.gz"
@@ -78,7 +120,13 @@ SUMS_URL="${BASE_URL}/SHA256SUMS.txt"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-info "Installing z-run (${TARGET})..."
+if [ -n "$EXISTING_VER" ] && [ -n "$TARGET_VER" ]; then
+  info "Upgrading z-run ${EXISTING_VER} -> ${TARGET_VER} (${TARGET})..."
+elif [ -n "$TARGET_VER" ]; then
+  info "Installing z-run ${TARGET_VER} (${TARGET})..."
+else
+  info "Installing z-run (${TARGET})..."
+fi
 printf "${DIM}  Downloading %s${RESET}\n" "$DOWNLOAD_URL"
 
 curl -fsSL --retry 3 "$DOWNLOAD_URL" -o "$TMP_DIR/$ARCHIVE" \
