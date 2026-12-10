@@ -405,6 +405,18 @@ Reproduce on your own machine:
 zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh
 ```
 
+### Precompiled SDK (`libzrun.a` / `libzrun.so` + `zrun_sdk.zig` + `include/zrun.h`)
+
+To build native Zig (or C/C++/Rust) extensions in **~2–3 seconds** instead of recompiling the entire interpreter from source (~45 s), build or download the precompiled SDK:
+
+```bash
+zig build lib -Doptimize=ReleaseFast                # zig-out/lib/libzrun.a (default, static, zero libc)
+zig build lib -Dlinkage=both -Doptimize=ReleaseFast # builds both libzrun.a and libzrun.so
+bash examples/sdk_fast_build/bench_build.sh both    # benchmark static (.a) vs dynamic (.so)
+```
+
+Precompiled `libzrun-<target>.tar.gz` archives (`lib/libzrun.a`, `sdk/zrun_sdk.zig`, `include/zrun.h`) are published for all 7 targets (Linux musl, macOS, FreeBSD) on GitHub Releases. Full guide: [Precompiled SDK docs](https://carlos-sweb.github.io/z-run/#!/en/docs/sdk).
+
 ## Standalone binaries
 
 Two ways to bake a script into a self-contained executable (engine + script, no external `.js` needed at runtime) — `deno compile`-style. Both produce a binary with the same scope and the same runtime behavior; they differ only in *how* the script gets attached.

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles z-run locally on this machine for all supported Zig 0.17 targets.
-# Nothing is compiled on GitHub Actions — upload the generated dist/ artifacts
-# directly with `gh release create`.
+# Cross-compiles z-run CLI binaries AND precompiled static SDKs (libzrun.a +
+# zrun_sdk.zig + include/zrun.h) locally on this machine for all 7 supported
+# Zig 0.17 targets. Nothing is compiled on GitHub Actions — upload the
+# generated dist/ artifacts directly with `gh release create`.
 #
 # Usage:
 #   cd ~/z-run && bash scripts/build-release.sh
@@ -13,7 +14,7 @@ TAG="v${VERSION}"
 DIST_DIR="dist/${TAG}"
 
 # All 64-bit POSIX targets supported by Zig 0.17 std.Io.fiber + z-run
-# (static musl on Linux so binaries run on any distro regardless of glibc).
+# (static musl on Linux so binaries and libzrun.a run on any distro regardless of glibc).
 TARGETS=(
   "x86_64-linux-musl"
   "aarch64-linux-musl"
@@ -27,47 +28,71 @@ TARGETS=(
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
-echo "=== Building z-run ${TAG} locally (${#TARGETS[@]} targets, ReleaseFast) ==="
+echo "=== Building z-run ${TAG} locally (${#TARGETS[@]} targets: CLI + libzrun.a SDK, ReleaseFast) ==="
 
-BUILT=()
-FAILED=()
+BUILT_CLI=()
+FAILED_CLI=()
+BUILT_SDK=()
+FAILED_SDK=()
 
 for target in "${TARGETS[@]}"; do
   echo ""
-  echo "--> Building ${target}..."
-  PREFIX="${DIST_DIR}/stage-${target}"
+  echo "--> [${target}] Building CLI binary..."
+  CLI_PREFIX="${DIST_DIR}/stage-cli-${target}"
   if zig build install \
       -Dtarget="${target}" \
       -Doptimize=ReleaseFast \
-      --prefix "${PREFIX}"; then
+      --prefix "${CLI_PREFIX}"; then
     ARCHIVE="${DIST_DIR}/z-run-${target}.tar.gz"
-    tar -czf "${ARCHIVE}" -C "${PREFIX}/bin" z-run
+    tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run
     SIZE="$(du -h "${ARCHIVE}" | awk '{print $1}')"
     echo "    OK: ${ARCHIVE} (${SIZE})"
-    BUILT+=("${target}")
+    BUILT_CLI+=("${target}")
   else
-    echo "    SKIP/FAIL: ${target}"
-    FAILED+=("${target}")
+    echo "    FAIL (CLI): ${target}"
+    FAILED_CLI+=("${target}")
   fi
-  rm -rf "${PREFIX}"
+  rm -rf "${CLI_PREFIX}"
+
+  echo "--> [${target}] Building static SDK (libzrun.a + zrun_sdk.zig + zrun.h)..."
+  SDK_PREFIX="${DIST_DIR}/stage-sdk-${target}"
+  if zig build lib \
+      -Dlinkage=static \
+      -Dtarget="${target}" \
+      -Doptimize=ReleaseFast \
+      --prefix "${SDK_PREFIX}"; then
+    SDK_ARCHIVE="${DIST_DIR}/libzrun-${target}.tar.gz"
+    tar -czf "${SDK_ARCHIVE}" -C "${SDK_PREFIX}" lib/libzrun.a sdk/zrun_sdk.zig include/zrun.h
+    SDK_SIZE="$(du -h "${SDK_ARCHIVE}" | awk '{print $1}')"
+    echo "    OK: ${SDK_ARCHIVE} (${SDK_SIZE})"
+    BUILT_SDK+=("${target}")
+  else
+    echo "    FAIL (SDK): ${target}"
+    FAILED_SDK+=("${target}")
+  fi
+  rm -rf "${SDK_PREFIX}"
 done
 
 echo ""
 echo "=== Generating SHA256SUMS.txt ==="
 (
   cd "$DIST_DIR"
-  sha256sum z-run-*.tar.gz > SHA256SUMS.txt
+  sha256sum z-run-*.tar.gz libzrun-*.tar.gz > SHA256SUMS.txt
 )
 cat "${DIST_DIR}/SHA256SUMS.txt"
 
 echo ""
 echo "=== Summary ==="
-echo "Built (${#BUILT[@]}): ${BUILT[*]}"
-if [ "${#FAILED[@]}" -gt 0 ]; then
-  echo "Failed (${#FAILED[@]}): ${FAILED[*]}"
+echo "CLI Built (${#BUILT_CLI[@]}): ${BUILT_CLI[*]}"
+if [ "${#FAILED_CLI[@]}" -gt 0 ]; then
+  echo "CLI Failed (${#FAILED_CLI[@]}): ${FAILED_CLI[*]}"
+fi
+echo "SDK Built (${#BUILT_SDK[@]}): ${BUILT_SDK[*]}"
+if [ "${#FAILED_SDK[@]}" -gt 0 ]; then
+  echo "SDK Failed (${#FAILED_SDK[@]}): ${FAILED_SDK[*]}"
 fi
 
 echo ""
 echo "To publish to GitHub Releases (no CI build):"
-echo "  gh release create ${TAG} ${DIST_DIR}/z-run-*.tar.gz ${DIST_DIR}/SHA256SUMS.txt \\"
+echo "  gh release create ${TAG} ${DIST_DIR}/z-run-*.tar.gz ${DIST_DIR}/libzrun-*.tar.gz ${DIST_DIR}/SHA256SUMS.txt \\"
 echo "    --title \"z-run ${TAG}\" --generate-notes"

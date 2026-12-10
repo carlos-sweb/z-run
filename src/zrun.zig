@@ -32,7 +32,7 @@ pub const installArgsParser = args_globals.install;
 
 /// Keep in sync with build.zig.zon's `.version` by hand -- no build-time
 /// plumbing for a single string.
-pub const version = "0.1.33";
+pub const version = "0.1.34";
 
 /// Configures `interp.console_color` and `interp.console_error_color` based on
 /// TTY detection and standard `NO_COLOR` / `FORCE_COLOR` environment variables.
