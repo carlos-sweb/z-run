@@ -809,14 +809,15 @@ fn xorChecksumNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JS
     return JSValue.fromNumber(@floatFromInt(acc));
 }
 
-/// reverseBytes(u8array) -> Uint8Array (lectura directa + nuevo buffer GC)
-fn reverseBytesNative(ctx: *anyopaque, allocator: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+/// reverseBytes(u8array) -> Uint8Array (escribe directo al ArrayBuffer del GC, 0 copias intermedias)
+fn reverseBytesNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
     const interp: *Interpreter = @ptrCast(@alignCast(ctx));
     const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
-    const out = try allocator.alloc(u8, input.len);
-    defer allocator.free(out);
+    const buf_val = try interp.gcNewArrayBuffer(input.len);
+    errdefer buf_val.deinit();
+    const out = buf_val.asArrayBuffer().value.bytes;
     for (input, 0..) |b, i| out[input.len - 1 - i] = b;
-    return bytesToUint8Array(interp, out);
+    return interp.gcNewTypedArray(buf_val, 0, input.len, .u8);
 }`,
         },
         {
@@ -830,11 +831,25 @@ console.log(sum, rev.toHex());           // 206 "efbeadde"`,
         },
         {
           type: "heading",
-          text: "Benchmark real medido: Fibonacci recursivo (fib(35))",
+          text: "Benchmarks reales medidos (Linux x86_64, ReleaseFast)",
         },
         {
           type: "prose",
-          text: "Medido en Linux x86_64 (`ReleaseFast`, mediana de 7 corridas con warmup, 29.86 millones de llamadas recursivas en `fib(35)`):",
+          text: "Workloads binarios y numéricos (`examples/native_advanced`, mediana de 7 corridas): `sumSquares(10M)`, `xorChecksum(10 MB)` y `reverseBytes(1 MB)`:",
+        },
+        {
+          type: "table",
+          headers: ["Runtime", "sumSq(10M)", "xor(10MB)", "rev(1MB)"],
+          rows: [
+            ["pure-zig (ReleaseFast)", "0.000 ms*", "2.750 ms", "0.277 ms"],
+            ["z-run + native (Zig)", "0.000 ms*", "2.580 ms", "0.754 ms"],
+            ["bun (JS puro)", "11.415 ms", "3.244 ms", "0.793 ms"],
+            ["node (JS puro)", "19.027 ms", "6.422 ms", "1.212 ms"],
+          ],
+        },
+        {
+          type: "prose",
+          text: "Fibonacci recursivo (`examples/native_fib`, 29.86 millones de llamadas en `fib(35)`):",
         },
         {
           type: "table",
@@ -850,8 +865,9 @@ console.log(sum, rev.toHex());           // 206 "efbeadde"`,
         {
           type: "code",
           lang: "bash",
-          code: `# Reproduce el benchmark oficial en tu máquina
+          code: `# Reproduce ambos benchmarks oficiales en tu máquina
 cd ~/z-run
+zig build example-advanced -Doptimize=ReleaseFast && bash examples/native_advanced/run.sh
 zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`,
         },
         {
