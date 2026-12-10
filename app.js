@@ -492,7 +492,8 @@
           ]),
           m("section", { class: "card-surface rounded-2xl p-6 space-y-3" }, [
             m("h2", { class: "font-display text-xl font-bold" }, p.s4Title),
-            m(CopyBlock, { text: "rm -rf ~/.z-run", compact: true }),
+            m(CopyBlock, { text: "z-run update", compact: true }),
+            m(CopyBlock, { text: "z-run uninstall", compact: true }),
           ]),
         ])
       );

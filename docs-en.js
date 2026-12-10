@@ -24,7 +24,7 @@ window.ZRUN_DOCS.en = {
       group: "start",
       title: "Introduction & Architecture",
       short: "Introduction",
-      badge: "v0.1.32",
+      badge: "v0.1.33",
       keywords: "architecture quickjs zig z-interpreter test262 bytecode",
       summary: "How z-run is designed, the clean split between engine and runtime, and ECMAScript compliance guarantees.",
       blocks: [
@@ -86,6 +86,8 @@ window.ZRUN_DOCS.en = {
             ["--disasm", "Prints bytecode disassembly and fallback diagnostics before running."],
             ["--", "Ends z-run flag parsing; every following argument goes to os.args."],
             ["z-run compile <in> -o <out>", "Packages a .js or .ts script into a standalone executable."],
+            ["z-run update [--version <tag>] [-f]", "Updates z-run to the latest release (or a pinned tag)."],
+            ["z-run uninstall [-y] [--keep-path]", "Uninstalls ~/.z-run and cleans the PATH block from shell rc files."],
             ["-v, --version / -h, --help", "Prints installed version or CLI usage."],
           ],
         },
