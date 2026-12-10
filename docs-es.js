@@ -106,7 +106,7 @@ z-run -e "[1, 2, 3].map(x => x * 10)" -p
 z-run --ts -e "const n: number = 21; n * 2" -p
 
 # Pasar flags al script sin que z-run los intercepte (usando --)
-z-run mi_cli.js -- -v --port 3000
+z-run my_cli.js -- -v --port 3000
 
 # Iniciar REPL (las variables persisten entre líneas; Ctrl+D sale)
 z-run`,
@@ -138,19 +138,19 @@ z-run`,
           type: "code",
           lang: "js",
           code: `// Importación relativa estándar
-import { sumar } from "./utils/math.js";
+import { add } from "./utils/math.js";
 
 // Import attributes (ES2025): JSON, texto plano y bytes (Uint8Array)
 import pkg from "./package.json" with { type: "json" };
-import plantilla from "./email.txt" with { type: "text" };
-import firma from "./clave.bin" with { type: "bytes" };
+import template from "./email.txt" with { type: "text" };
+import sig from "./key.bin" with { type: "bytes" };
 
 // Importación dinámica
 const mod = await import("./plugin.js");
 
 // Top-Level await
-const dato = await Promise.resolve(sumar(20, 22));
-console.log(pkg.name, dato, firma.byteLength);`,
+const value = await Promise.resolve(add(20, 22));
+console.log(pkg.name, value, sig.byteLength);`,
         },
         {
           type: "callout",
@@ -325,12 +325,12 @@ console.table([
 ], ["lang", "speed"]);
 
 // Cronómetros, contadores y grupos
-console.time("proceso");
-console.group("paso 1");
+console.time("job");
+console.group("step 1");
 console.count("item");
-console.log("usuario=%s edad=%d json=%j", "John", 30, { rol: "dev" });
+console.log("user=%s age=%d json=%j", "John", 30, { role: "dev" });
 console.groupEnd();
-console.timeEnd("proceso");`,
+console.timeEnd("job");`,
         },
       ],
     },
@@ -356,9 +356,9 @@ console.timeEnd("proceso");`,
         {
           type: "code",
           lang: "bash",
-          code: `z-run compile app.ts -o ./mi-cli        # falla si ya existe
-z-run compile app.ts -o ./mi-cli -f     # sobrescribe con -f / --force
-./mi-cli --port 8080                    # todos los args pasan directo a os.args (sin --)`,
+          code: `z-run compile app.ts -o ./my-cli        # falla si ya existe
+z-run compile app.ts -o ./my-cli -f     # sobrescribe con -f / --force
+./my-cli --port 8080                    # todos los args pasan directo a os.args (sin --)`,
         },
         {
           type: "heading",
@@ -368,7 +368,7 @@ z-run compile app.ts -o ./mi-cli -f     # sobrescribe con -f / --force
           type: "code",
           lang: "bash",
           code: `# Embebe el script con @embedFile y cross-compila a Linux musl estático
-zig build install -Dscript=app.js -Dname=mi-app \\
+zig build install -Dscript=app.js -Dname=my-app \\
   -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast`,
         },
         {
@@ -434,22 +434,22 @@ const id = Crypto.uuid.v7();
 const token = Crypto.random.string(16);
 
 // Hashing y representación hex/base32
-const digestHex = Crypto.hash.sha256("hola").toHex();
-const b3 = Crypto.base32.encode(Crypto.hash.blake3("hola"));
+const digestHex = Crypto.hash.sha256("hello").toHex();
+const b3 = Crypto.base32.encode(Crypto.hash.blake3("hello"));
 
 // Cifrado autenticado XChaCha20-Poly1305 (AEAD)
 const key = Crypto.random.bytes(32);
-const blob = Crypto.aead.encrypt(key, "mensaje secreto", "aad-opcional");
-const plainBytes = Crypto.aead.decrypt(key, blob, "aad-opcional");
+const blob = Crypto.aead.encrypt(key, "secret message", "optional-aad");
+const plainBytes = Crypto.aead.decrypt(key, blob, "optional-aad");
 
 // Contraseñas con Argon2id
-const phc = Crypto.password.hash("mi-clave-segura");
-const ok = Crypto.password.verify(phc, "mi-clave-segura"); // true
+const phc = Crypto.password.hash("correct horse battery staple");
+const ok = Crypto.password.verify(phc, "correct horse battery staple"); // true
 
 // TOTP (2FA) y JWS (HS256)
-const code = Crypto.totp.totpNow("mi-secreto-compartido", 30, 6);
+const code = Crypto.totp.totpNow("my-shared-secret", 30, 6);
 const valid = Crypto.totp.verifyTotp(
-  "mi-secreto-compartido", code, Math.floor(Date.now() / 1000), 30, 6, 1
+  "my-shared-secret", code, Math.floor(Date.now() / 1000), 30, 6, 1
 );
 
 const header = JSON.stringify({ alg: "HS256", typ: "JWT" });
@@ -606,18 +606,18 @@ const out = Voca.chain("  Hola Mundo en Zig!  ")
           type: "code",
           lang: "js",
           code: `// Temporal nativo (100% Test262)
-const hoy = Temporal.PlainDate.from("2026-12-10");
-const entrega = hoy.add({ days: 14 });
-console.log(entrega.toString()); // 2026-12-24
+const today = Temporal.PlainDate.from("2026-12-10");
+const due = today.add({ days: 14 });
+console.log(due.toString()); // 2026-12-24
 
 // RegExp /v (set notation Unicode)
-const soloMinusculas = /^[\\p{L}--\\p{Lu}]+$/v;
-console.log(soloMinusculas.test("hola"), soloMinusculas.test("Hola")); // true false
+const lowerOnly = /^[\\p{L}--\\p{Lu}]+$/v;
+console.log(lowerOnly.test("hello"), lowerOnly.test("Hello")); // true false
 
 // Iterator helpers + Uint8Array Base64/Hex (ES2025)
-const pares = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
+const evens = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
 const bytes = Uint8Array.fromHex("deadbeef");
-console.log(pares, bytes.toBase64());`,
+console.log(evens, bytes.toBase64());`,
         },
       ],
     },

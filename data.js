@@ -103,9 +103,9 @@ window.ZRUN_DATA = {
         {
           id: "compile",
           label: "z-run compile",
-          cmd: "z-run compile app.ts -o ./mi-cli && ./mi-cli --hello",
+          cmd: "z-run compile app.ts -o ./my-cli && ./my-cli --hello",
           lines: [
-            '<span class="t-green">✓</span> Empaquetado ./mi-cli (binario standalone autoextraíble)',
+            '<span class="t-green">✓</span> Empaquetado ./my-cli (binario standalone autoextraíble)',
             'Hola desde un binario nativo sin instalar nada',
             '<span class="t-dim"># Distribuye un solo ejecutable con tu script JS o TS embebido</span>',
           ],
