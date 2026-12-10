@@ -148,6 +148,26 @@ pub fn build(b: *std.Build) void {
         example_fib_step.dependOn(&install_demo.step);
     }
 
+    // Optional advanced native-extension demo (hello, sumSquares, Uint8Array):
+    // `zig build example-advanced -Doptimize=ReleaseFast`
+    const example_adv_step = b.step("example-advanced", "Build advanced native Zig extension demo");
+    {
+        const adv_mod = b.createModule(.{
+            .root_source_file = b.path("examples/native_advanced/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        adv_mod.addImport("zrun", zrun_module);
+        adv_mod.addImport("zinterpreter", zinterpreter_module);
+        adv_mod.addImport("zvalue", zvalue_module);
+        const adv_exe = b.addExecutable(.{
+            .name = "native-advanced-demo",
+            .root_module = adv_mod,
+        });
+        const install_adv = b.addInstallArtifact(adv_exe, .{});
+        example_adv_step.dependOn(&install_adv.step);
+    }
+
     const test_step = b.step("test", "Run all tests");
 
     const test_files = [_][]const u8{
