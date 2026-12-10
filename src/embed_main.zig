@@ -34,6 +34,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     var interp = try zinterpreter.Interpreter.init(gpa, stdout);
     interp.console_error_writer = stderr;
+    zrun.configureConsoleColors(&interp, io, init.environ_map);
     defer interp.deinit();
     try zrun.install(&interp, io, script_args.items);
     try zrun.installYaml(&interp);

@@ -68,6 +68,7 @@ pub fn main(init: std.process.Init) !u8 {
 
         var interp = try zinterpreter.Interpreter.init(gpa, stdout);
         interp.console_error_writer = stderr;
+        zrun.configureConsoleColors(&interp, io, init.environ_map);
         defer interp.deinit();
         try zrun.install(&interp, io, script_args.items);
         try zrun.installYaml(&interp);
@@ -140,6 +141,7 @@ pub fn main(init: std.process.Init) !u8 {
 
             var interp = try zinterpreter.Interpreter.init(gpa, stdout);
             interp.console_error_writer = stderr;
+            zrun.configureConsoleColors(&interp, io, init.environ_map);
             interp.compile_options.use_bytecode_vm = (args.engine == .bytecode);
             interp.compile_options.disasm = args.disasm;
             defer interp.deinit();
@@ -214,6 +216,7 @@ pub fn main(init: std.process.Init) !u8 {
         .eval => {
             var interp = try zinterpreter.Interpreter.init(gpa, stdout);
             interp.console_error_writer = stderr;
+            zrun.configureConsoleColors(&interp, io, init.environ_map);
             interp.compile_options.use_bytecode_vm = (args.engine == .bytecode);
             interp.compile_options.disasm = args.disasm;
             defer interp.deinit();
@@ -243,7 +246,10 @@ pub fn main(init: std.process.Init) !u8 {
             if (args.print_result and !result.isUndefined()) {
                 var buf: std.ArrayList(u8) = .empty;
                 defer buf.deinit(interp.arena_state.allocator());
-                try zinterpreter.inspect.inspect(interp.arena_state.allocator(), &buf, result);
+                try zinterpreter.inspect.inspectWithOptions(interp.arena_state.allocator(), &buf, result, .{
+                    .colors = interp.console_color,
+                    .quote_top_strings = true,
+                });
                 try stdout.writeAll(buf.items);
                 try stdout.writeAll("\n");
             }
@@ -255,6 +261,7 @@ pub fn main(init: std.process.Init) !u8 {
         .repl => {
             var interp = try zinterpreter.Interpreter.init(gpa, stdout);
             interp.console_error_writer = stderr;
+            zrun.configureConsoleColors(&interp, io, init.environ_map);
             interp.compile_options.use_bytecode_vm = (args.engine == .bytecode);
             interp.compile_options.disasm = args.disasm;
             defer interp.deinit();

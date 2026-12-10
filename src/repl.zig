@@ -58,7 +58,10 @@ pub fn run(interp: *Interpreter, io: std.Io, stdout: *std.Io.Writer, stderr: *st
         if (!result.isUndefined()) {
             var buf: std.ArrayList(u8) = .empty;
             defer buf.deinit(interp.arena_state.allocator());
-            try zinterpreter.inspect.inspect(interp.arena_state.allocator(), &buf, result);
+            try zinterpreter.inspect.inspectWithOptions(interp.arena_state.allocator(), &buf, result, .{
+                .colors = interp.console_color,
+                .quote_top_strings = true,
+            });
             try stdout.writeAll(buf.items);
             try stdout.writeAll("\n");
         }

@@ -31,7 +31,33 @@ pub const installArgsParser = args_globals.install;
 
 /// Keep in sync with build.zig.zon's `.version` by hand -- no build-time
 /// plumbing for a single string.
-pub const version = "0.1.31";
+pub const version = "0.1.32";
+
+/// Configures `interp.console_color` and `interp.console_error_color` based on
+/// TTY detection and standard `NO_COLOR` / `FORCE_COLOR` environment variables.
+pub fn configureConsoleColors(
+    interp: *@import("zinterpreter").Interpreter,
+    io: std.Io,
+    env: *const std.process.Environ.Map,
+) void {
+    if (env.get("NO_COLOR")) |v| {
+        if (v.len > 0) {
+            interp.console_color = false;
+            interp.console_error_color = false;
+            return;
+        }
+    }
+    if (env.get("FORCE_COLOR")) |v| {
+        if (v.len > 0) {
+            const enable = !(std.mem.eql(u8, v, "0") or std.mem.eql(u8, v, "false"));
+            interp.console_color = enable;
+            interp.console_error_color = enable;
+            return;
+        }
+    }
+    interp.console_color = std.Io.File.stdout().isTty(io) catch false;
+    interp.console_error_color = std.Io.File.stderr().isTty(io) catch false;
+}
 
 /// Report a pending JS exception when present; otherwise classify the Zig
 /// failure without turning resource or engine failures into SyntaxError.
