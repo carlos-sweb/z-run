@@ -20,8 +20,19 @@ typedef ZRunValue (*ZRunNativeFn)(
     size_t argc
 );
 
+/* Feature bitmask for zrun_create_ex */
+#define ZRUN_FEAT_TS     (1u << 0)
+#define ZRUN_FEAT_YAML   (1u << 1)
+#define ZRUN_FEAT_TOML   (1u << 2)
+#define ZRUN_FEAT_CRYPTO (1u << 3)
+#define ZRUN_FEAT_ARGS   (1u << 4)
+#define ZRUN_FEAT_VOCA   (1u << 5)
+#define ZRUN_FEAT_OS     (1u << 6)
+#define ZRUN_FEAT_ALL    0x7Fu
+
 /* Lifecycle */
 ZRunEngine *zrun_create(void);
+ZRunEngine *zrun_create_ex(uint32_t features);
 void zrun_destroy(ZRunEngine *engine);
 int zrun_eval(ZRunEngine *engine, const uint8_t *code_ptr, size_t code_len, bool is_ts);
 int zrun_eval_file(ZRunEngine *engine, const uint8_t *path_ptr, size_t path_len);

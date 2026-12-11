@@ -14,7 +14,30 @@ pub const NativeFn = *const fn (
     argc: usize,
 ) callconv(.c) Value;
 
+pub const Features = struct {
+    ts: bool = true,
+    yaml: bool = true,
+    toml: bool = true,
+    crypto: bool = true,
+    args: bool = true,
+    voca: bool = true,
+    os: bool = true,
+
+    pub fn toMask(self: Features) u32 {
+        var mask: u32 = 0;
+        if (self.ts) mask |= 1 << 0;
+        if (self.yaml) mask |= 1 << 1;
+        if (self.toml) mask |= 1 << 2;
+        if (self.crypto) mask |= 1 << 3;
+        if (self.args) mask |= 1 << 4;
+        if (self.voca) mask |= 1 << 5;
+        if (self.os) mask |= 1 << 6;
+        return mask;
+    }
+};
+
 extern fn zrun_create() callconv(.c) ?*Engine;
+extern fn zrun_create_ex(features: u32) callconv(.c) ?*Engine;
 extern fn zrun_destroy(engine: *Engine) callconv(.c) void;
 extern fn zrun_eval(engine: *Engine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
 extern fn zrun_eval_file(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
@@ -96,6 +119,10 @@ pub const OwnedUint8Array = struct {
 pub const Engine = opaque {
     pub fn init() error{InitFailed}!*Engine {
         return zrun_create() orelse error.InitFailed;
+    }
+
+    pub fn initWithFeatures(features: Features) error{InitFailed}!*Engine {
+        return zrun_create_ex(features.toMask()) orelse error.InitFailed;
     }
 
     pub fn deinit(self: *Engine) void {

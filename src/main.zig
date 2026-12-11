@@ -19,6 +19,7 @@ const usage_text =
     \\       z-run compile <script.js> -o <output> [-f]
     \\       z-run update [--version <tag>] [-f]
     \\       z-run uninstall [-y] [--keep-path]
+    \\       z-run sdk <init|build|run|update> [options]
     \\
     \\options:
     \\  -e, --eval <code>   evaluate <code> instead of a script file
@@ -114,6 +115,11 @@ pub fn main(init: std.process.Init) !u8 {
                 var rest: std.ArrayList([:0]const u8) = .empty;
                 while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
                 return zrun.manage_cmd.runUninstall(gpa, io, init.environ_map, stdout, stderr, rest.items);
+            }
+            if (std.mem.eql(u8, first, "sdk")) {
+                var rest: std.ArrayList([:0]const u8) = .empty;
+                while (peek_it.next()) |a| try rest.append(arena, try arena.dupeSentinel(u8, a, 0));
+                return zrun.sdk_cmd.runSdk(gpa, io, init.environ_map, stdout, stderr, rest.items);
             }
         }
     }

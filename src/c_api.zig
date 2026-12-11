@@ -29,6 +29,15 @@ const CallbackEntry = struct {
     user_ctx: ?*anyopaque,
 };
 
+pub const ZRUN_FEAT_TS: u32 = 1 << 0;
+pub const ZRUN_FEAT_YAML: u32 = 1 << 1;
+pub const ZRUN_FEAT_TOML: u32 = 1 << 2;
+pub const ZRUN_FEAT_CRYPTO: u32 = 1 << 3;
+pub const ZRUN_FEAT_ARGS: u32 = 1 << 4;
+pub const ZRUN_FEAT_VOCA: u32 = 1 << 5;
+pub const ZRUN_FEAT_OS: u32 = 1 << 6;
+pub const ZRUN_FEAT_ALL: u32 = 0x7F;
+
 pub const ZRunEngine = struct {
     gpa: Allocator,
     io_threaded: std.Io.Threaded,
@@ -38,6 +47,8 @@ pub const ZRunEngine = struct {
     stderr_writer: std.Io.File.Writer,
     interp: Interpreter,
     pending_throw: bool,
+    features: u32,
+    features_applied: bool,
     callbacks: std.ArrayListUnmanaged(*CallbackEntry),
 };
 
@@ -77,7 +88,36 @@ fn nativeBridge(
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-pub export fn zrun_create() callconv(.c) ?*ZRunEngine {
+fn applyFeatureMask(engine: *ZRunEngine) void {
+    if (engine.features_applied) return;
+    engine.features_applied = true;
+    const f = engine.features;
+    if ((f & (ZRUN_FEAT_YAML | ZRUN_FEAT_TOML | ZRUN_FEAT_CRYPTO | ZRUN_FEAT_ARGS | ZRUN_FEAT_VOCA)) ==
+        (ZRUN_FEAT_YAML | ZRUN_FEAT_TOML | ZRUN_FEAT_CRYPTO | ZRUN_FEAT_ARGS | ZRUN_FEAT_VOCA))
+    {
+        return;
+    }
+    var buf: [256]u8 = undefined;
+    var pos: usize = 0;
+    const checks = .{
+        .{ ZRUN_FEAT_YAML, "delete globalThis.YAML;" },
+        .{ ZRUN_FEAT_TOML, "delete globalThis.TOML;" },
+        .{ ZRUN_FEAT_CRYPTO, "delete globalThis.Crypto;" },
+        .{ ZRUN_FEAT_ARGS, "delete globalThis.ParseArgs;" },
+        .{ ZRUN_FEAT_VOCA, "delete globalThis.Voca;" },
+    };
+    inline for (checks) |entry| {
+        if ((f & entry[0]) == 0) {
+            @memcpy(buf[pos..][0..entry[1].len], entry[1]);
+            pos += entry[1].len;
+        }
+    }
+    if (pos > 0) {
+        _ = engine.interp.run(buf[0..pos]) catch {};
+    }
+}
+
+pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     const gpa = std.heap.smp_allocator;
     const engine = gpa.create(ZRunEngine) catch return null;
     errdefer gpa.destroy(engine);
@@ -88,6 +128,8 @@ pub export fn zrun_create() callconv(.c) ?*ZRunEngine {
     engine.stdout_writer = std.Io.File.stdout().writer(io, &engine.stdout_buf);
     engine.stderr_writer = std.Io.File.stderr().writer(io, &engine.stderr_buf);
     engine.pending_throw = false;
+    engine.features = features;
+    engine.features_applied = false;
     engine.callbacks = .empty;
 
     engine.interp = Interpreter.init(gpa, &engine.stdout_writer.interface) catch return null;
@@ -97,13 +139,27 @@ pub export fn zrun_create() callconv(.c) ?*ZRunEngine {
     engine.interp.console_color = std.Io.File.stdout().isTty(io) catch false;
     engine.interp.console_error_color = std.Io.File.stderr().isTty(io) catch false;
 
-    zrun.install(&engine.interp, io, &.{}) catch return null;
-    zrun.installYaml(&engine.interp) catch return null;
-    zrun.installToml(&engine.interp) catch return null;
-    zrun.installCrypto(&engine.interp, io) catch return null;
-    zrun.installArgsParser(&engine.interp) catch return null;
+    if ((features & ZRUN_FEAT_OS) != 0) {
+        zrun.install(&engine.interp, io, &.{}) catch return null;
+        if ((features & ZRUN_FEAT_CRYPTO) != 0) {
+            zrun.installCrypto(&engine.interp, io) catch return null;
+        }
+        if ((features & ZRUN_FEAT_ARGS) != 0) {
+            zrun.installArgsParser(&engine.interp) catch return null;
+        }
+    }
+    if ((features & ZRUN_FEAT_YAML) != 0) {
+        zrun.installYaml(&engine.interp) catch return null;
+    }
+    if ((features & ZRUN_FEAT_TOML) != 0) {
+        zrun.installToml(&engine.interp) catch return null;
+    }
 
     return engine;
+}
+
+pub export fn zrun_create() callconv(.c) ?*ZRunEngine {
+    return zrun_create_ex(ZRUN_FEAT_ALL);
 }
 
 pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
@@ -122,6 +178,12 @@ pub export fn zrun_eval(
     code_len: usize,
     is_ts: bool,
 ) callconv(.c) c_int {
+    applyFeatureMask(engine);
+    if (is_ts and (engine.features & ZRUN_FEAT_TS) == 0) {
+        _ = engine.stderr_writer.interface.writeAll("Error: TypeScript support is disabled (features.ts = false)\n") catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    }
     const raw = code_ptr[0..code_len];
     const arena = engine.interp.arena_state.allocator();
     const source = if (is_ts) blk: {
@@ -151,7 +213,13 @@ pub export fn zrun_eval_file(
     path_ptr: [*]const u8,
     path_len: usize,
 ) callconv(.c) c_int {
+    applyFeatureMask(engine);
     const path = path_ptr[0..path_len];
+    if ((engine.features & ZRUN_FEAT_TS) == 0 and zrun.ts_strip.isTypeScriptPath(path)) {
+        _ = engine.stderr_writer.interface.writeAll("Error: TypeScript support is disabled (features.ts = false)\n") catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    }
     const io = engine.io_threaded.io();
     const arena = engine.interp.arena_state.allocator();
 
