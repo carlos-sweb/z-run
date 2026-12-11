@@ -89,11 +89,15 @@ pub fn build(b: *std.Build) void {
         }
     }
 
+    // Strip DWARF debug tables in Release modes (Debug keeps full stack traces).
+    const strip_release = optimize != .debug;
+
     // The z-run executable.
     const exe_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = strip_release,
     });
     exe_module.addImport("zrun", zrun_module);
     exe_module.addImport("zinterpreter", zinterpreter_module);
@@ -113,6 +117,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/embed_main.zig"),
             .target = target,
             .optimize = optimize,
+            .strip = strip_release,
         });
         embed_module.addImport("zrun", zrun_module);
         embed_module.addImport("zinterpreter", zinterpreter_module);
@@ -175,7 +180,7 @@ pub fn build(b: *std.Build) void {
     // Strips DWARF in Release modes for compact artifacts and fast linking.
     const LibLinkage = enum { static, dynamic, both };
     const lib_linkage = b.option(LibLinkage, "linkage", "Library linkage for `zig build lib`: static (default), dynamic, or both") orelse .static;
-    const strip_lib = optimize != .debug;
+    const strip_lib = strip_release;
 
     const lib_step = b.step("lib", "Build precompiled libzrun (.a default, or -Dlinkage=dynamic|both) + SDK + C header");
     {
