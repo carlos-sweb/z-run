@@ -1071,7 +1071,66 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
         },
         {
           type: "heading",
-          text: "Step-by-Step Guide: Your First Project from an Empty Folder",
+          text: "Quickstart (Recommended): z-run sdk init & z-run sdk build run",
+        },
+        {
+          type: "prose",
+          text: "As of `v0.1.35`, you do not need to run `curl`, `tar`, or `zig build-exe` by hand. `z-run sdk init` auto-detects your OS/architecture, downloads `libzrun.a` with SHA256 verification, and scaffolds `zrun.toml`, `main.zig`, `app.js`, and `.gitignore` ready to build in ~3 seconds:",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `mkdir my-zrun-app && cd my-zrun-app
+z-run sdk init my-app       # pass --ts to scaffold app.ts instead
+z-run sdk build run         # builds ./my-app (~3 s) and runs it`,
+        },
+        {
+          type: "prose",
+          text: "The generated **`zrun.toml`** controls the binary name, optimization mode, linkage (`static` or `dynamic`), and every toggleable JS feature:",
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `[app]
+name = "my-app"
+entry = "main.zig"
+script = "app.js"
+optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
+strip = true
+
+[sdk]
+version = "0.1.35"
+dir = "zrun-sdk"
+linkage = "static"       # static (.a, default) | dynamic (.so / .dylib)
+
+[features]
+ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
+yaml = true              # Global YAML (set false to disable)
+toml = true              # Global TOML
+crypto = true            # Global Crypto & os.crypto
+args = true              # Global ParseArgs & os.argsParser
+voca = true              # Global Voca
+os = true                # Global os (readFile, writeFile, args, exit)`,
+        },
+        {
+          type: "callout",
+          kind: "warning",
+          title: "Design Note: [features] in zrun.toml vs. binary size",
+          text: "The precompiled `libzrun.a` downloaded by `z-run sdk init` ships with **all** modules compiled in so your project links in ~3 s. By design, setting `yaml = false` or `voca = false` in `zrun.toml` **disables those globals at runtime** (`typeof YAML === \"undefined\"`, useful for sandboxing/restricting the JS surface), but **does not shrink the binary size (~6.4 MB)** because the code is already inside the prebuilt `.a`. If you also want to **reduce the physical binary size**, build a trimmed `libzrun.a` once from source (`zig build lib -Doptimize=ReleaseFast -Dyaml=false -Dvoca=false -Dtoml=false`) and replace `zrun-sdk/lib/libzrun.a`.",
+        },
+        {
+          type: "table",
+          headers: ["Command", "What it does"],
+          rows: [
+            ["z-run sdk init [name]", "Scaffolds `zrun.toml`, `main.zig`, `app.js` (or `app.ts` with `--ts`), `.gitignore`, and downloads `libzrun.a` with SHA256 verification."],
+            ["z-run sdk build", "Reads `zrun.toml`, generates `zrun-sdk/config.zig`, auto-fetches `libzrun.a` if missing (great after `git clone`), and compiles `./<app.name>`."],
+            ["z-run sdk build run", "Compiles `./<app.name>` and executes it immediately (alias: `z-run sdk run`)."],
+            ["z-run sdk update", "Updates `zrun-sdk/` to the latest release (or `--version <tag>`)."],
+          ],
+        },
+        {
+          type: "heading",
+          text: "Manual Step-by-Step Guide (without z-run sdk CLI)",
         },
         {
           type: "prose",
