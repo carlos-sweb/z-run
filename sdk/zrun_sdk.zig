@@ -4,7 +4,9 @@
 //! and links against `libzrun.a` so ReleaseFast builds finish in < 1 second.
 const std = @import("std");
 
+pub const abi_version: u32 = 1;
 pub const RawValue = u64;
+pub const Finalizer = *const fn (ptr: ?*anyopaque) callconv(.c) void;
 
 pub const NativeFn = *const fn (
     engine: *Engine,
@@ -36,11 +38,14 @@ pub const Features = struct {
     }
 };
 
+extern fn zrun_abi_version() callconv(.c) u32;
 extern fn zrun_create() callconv(.c) ?*Engine;
 extern fn zrun_create_ex(features: u32) callconv(.c) ?*Engine;
 extern fn zrun_destroy(engine: *Engine) callconv(.c) void;
 extern fn zrun_eval(engine: *Engine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
 extern fn zrun_eval_file(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
+extern fn zrun_new_function(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) RawValue;
+extern fn zrun_define_global(engine: *Engine, name_ptr: [*]const u8, name_len: usize, val: RawValue) callconv(.c) c_int;
 extern fn zrun_define_fn(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) c_int;
 
 extern fn zrun_val_undefined() callconv(.c) RawValue;
@@ -52,6 +57,23 @@ extern fn zrun_val_as_number(v: RawValue) callconv(.c) f64;
 extern fn zrun_val_is_bool(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_as_bool(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_string(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_undefined(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_null(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_object(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_array(v: RawValue) callconv(.c) bool;
+
+extern fn zrun_new_object(engine: *Engine) callconv(.c) RawValue;
+extern fn zrun_set_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize, val: RawValue) callconv(.c) c_int;
+extern fn zrun_get_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize) callconv(.c) RawValue;
+extern fn zrun_object_keys(engine: *Engine, obj: RawValue) callconv(.c) RawValue;
+extern fn zrun_new_array(engine: *Engine) callconv(.c) RawValue;
+extern fn zrun_array_len(arr: RawValue) callconv(.c) usize;
+extern fn zrun_array_get(arr: RawValue, index: usize) callconv(.c) RawValue;
+extern fn zrun_array_push(engine: *Engine, arr: RawValue, val: RawValue) callconv(.c) c_int;
+
+extern fn zrun_new_external(engine: *Engine, ptr: ?*anyopaque, type_tag: u32, finalizer: ?Finalizer) callconv(.c) RawValue;
+extern fn zrun_get_external(engine: *Engine, val: RawValue, type_tag: u32) callconv(.c) ?*anyopaque;
+extern fn zrun_free_external(engine: *Engine, val: RawValue, type_tag: u32) callconv(.c) void;
 
 extern fn zrun_string_slice(v: RawValue, out_len: *usize) callconv(.c) ?[*]const u8;
 extern fn zrun_new_string(engine: *Engine, ptr: [*]const u8, len: usize) callconv(.c) RawValue;
@@ -104,6 +126,30 @@ pub const Value = extern struct {
         return zrun_val_is_string(self.bits);
     }
 
+    pub fn isUndefined(self: Value) bool {
+        return zrun_val_is_undefined(self.bits);
+    }
+
+    pub fn isNull(self: Value) bool {
+        return zrun_val_is_null(self.bits);
+    }
+
+    pub fn isObject(self: Value) bool {
+        return zrun_val_is_object(self.bits);
+    }
+
+    pub fn isArray(self: Value) bool {
+        return zrun_val_is_array(self.bits);
+    }
+
+    pub fn arrayLen(self: Value) usize {
+        return zrun_array_len(self.bits);
+    }
+
+    pub fn arrayGet(self: Value, index: usize) Value {
+        return .{ .bits = zrun_array_get(self.bits, index) };
+    }
+
     pub fn asString(self: Value) ?[]const u8 {
         var len: usize = 0;
         const ptr = zrun_string_slice(self.bits, &len) orelse return null;
@@ -145,6 +191,52 @@ pub const Engine = opaque {
         if (zrun_define_fn(self, name.ptr, name.len, arity, fn_ptr, user_ctx) != 0) {
             return error.RegisterFailed;
         }
+    }
+
+    pub fn newFunction(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) Value {
+        return .{ .bits = zrun_new_function(self, name.ptr, name.len, arity, fn_ptr, user_ctx) };
+    }
+
+    pub fn defineGlobal(self: *Engine, name: []const u8, val: Value) error{RegisterFailed}!void {
+        if (zrun_define_global(self, name.ptr, name.len, val.bits) != 0) {
+            return error.RegisterFailed;
+        }
+    }
+
+    pub fn newObject(self: *Engine) Value {
+        return .{ .bits = zrun_new_object(self) };
+    }
+
+    pub fn setProp(self: *Engine, obj: Value, key: []const u8, val: Value) error{PropFailed}!void {
+        if (zrun_set_prop(self, obj.bits, key.ptr, key.len, val.bits) != 0) return error.PropFailed;
+    }
+
+    pub fn getProp(self: *Engine, obj: Value, key: []const u8) Value {
+        return .{ .bits = zrun_get_prop(self, obj.bits, key.ptr, key.len) };
+    }
+
+    pub fn objectKeys(self: *Engine, obj: Value) Value {
+        return .{ .bits = zrun_object_keys(self, obj.bits) };
+    }
+
+    pub fn newArray(self: *Engine) Value {
+        return .{ .bits = zrun_new_array(self) };
+    }
+
+    pub fn arrayPush(self: *Engine, arr: Value, val: Value) error{PushFailed}!void {
+        if (zrun_array_push(self, arr.bits, val.bits) != 0) return error.PushFailed;
+    }
+
+    pub fn newExternal(self: *Engine, ptr: ?*anyopaque, type_tag: u32, finalizer: ?Finalizer) Value {
+        return .{ .bits = zrun_new_external(self, ptr, type_tag, finalizer) };
+    }
+
+    pub fn getExternal(self: *Engine, val: Value, type_tag: u32) ?*anyopaque {
+        return zrun_get_external(self, val.bits, type_tag);
+    }
+
+    pub fn freeExternal(self: *Engine, val: Value, type_tag: u32) void {
+        zrun_free_external(self, val.bits, type_tag);
     }
 
     pub fn newString(self: *Engine, s: []const u8) Value {

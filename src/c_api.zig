@@ -13,7 +13,10 @@ const zrun = @import("zrun");
 const Interpreter = zinterpreter.Interpreter;
 const JSValue = zvalue.JSValue;
 
+pub const ZRUN_ABI_VERSION: u32 = 1;
 pub const ZRunValue = u64;
+
+pub const ZRunFinalizer = *const fn (ptr: ?*anyopaque) callconv(.c) void;
 
 pub const ZRunNativeFn = *const fn (
     engine: *ZRunEngine,
@@ -27,6 +30,12 @@ const CallbackEntry = struct {
     engine: *ZRunEngine,
     fn_ptr: ZRunNativeFn,
     user_ctx: ?*anyopaque,
+};
+
+const ExternalEntry = struct {
+    ptr: ?*anyopaque,
+    tag: u32,
+    finalizer: ?ZRunFinalizer,
 };
 
 pub const ZRUN_FEAT_TS: u32 = 1 << 0;
@@ -50,7 +59,12 @@ pub const ZRunEngine = struct {
     features: u32,
     features_applied: bool,
     callbacks: std.ArrayListUnmanaged(*CallbackEntry),
+    externals: std.ArrayListUnmanaged(ExternalEntry),
 };
+
+pub export fn zrun_abi_version() callconv(.c) u32 {
+    return ZRUN_ABI_VERSION;
+}
 
 inline fn toJS(v: ZRunValue) JSValue {
     return .{ .bits = v };
@@ -131,6 +145,7 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     engine.features = features;
     engine.features_applied = false;
     engine.callbacks = .empty;
+    engine.externals = .empty;
 
     engine.interp = Interpreter.init(gpa, &engine.stdout_writer.interface) catch return null;
     errdefer engine.interp.deinit();
@@ -166,6 +181,13 @@ pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
     const gpa = engine.gpa;
     _ = engine.stdout_writer.interface.flush() catch {};
     _ = engine.stderr_writer.interface.flush() catch {};
+    for (engine.externals.items) |*ext| {
+        if (ext.ptr) |p| {
+            ext.ptr = null;
+            if (ext.finalizer) |fin| fin(p);
+        }
+    }
+    engine.externals.deinit(gpa);
     engine.interp.deinit();
     for (engine.callbacks.items) |entry| gpa.destroy(entry);
     engine.callbacks.deinit(gpa);
@@ -242,6 +264,50 @@ pub export fn zrun_eval_file(
 // Native function registration
 // ---------------------------------------------------------------------------
 
+pub export fn zrun_new_function(
+    engine: *ZRunEngine,
+    name_ptr: [*]const u8,
+    name_len: usize,
+    arity: u16,
+    fn_ptr: ZRunNativeFn,
+    user_ctx: ?*anyopaque,
+) callconv(.c) ZRunValue {
+    const gpa = engine.gpa;
+    const arena = engine.interp.arena_state.allocator();
+    const name = arena.dupe(u8, name_ptr[0..name_len]) catch return fromJS(JSValue.UNDEFINED);
+
+    const entry = gpa.create(CallbackEntry) catch return fromJS(JSValue.UNDEFINED);
+    entry.* = .{
+        .engine = engine,
+        .fn_ptr = fn_ptr,
+        .user_ctx = user_ctx,
+    };
+    engine.callbacks.append(gpa, entry) catch {
+        gpa.destroy(entry);
+        return fromJS(JSValue.UNDEFINED);
+    };
+
+    const fn_val = JSValue.newFunction(arena, .{
+        .ctx = entry,
+        .name = name,
+        .arity = arity,
+        .call = nativeBridge,
+    }) catch return fromJS(JSValue.UNDEFINED);
+    return fromJS(fn_val);
+}
+
+pub export fn zrun_define_global(
+    engine: *ZRunEngine,
+    name_ptr: [*]const u8,
+    name_len: usize,
+    val: ZRunValue,
+) callconv(.c) c_int {
+    const arena = engine.interp.arena_state.allocator();
+    const name = arena.dupe(u8, name_ptr[0..name_len]) catch return 1;
+    engine.interp.defineGlobal(name, toJS(val)) catch return 1;
+    return 0;
+}
+
 pub export fn zrun_define_fn(
     engine: *ZRunEngine,
     name_ptr: [*]const u8,
@@ -250,30 +316,9 @@ pub export fn zrun_define_fn(
     fn_ptr: ZRunNativeFn,
     user_ctx: ?*anyopaque,
 ) callconv(.c) c_int {
-    const gpa = engine.gpa;
-    const arena = engine.interp.arena_state.allocator();
-    const name = arena.dupe(u8, name_ptr[0..name_len]) catch return 1;
-
-    const entry = gpa.create(CallbackEntry) catch return 1;
-    entry.* = .{
-        .engine = engine,
-        .fn_ptr = fn_ptr,
-        .user_ctx = user_ctx,
-    };
-    engine.callbacks.append(gpa, entry) catch {
-        gpa.destroy(entry);
-        return 1;
-    };
-
-    const fn_val = JSValue.newFunction(arena, .{
-        .ctx = entry,
-        .name = name,
-        .arity = arity,
-        .call = nativeBridge,
-    }) catch return 1;
-
-    engine.interp.defineGlobal(name, fn_val) catch return 1;
-    return 0;
+    const fn_val = zrun_new_function(engine, name_ptr, name_len, arity, fn_ptr, user_ctx);
+    if (zrun_val_is_undefined(fn_val)) return 1;
+    return zrun_define_global(engine, name_ptr, name_len, fn_val);
 }
 
 // ---------------------------------------------------------------------------
@@ -320,6 +365,190 @@ pub export fn zrun_val_as_bool(v: ZRunValue) callconv(.c) bool {
 
 pub export fn zrun_val_is_string(v: ZRunValue) callconv(.c) bool {
     return toJS(v).isString();
+}
+
+pub export fn zrun_val_is_undefined(v: ZRunValue) callconv(.c) bool {
+    return switch (toJS(v).unpack()) {
+        .undefined => true,
+        else => false,
+    };
+}
+
+pub export fn zrun_val_is_null(v: ZRunValue) callconv(.c) bool {
+    return switch (toJS(v).unpack()) {
+        .null => true,
+        else => false,
+    };
+}
+
+pub export fn zrun_val_is_object(v: ZRunValue) callconv(.c) bool {
+    return switch (toJS(v).unpack()) {
+        .object => true,
+        else => false,
+    };
+}
+
+pub export fn zrun_val_is_array(v: ZRunValue) callconv(.c) bool {
+    return switch (toJS(v).unpack()) {
+        .array => true,
+        else => false,
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Objects & Arrays (Plugin C-ABI v1)
+// ---------------------------------------------------------------------------
+
+pub export fn zrun_new_object(engine: *ZRunEngine) callconv(.c) ZRunValue {
+    const val = engine.interp.gcNewObject() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(val);
+}
+
+pub export fn zrun_set_prop(
+    engine: *ZRunEngine,
+    obj: ZRunValue,
+    key_ptr: [*]const u8,
+    key_len: usize,
+    val: ZRunValue,
+) callconv(.c) c_int {
+    return switch (toJS(obj).unpack()) {
+        .object => |box| blk: {
+            const arena = engine.interp.arena_state.allocator();
+            const key = arena.dupe(u8, key_ptr[0..key_len]) catch break :blk 1;
+            box.value.set(key, toJS(val)) catch break :blk 1;
+            break :blk 0;
+        },
+        else => 1,
+    };
+}
+
+pub export fn zrun_get_prop(
+    _: *ZRunEngine,
+    obj: ZRunValue,
+    key_ptr: [*]const u8,
+    key_len: usize,
+) callconv(.c) ZRunValue {
+    return switch (toJS(obj).unpack()) {
+        .object => |box| fromJS(box.value.get(key_ptr[0..key_len]) orelse JSValue.UNDEFINED),
+        else => fromJS(JSValue.UNDEFINED),
+    };
+}
+
+pub export fn zrun_object_keys(engine: *ZRunEngine, obj: ZRunValue) callconv(.c) ZRunValue {
+    return switch (toJS(obj).unpack()) {
+        .object => |box| blk: {
+            const keys = box.value.keys(engine.gpa) catch break :blk fromJS(JSValue.UNDEFINED);
+            defer engine.gpa.free(keys);
+            const arr = engine.interp.gcNewArray() catch break :blk fromJS(JSValue.UNDEFINED);
+            for (keys) |k| {
+                // Skip internal private slots (\x00...)
+                if (k.len > 0 and k[0] == 0) continue;
+                const s = engine.interp.gcNewString(k) catch break :blk fromJS(JSValue.UNDEFINED);
+                _ = arr.asArray().value.push(s) catch break :blk fromJS(JSValue.UNDEFINED);
+            }
+            break :blk fromJS(arr);
+        },
+        else => fromJS(JSValue.UNDEFINED),
+    };
+}
+
+pub export fn zrun_new_array(engine: *ZRunEngine) callconv(.c) ZRunValue {
+    const val = engine.interp.gcNewArray() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(val);
+}
+
+pub export fn zrun_array_len(arr: ZRunValue) callconv(.c) usize {
+    return switch (toJS(arr).unpack()) {
+        .array => |box| box.value.toSlice().len,
+        else => 0,
+    };
+}
+
+pub export fn zrun_array_get(arr: ZRunValue, index: usize) callconv(.c) ZRunValue {
+    return switch (toJS(arr).unpack()) {
+        .array => |box| blk: {
+            const items = box.value.toSlice();
+            if (index >= items.len) break :blk fromJS(JSValue.UNDEFINED);
+            break :blk fromJS(items[index]);
+        },
+        else => fromJS(JSValue.UNDEFINED),
+    };
+}
+
+pub export fn zrun_array_push(_: *ZRunEngine, arr: ZRunValue, val: ZRunValue) callconv(.c) c_int {
+    return switch (toJS(arr).unpack()) {
+        .array => |box| blk: {
+            _ = box.value.push(toJS(val)) catch break :blk 1;
+            break :blk 0;
+        },
+        else => 1,
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Opaque External Native Handles (sqlite3*, CURL*, GtkWidget*, PGconn*, ...)
+// ---------------------------------------------------------------------------
+
+const ext_id_slot = "\x00zrun_ext_id";
+const ext_tag_slot = "\x00zrun_ext_tag";
+
+pub export fn zrun_new_external(
+    engine: *ZRunEngine,
+    ptr: ?*anyopaque,
+    type_tag: u32,
+    finalizer: ?ZRunFinalizer,
+) callconv(.c) ZRunValue {
+    const id = engine.externals.items.len;
+    engine.externals.append(engine.gpa, .{
+        .ptr = ptr,
+        .tag = type_tag,
+        .finalizer = finalizer,
+    }) catch return fromJS(JSValue.UNDEFINED);
+
+    const obj = engine.interp.gcNewObject() catch return fromJS(JSValue.UNDEFINED);
+    obj.asObject().value.set(ext_id_slot, JSValue.fromNumber(@floatFromInt(id))) catch return fromJS(JSValue.UNDEFINED);
+    obj.asObject().value.set(ext_tag_slot, JSValue.fromNumber(@floatFromInt(type_tag))) catch return fromJS(JSValue.UNDEFINED);
+    return fromJS(obj);
+}
+
+fn lookupExternalEntry(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) ?*ExternalEntry {
+    return switch (toJS(val).unpack()) {
+        .object => |box| blk: {
+            const id_val = box.value.get(ext_id_slot) orelse break :blk null;
+            const tag_val = box.value.get(ext_tag_slot) orelse break :blk null;
+            if (!id_val.isNumber() or !tag_val.isNumber()) break :blk null;
+            const tag_f = tag_val.asNumber();
+            const id_f = id_val.asNumber();
+            if (tag_f < 0 or id_f < 0) break :blk null;
+            const stored_tag: u32 = @intFromFloat(tag_f);
+            if (stored_tag != type_tag) break :blk null;
+            const id: usize = @intFromFloat(id_f);
+            if (id >= engine.externals.items.len) break :blk null;
+            const entry = &engine.externals.items[id];
+            if (entry.tag != type_tag) break :blk null;
+            break :blk entry;
+        },
+        else => null,
+    };
+}
+
+pub export fn zrun_get_external(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) callconv(.c) ?*anyopaque {
+    const entry = lookupExternalEntry(engine, val, type_tag) orelse return null;
+    return entry.ptr;
+}
+
+pub export fn zrun_free_external(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) callconv(.c) void {
+    const entry = lookupExternalEntry(engine, val, type_tag) orelse return;
+    if (entry.ptr) |p| {
+        entry.ptr = null;
+        if (entry.finalizer) |fin| fin(p);
+    }
 }
 
 // ---------------------------------------------------------------------------

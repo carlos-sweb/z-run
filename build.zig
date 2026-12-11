@@ -231,6 +231,113 @@ pub fn build(b: *std.Build) void {
         }
     }
 
+    // Minimal core library (`zig build lib-core -Doptimize=ReleaseFast`):
+    // Compiles `libzrun-core.a` WITHOUT yaml/toml/crypto/args/voca so external
+    // C-ABI plugins (`libzyaml.a`, `libzsqlite.a`, `libzgtk4.a`, ...) can link
+    // against a slim core engine.
+    const lib_core_step = b.step("lib-core", "Build minimal libzrun-core (.a default, no yaml/toml/crypto/args/voca) + SDK + C header");
+    {
+        const core_options = b.addOptions();
+        core_options.addOption(bool, "enable_yaml", false);
+        core_options.addOption(bool, "enable_toml", false);
+        core_options.addOption(bool, "enable_args", false);
+        core_options.addOption(bool, "enable_voca", false);
+        core_options.addOption(bool, "enable_ts", enable_ts);
+        core_options.addOption(bool, "enable_crypto", false);
+        core_options.addOption(bool, "enable_crypto_uuid", false);
+        core_options.addOption(bool, "enable_crypto_random", false);
+        core_options.addOption(bool, "enable_crypto_hash", false);
+        core_options.addOption(bool, "enable_crypto_hmac", false);
+        core_options.addOption(bool, "enable_crypto_aead", false);
+        core_options.addOption(bool, "enable_crypto_password", false);
+        core_options.addOption(bool, "enable_crypto_base32", false);
+        core_options.addOption(bool, "enable_crypto_totp", false);
+        core_options.addOption(bool, "enable_crypto_jws", false);
+        const core_options_mod = core_options.createModule();
+
+        const core_interp_dep = b.dependency("zinterpreter", .{
+            .target = target,
+            .optimize = optimize,
+            .toml = false,
+            .yaml = false,
+            .args = false,
+            .voca = false,
+            .crypto = false,
+            .@"crypto-uuid" = false,
+            .@"crypto-random" = false,
+            .@"crypto-hash" = false,
+            .@"crypto-hmac" = false,
+            .@"crypto-aead" = false,
+            .@"crypto-password" = false,
+            .@"crypto-base32" = false,
+            .@"crypto-totp" = false,
+            .@"crypto-jws" = false,
+        });
+        const core_interp_mod = core_interp_dep.module("zinterpreter");
+
+        const core_zrun_mod = b.createModule(.{
+            .root_source_file = b.path("src/zrun.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        core_zrun_mod.addImport("zinterpreter", core_interp_mod);
+        core_zrun_mod.addImport("zvalue", zvalue_module);
+        core_zrun_mod.addImport("zfunctions", core_interp_mod.import_table.get("zfunctions").?);
+        core_zrun_mod.addImport("build_options", core_options_mod);
+        core_zrun_mod.addImport("zargs", zargs_dep.module("zargs"));
+        if (enable_ts) {
+            if (b.lazyDependency("zts", .{ .target = target, .optimize = optimize })) |zts_dep| {
+                core_zrun_mod.addImport("zts", zts_dep.module("zts"));
+            }
+        }
+
+        const install_core_sdk = b.addInstallFile(b.path("sdk/zrun_sdk.zig"), "sdk/zrun_sdk.zig");
+        lib_core_step.dependOn(&install_core_sdk.step);
+
+        if (lib_linkage == .static or lib_linkage == .both) {
+            const core_c_api_mod = b.createModule(.{
+                .root_source_file = b.path("src/c_api.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+            });
+            core_c_api_mod.addImport("zrun", core_zrun_mod);
+            core_c_api_mod.addImport("zinterpreter", core_interp_mod);
+            core_c_api_mod.addImport("zvalue", zvalue_module);
+
+            const core_static = b.addLibrary(.{
+                .name = "zrun-core",
+                .root_module = core_c_api_mod,
+                .linkage = .static,
+            });
+            core_static.installHeader(b.path("include/zrun.h"), "zrun.h");
+            const install_core_static = b.addInstallArtifact(core_static, .{});
+            lib_core_step.dependOn(&install_core_static.step);
+        }
+
+        if (lib_linkage == .dynamic or lib_linkage == .both) {
+            const core_c_api_dyn = b.createModule(.{
+                .root_source_file = b.path("src/c_api.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .link_libc = true,
+            });
+            core_c_api_dyn.addImport("zrun", core_zrun_mod);
+            core_c_api_dyn.addImport("zinterpreter", core_interp_mod);
+            core_c_api_dyn.addImport("zvalue", zvalue_module);
+
+            const core_shared = b.addLibrary(.{
+                .name = "zrun-core",
+                .root_module = core_c_api_dyn,
+                .linkage = .dynamic,
+            });
+            core_shared.installHeader(b.path("include/zrun.h"), "zrun.h");
+            const install_core_shared = b.addInstallArtifact(core_shared, .{});
+            lib_core_step.dependOn(&install_core_shared.step);
+        }
+    }
+
     const test_step = b.step("test", "Run all tests");
 
     const test_files = [_][]const u8{
@@ -262,6 +369,29 @@ pub fn build(b: *std.Build) void {
         unit_tests.root_module.addImport("zvalue", zvalue_module);
         const run_unit_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_unit_tests.step);
+    }
+
+    // Plugin C-ABI v1 tests (`tests/c_api_test.zig`).
+    {
+        const c_api_test_mod = b.createModule(.{
+            .root_source_file = b.path("src/c_api.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        c_api_test_mod.addImport("zrun", zrun_module);
+        c_api_test_mod.addImport("zinterpreter", zinterpreter_module);
+        c_api_test_mod.addImport("zvalue", zvalue_module);
+
+        const c_api_tests = b.addTest(.{
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("tests/c_api_test.zig"),
+                .target = target,
+                .optimize = optimize,
+            }),
+        });
+        c_api_tests.root_module.addImport("c_api", c_api_test_mod);
+        const run_c_api_tests = b.addRunArtifact(c_api_tests);
+        test_step.dependOn(&run_c_api_tests.step);
     }
 
     b.default_step = test_step;

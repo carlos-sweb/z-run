@@ -9,8 +9,11 @@
 extern "C" {
 #endif
 
+#define ZRUN_ABI_VERSION 1u
+
 typedef struct ZRunEngine ZRunEngine;
 typedef uint64_t ZRunValue;
+typedef void (*ZRunFinalizer)(void *ptr);
 
 typedef ZRunValue (*ZRunNativeFn)(
     ZRunEngine *engine,
@@ -31,13 +34,28 @@ typedef ZRunValue (*ZRunNativeFn)(
 #define ZRUN_FEAT_ALL    0x7Fu
 
 /* Lifecycle */
+uint32_t zrun_abi_version(void);
 ZRunEngine *zrun_create(void);
 ZRunEngine *zrun_create_ex(uint32_t features);
 void zrun_destroy(ZRunEngine *engine);
 int zrun_eval(ZRunEngine *engine, const uint8_t *code_ptr, size_t code_len, bool is_ts);
 int zrun_eval_file(ZRunEngine *engine, const uint8_t *path_ptr, size_t path_len);
 
-/* Register native host function */
+/* Native functions & globals */
+ZRunValue zrun_new_function(
+    ZRunEngine *engine,
+    const uint8_t *name_ptr,
+    size_t name_len,
+    uint16_t arity,
+    ZRunNativeFn fn_ptr,
+    void *user_ctx
+);
+int zrun_define_global(
+    ZRunEngine *engine,
+    const uint8_t *name_ptr,
+    size_t name_len,
+    ZRunValue val
+);
 int zrun_define_fn(
     ZRunEngine *engine,
     const uint8_t *name_ptr,
@@ -57,6 +75,25 @@ double zrun_val_as_number(ZRunValue v);
 bool zrun_val_is_bool(ZRunValue v);
 bool zrun_val_as_bool(ZRunValue v);
 bool zrun_val_is_string(ZRunValue v);
+bool zrun_val_is_undefined(ZRunValue v);
+bool zrun_val_is_null(ZRunValue v);
+bool zrun_val_is_object(ZRunValue v);
+bool zrun_val_is_array(ZRunValue v);
+
+/* Objects & Arrays (Plugin C-ABI v1) */
+ZRunValue zrun_new_object(ZRunEngine *engine);
+int zrun_set_prop(ZRunEngine *engine, ZRunValue obj, const uint8_t *key_ptr, size_t key_len, ZRunValue val);
+ZRunValue zrun_get_prop(ZRunEngine *engine, ZRunValue obj, const uint8_t *key_ptr, size_t key_len);
+ZRunValue zrun_object_keys(ZRunEngine *engine, ZRunValue obj);
+ZRunValue zrun_new_array(ZRunEngine *engine);
+size_t zrun_array_len(ZRunValue arr);
+ZRunValue zrun_array_get(ZRunValue arr, size_t index);
+int zrun_array_push(ZRunEngine *engine, ZRunValue arr, ZRunValue val);
+
+/* Opaque external native handles (sqlite3*, CURL*, GtkWidget*, PGconn*, ...) */
+ZRunValue zrun_new_external(ZRunEngine *engine, void *ptr, uint32_t type_tag, ZRunFinalizer finalizer);
+void *zrun_get_external(ZRunEngine *engine, ZRunValue val, uint32_t type_tag);
+void zrun_free_external(ZRunEngine *engine, ZRunValue val, uint32_t type_tag);
 
 /* Strings & zero-copy Uint8Array (GC-safe) */
 const uint8_t *zrun_string_slice(ZRunValue v, size_t *out_len);
