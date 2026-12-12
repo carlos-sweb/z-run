@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles z-run CLI binaries AND precompiled static SDKs (libzrun.a +
-# zrun_sdk.zig + include/zrun.h) locally on this machine for all 7 supported
-# Zig 0.17 targets. Nothing is compiled on GitHub Actions — upload the
+# Cross-compiles z-run CLI binaries, full static SDKs (libzrun.a), AND minimal
+# core SDKs (libzrun-core.a for plugins) locally on this machine for all 7
+# supported Zig 0.17 targets. Nothing is compiled on GitHub Actions — upload the
 # generated dist/ artifacts directly with `gh release create`.
 #
 # Usage:
@@ -14,7 +14,7 @@ TAG="v${VERSION}"
 DIST_DIR="dist/${TAG}"
 
 # All 64-bit POSIX targets supported by Zig 0.17 std.Io.fiber + z-run
-# (static musl on Linux so binaries and libzrun.a run on any distro regardless of glibc).
+# (static musl on Linux so binaries and .a run on any distro regardless of glibc).
 TARGETS=(
   "x86_64-linux-musl"
   "aarch64-linux-musl"
@@ -28,12 +28,14 @@ TARGETS=(
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
-echo "=== Building z-run ${TAG} locally (${#TARGETS[@]} targets: CLI + libzrun.a SDK, ReleaseFast) ==="
+echo "=== Building z-run ${TAG} locally (${#TARGETS[@]} targets: CLI + libzrun.a + libzrun-core.a, ReleaseFast) ==="
 
 BUILT_CLI=()
 FAILED_CLI=()
 BUILT_SDK=()
 FAILED_SDK=()
+BUILT_CORE=()
+FAILED_CORE=()
 
 for target in "${TARGETS[@]}"; do
   echo ""
@@ -54,7 +56,7 @@ for target in "${TARGETS[@]}"; do
   fi
   rm -rf "${CLI_PREFIX}"
 
-  echo "--> [${target}] Building static SDK (libzrun.a + zrun_sdk.zig + zrun.h)..."
+  echo "--> [${target}] Building full static SDK (libzrun.a + zrun_sdk.zig + zrun.h)..."
   SDK_PREFIX="${DIST_DIR}/stage-sdk-${target}"
   if zig build lib \
       -Dlinkage=static \
@@ -71,6 +73,24 @@ for target in "${TARGETS[@]}"; do
     FAILED_SDK+=("${target}")
   fi
   rm -rf "${SDK_PREFIX}"
+
+  echo "--> [${target}] Building minimal core SDK (libzrun-core.a + zrun_sdk.zig + zrun.h)..."
+  CORE_PREFIX="${DIST_DIR}/stage-core-${target}"
+  if zig build lib-core \
+      -Dlinkage=static \
+      -Dtarget="${target}" \
+      -Doptimize=ReleaseFast \
+      --prefix "${CORE_PREFIX}"; then
+    CORE_ARCHIVE="${DIST_DIR}/libzrun-core-${target}.tar.gz"
+    tar -czf "${CORE_ARCHIVE}" -C "${CORE_PREFIX}" lib/libzrun-core.a sdk/zrun_sdk.zig include/zrun.h
+    CORE_SIZE="$(du -h "${CORE_ARCHIVE}" | awk '{print $1}')"
+    echo "    OK: ${CORE_ARCHIVE} (${CORE_SIZE})"
+    BUILT_CORE+=("${target}")
+  else
+    echo "    FAIL (CORE): ${target}"
+    FAILED_CORE+=("${target}")
+  fi
+  rm -rf "${CORE_PREFIX}"
 done
 
 echo ""
@@ -83,13 +103,17 @@ cat "${DIST_DIR}/SHA256SUMS.txt"
 
 echo ""
 echo "=== Summary ==="
-echo "CLI Built (${#BUILT_CLI[@]}): ${BUILT_CLI[*]}"
+echo "CLI Built  (${#BUILT_CLI[@]}): ${BUILT_CLI[*]}"
 if [ "${#FAILED_CLI[@]}" -gt 0 ]; then
   echo "CLI Failed (${#FAILED_CLI[@]}): ${FAILED_CLI[*]}"
 fi
-echo "SDK Built (${#BUILT_SDK[@]}): ${BUILT_SDK[*]}"
+echo "SDK Built  (${#BUILT_SDK[@]}): ${BUILT_SDK[*]}"
 if [ "${#FAILED_SDK[@]}" -gt 0 ]; then
   echo "SDK Failed (${#FAILED_SDK[@]}): ${FAILED_SDK[*]}"
+fi
+echo "Core Built (${#BUILT_CORE[@]}): ${BUILT_CORE[*]}"
+if [ "${#FAILED_CORE[@]}" -gt 0 ]; then
+  echo "Core Failed (${#FAILED_CORE[@]}): ${FAILED_CORE[*]}"
 fi
 
 echo ""
