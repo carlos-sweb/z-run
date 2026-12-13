@@ -305,7 +305,7 @@
       "c_svg_direct": "Generar SVG listo para navegador o impresión (100% sin dependencias)",
       "c_ascii": "Renderizar en terminal con bloques Unicode (soporta quietZone e invert)",
       "w_png_title": "`Qr.toPng(...)` 100% Zig puro (vía `z-png`, 0 dependencias C)",
-      "w_png_text": "Desde `z-libqr v1.7.0`, `Qr.toPng()` usa nuestro codificador ISO/IEC 15948 **`z-png`** en Zig puro (certificado con los 176 archivos de PngSuite, sin `libpng` ni `zlib`). Funciona nativamente en **todas las plataformas** (Linux musl/GNU, macOS, FreeBSD y Windows) y acepta todas las `RenderOptions` (`quietZone`, `scale`, `dotShape`, `eyeShape`, `foreground`, `background`). Ejemplo: `os.writeFile(\"qr.png\", Qr.toPng(\"https://z-run.dev\", { scale: 8, dotShape: \"rounded\" }))`.",
+      "w_png_text": "Desde `z-libqr v1.7.0`, `Qr.toPng()` usa nuestro codificador ISO/IEC 15948 **`z-png`** en Zig puro (certificado con los 176 archivos de PngSuite, sin `libpng` ni `zlib`). Funciona nativamente en **todas las plataformas** (Linux musl/GNU, macOS, FreeBSD y Windows) y acepta todas las `RenderOptions` (`quietZone`, `scale`, `dotShape`, `eyeShape`, `foreground`, `background`). Ejemplo: `os.writeFile(\"qr.png\", Qr.toPng(\"https://carlos-sweb.github.io/z-run/\", { scale: 8, dotShape: \"rounded\" }))`.",
       "h_seq": "Structured Append (`Qr.encodeSequence`)",
       "p_seq": "Divide un payload grande automáticamente en una secuencia de hasta **16 códigos QR enlazados** con byte de paridad compartido (estándar Structured Append), ideal cuando quieres mantener cada QR en un tamaño compacto (por ejemplo con `Qr.t1` o `Qr.t2`).",
       "c_seq": "Dividir un payload largo en múltiples símbolos QR con paridad compartida",

@@ -643,7 +643,7 @@ const m2 = Qr.encode("ABC123日本語", {
           type: "code",
           lang: "javascript",
           code: `// {{c_svg_direct}}
-const svg = Qr.toSvg("https://z-run.dev", {
+const svg = Qr.toSvg("https://carlos-sweb.github.io/z-run/", {
   ecc: "M",
   quietZone: 4,
   scale: 10,
