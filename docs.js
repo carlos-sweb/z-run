@@ -857,8 +857,10 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
           type: "code",
           lang: "bash",
           code: `mkdir my-zrun-app && cd my-zrun-app
-z-run sdk init my-app       # {{c_init_ts}}
-z-run sdk build run         # {{c_build_run}}`,
+z-run sdk init my-app                  # {{c_init_ts}}
+z-run sdk check build run              # {{c_build_run}}
+z-run sdk build-dynamic run            # {{c_build_dyn}}
+z-run sdk check build-static target=all # {{c_build_all}}`,
         },
         { type: "prose", text: "{{p_quick2}}" },
         {
@@ -868,22 +870,24 @@ z-run sdk build run         # {{c_build_run}}`,
 name = "my-app"
 entry = "main.zig"
 script = "app.js"
+out_dir = "bin"          # ./bin/my-app (or ./bin/<target>/my-app with target=...)
 optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.38"
+version = "0.1.39"
 dir = "zrun-sdk"
-mode = "modular"         # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
-linkage = "static"       # static (.a, default) | dynamic (.so on Linux)
+mode = "modular"         # modular (libzrun-core + plugins on demand)
+linkage = "static"       # static (.a, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
 ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
+regex = true             # RegExp (libzregex; false links ~2 KB stub saving ~1.6 MB)
 yaml = false             # {{c_toml_yaml}}
 toml = false             # Plugin libztoml (TOML.parse / stringify / validate)
 crypto = false           # {{c_toml_crypto}}
 args = false             # {{c_toml_args}}
-voca = false             # Plugin libzvoca (Voca.* string utilities)
+voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -892,8 +896,12 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           headers: ["{{t2_h0}}", "{{t2_h1}}"],
           rows: [
             ["z-run sdk init [name]", "{{t2_r0}}"],
-            ["z-run sdk build", "{{t2_r1}}"],
-            ["z-run sdk build run", "{{t2_r2}}"],
+            ["z-run sdk check [--dry-run]", "{{t2_r_check}}"],
+            ["z-run sdk check build [run]", "{{t2_r_chkbuild}}"],
+            ["z-run sdk build [run]", "{{t2_r1}}"],
+            ["z-run sdk build-static [run]", "{{t2_r_static}}"],
+            ["z-run sdk build-dynamic [run]", "{{t2_r_dyn}}"],
+            ["z-run sdk build --target=all", "{{t2_r_target}}"],
             ["z-run sdk update", "{{t2_r3}}"],
           ],
         },
@@ -905,9 +913,9 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `my-zrun-app/
 ├── main.zig          # {{c_tree_main}}
 ├── app.js            # {{c_tree_app}}
-├── build.zig         # {{c_tree_build}}
+├── bin/              # ./bin/my-app (or ./bin/<target>/my-app)
 └── zrun-sdk/         # {{c_tree_sdk}}
-    ├── lib/libzrun.a
+    ├── lib/<target>/libzrun-core.a (+ .so on Linux)
     ├── sdk/zrun_sdk.zig
     └── include/zrun.h`,
         },
@@ -918,13 +926,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-#   Linux x86_64:        libzrun-x86_64-linux-musl.tar.gz
-#   Linux ARM64:         libzrun-aarch64-linux-musl.tar.gz
-#   macOS Apple Silicon: libzrun-aarch64-macos.tar.gz
-#   macOS Intel:         libzrun-x86_64-macos.tar.gz
-#   FreeBSD x86_64:      libzrun-x86_64-freebsd.tar.gz
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/latest/download/libzrun-x86_64-linux-musl.tar.gz
-mkdir -p zrun-sdk && tar -xzf libzrun-x86_64-linux-musl.tar.gz -C zrun-sdk`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.39/zrun-sdk-v0.1.39.tar.gz
+mkdir -p zrun-sdk && tar -xzf zrun-sdk-v0.1.39.tar.gz -C zrun-sdk`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1141,13 +1144,13 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["libzrun-core.a", "v0.1.38", "2.0–2.4 MB (.tar.gz)", "{{tp_r0}}"],
-            ["libzyaml.a / .so", "v0.3.4", "88 KB (.tar.gz)", "{{tp_r1}}"],
-            ["libztoml.a / .so", "v0.3.4", "60 KB (.tar.gz)", "{{tp_r2}}"],
-            ["libzvoca.a / .so", "v0.2.4", "388 KB (.tar.gz)", "{{tp_r3}}"],
-            ["libzargs.a / .so", "v0.2.1", "8 KB (.tar.gz)", "{{tp_r4}}"],
-            ["libzcrypto.a / .so", "v0.1.1", "24 KB (.tar.gz)", "{{tp_r5}}"],
-            ["libzregex.a / .so", "v1.0.1", "488 KB (.tar.gz)", "{{tp_r6}}"],
+            ["zrun-sdk (core + all)", "v0.1.39", "31 MB (all 10 targets)", "{{tp_r0}}"],
+            ["libzyaml.a / .so", "v0.3.4", "904 KB (all 10 targets)", "{{tp_r1}}"],
+            ["libztoml.a / .so", "v0.3.4", "652 KB (all 10 targets)", "{{tp_r2}}"],
+            ["libzvoca.a / .so", "v0.3.0", "4.8 MB (all 10 targets)", "{{tp_r3}}"],
+            ["libzargs.a / .so", "v0.3.0", "764 KB (all 10 targets)", "{{tp_r4}}"],
+            ["libzcrypto.a / .so", "v0.2.0", "1.2 MB (all 10 targets)", "{{tp_r5}}"],
+            ["libzregex.a / .so", "v1.0.1", "4.4 MB (all 10 targets)", "{{tp_r6}}"],
           ],
         },
         {
