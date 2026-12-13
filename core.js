@@ -70,13 +70,33 @@
     });
   }
 
+  function renderInlineLinks(text) {
+    const parts = String(text).split(/(\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
+    return parts.map((part) => {
+      const lm = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+      if (lm) {
+        return m(
+          "a",
+          {
+            href: lm[2],
+            target: "_blank",
+            rel: "noopener noreferrer",
+            class: "underline text-[#F5A623] hover:text-[#FBBF24] break-all",
+          },
+          renderInlineCode(lm[1])
+        );
+      }
+      return renderInlineCode(part);
+    });
+  }
+
   function renderRichText(text) {
     const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
     return parts.map((part) => {
       if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
-        return m("strong", { class: "font-semibold text-[#F4F5F7]" }, renderInlineCode(part.slice(2, -2)));
+        return m("strong", { class: "font-semibold text-[#F4F5F7]" }, renderInlineLinks(part.slice(2, -2)));
       }
-      return renderInlineCode(part);
+      return renderInlineLinks(part);
     });
   }
 
