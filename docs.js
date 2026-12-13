@@ -588,7 +588,7 @@ const out = Voca.chain("{{s_chain_in}}")
     {
       id: "qr",
       group: "stdlib",
-      badge: "Tiers 1–3 · SVG",
+      badge: "Tiers 1–3 · SVG & PNG",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
@@ -657,7 +657,7 @@ os.writeFile("qr.svg", svg);
 // {{c_ascii}}
 console.log(Qr.t1.toAscii("z-run", { quietZone: 2, invert: false }));`,
         },
-        { type: "callout", kind: "warning", title: "{{w_png_title}}", text: "{{w_png_text}}" },
+        { type: "callout", kind: "info", title: "{{w_png_title}}", text: "{{w_png_text}}" },
         { type: "heading", text: "{{h_seq}}" },
         { type: "prose", text: "{{p_seq}}" },
         {
