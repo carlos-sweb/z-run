@@ -377,7 +377,7 @@
       "t2_h0": "Command",
       "t2_h1": "What it does",
       "t2_r0": "Scaffolds `zrun.toml`, `main.zig`, `app.js` (or `app.ts` with `--ts`), `.gitignore`, and downloads `libzrun.a` with SHA256 verification.",
-      "t2_r1": "Reads `zrun.toml`, generates `zrun-sdk/config.zig`, links only modules set to `true`, and builds `./<app.name>`. Run **`z-run sdk check`** (or **`z-run sdk build-check [run]`**) to scan `app.js`/`app.ts` + local imports and auto-update `[features]`.",
+      "t2_r1": "Builds into `./bin/<app.name>` (in `dynamic` mode copies required `.so` files into `./bin/lib/` for a 100% portable directory). Supports **`z-run sdk check build [run]`**, **`build-static` / `build-dynamic`**, and cross-compilation **`--target=all|arm64|macos|freebsd|...`** (output in `./bin/<target>/<app.name>`).",
       "t2_r2": "Compiles `./<app.name>` and executes it immediately (alias: `z-run sdk run`).",
       "t2_r3": "Updates `zrun-sdk/` to the latest release (or `--version <tag>`).",
       "h_manual": "Manual Step-by-Step Guide (without z-run sdk CLI)",
