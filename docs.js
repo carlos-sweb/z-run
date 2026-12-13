@@ -745,25 +745,29 @@ console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
         {
           type: "code",
           lang: "javascript",
-          code: `// {{c_get}}
-const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch");
-if (res.ok) {
-  const data = await res.json();
-  console.log(res.status, data.full_name, data.stargazers_count);
+          code: `async function main() {
+  // {{c_get}}
+  const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch");
+  if (res.ok) {
+    const data = await res.json();
+    console.log(res.status, data.full_name, data.stargazers_count);
+  }
+
+  // {{c_post}}
+  const h = new Headers({ "Content-Type": "application/json" });
+  h.set("X-Client", "z-run");
+
+  const created = await fetch("https://httpbin.org/post", {
+    method: "POST",
+    headers: h,
+    body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
+    redirect: "follow", // "follow" | "manual" | "error"
+  });
+  console.log(created.status, created.headers.get("content-type"));
+  console.log(await created.text());
 }
 
-// {{c_post}}
-const h = new Headers({ "Content-Type": "application/json" });
-h.set("X-Client", "z-run");
-
-const created = await fetch("https://httpbin.org/post", {
-  method: "POST",
-  headers: h,
-  body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
-  redirect: "follow", // "follow" | "manual" | "error"
-});
-console.log(created.status, created.headers.get("content-type"));
-console.log(await created.text());`,
+main();`,
         },
         { type: "heading", text: "{{h_api}}" },
         {
