@@ -71,8 +71,10 @@ fetch_unified_lib() {
   return 1
 }
 
-rm -rf "$DIST_DIR"
-mkdir -p "$DIST_DIR"
+CLI_ONLY=0
+if [ "${1:-}" = "--cli-only" ]; then
+  CLI_ONLY=1
+fi
 
 TOTAL_START=$SECONDS
 fmt_dur() {
@@ -84,13 +86,23 @@ SDK_STAGE="${DIST_DIR}/stage-zrun-sdk"
 rm -rf "${SDK_STAGE}"
 mkdir -p "${SDK_STAGE}/lib" "${SDK_STAGE}/sdk" "${SDK_STAGE}/include"
 
-echo "=== Step 1: Collecting all 6 precompiled unified libraries (.a + .so, all targets) ==="
-t0=$SECONDS
-for spec in "${PLUGIN_SPECS[@]}"; do
-  IFS=':' read -r repo tag libbase <<< "${spec}"
-  fetch_unified_lib "${repo}" "${tag}" "${libbase}" "${SDK_STAGE}"
-done
-echo "    Step 1 done in $(fmt_dur $((SECONDS - t0)))"
+if [ "${CLI_ONLY}" = "1" ] && [ -f "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" ]; then
+  echo "=== --cli-only: Reusing existing ${DIST_DIR}/zrun-sdk-${TAG}.tar.gz (0 core recompiles!) ==="
+  tar -xzf "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" -C "${SDK_STAGE}"
+else
+  CLI_ONLY=0
+  rm -rf "$DIST_DIR"
+  mkdir -p "$DIST_DIR"
+  mkdir -p "${SDK_STAGE}/lib" "${SDK_STAGE}/sdk" "${SDK_STAGE}/include"
+
+  echo "=== Step 1: Collecting all 6 precompiled unified libraries (.a + .so, all targets) ==="
+  t0=$SECONDS
+  for spec in "${PLUGIN_SPECS[@]}"; do
+    IFS=':' read -r repo tag libbase <<< "${spec}"
+    fetch_unified_lib "${repo}" "${tag}" "${libbase}" "${SDK_STAGE}"
+  done
+  echo "    Step 1 done in $(fmt_dur $((SECONDS - t0)))"
+fi
 
 # Prepare per-target zregex SDK prefix expected by `-Dregex-sdk-dir`
 REGEX_PREFIX="${DIST_DIR}/stage-regex-prefix"
@@ -115,21 +127,32 @@ for target in "${TARGETS[@]}"; do
   CLI_PREFIX="${DIST_DIR}/stage-cli-${target}"
   rm -rf "${CORE_PREFIX}" "${CLI_PREFIX}"
 
-  echo "--> [${target}] Building libzrun-core.a + libzregex-stub.a..."
-  t0=$SECONDS
-  if zig build lib-core \
-      -Dlinkage=static \
-      -Dtarget="${target}" \
-      -Doptimize=ReleaseFast \
-      -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
-      --prefix "${CORE_PREFIX}"; then
-    echo "    OK core.a ($(fmt_dur $((SECONDS - t0))))"
-    mkdir -p "${SDK_STAGE}/lib/${target}"
-    cp -a "${CORE_PREFIX}/lib/libzrun-core.a" "${SDK_STAGE}/lib/${target}/"
-    cp -a "${CORE_PREFIX}/lib/libzregex-stub.a" "${SDK_STAGE}/lib/${target}/"
-    cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
-    cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
+  if [ "${CLI_ONLY}" = "1" ]; then
     BUILT_CORE+=("${target}")
+    core_ok=1
+  else
+    echo "--> [${target}] Building libzrun-core.a + libzregex-stub.a..."
+    t0=$SECONDS
+    if zig build lib-core \
+        -Dlinkage=static \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
+        --prefix "${CORE_PREFIX}"; then
+      echo "    OK core.a ($(fmt_dur $((SECONDS - t0))))"
+      mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${CORE_PREFIX}/lib/libzrun-core.a" "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/libzregex-stub.a" "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
+      cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
+      BUILT_CORE+=("${target}")
+      core_ok=1
+    else
+      core_ok=0
+    fi
+  fi
+
+  if [ "${core_ok}" = "1" ]; then
 
     echo "--> [${target}] Linking modular z-run CLI..."
     t1=$SECONDS
@@ -168,19 +191,30 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
   DYN_CLI_PREFIX="${DIST_DIR}/stage-dyn-cli-${target}"
   rm -rf "${DYN_CORE_PREFIX}" "${DYN_CLI_PREFIX}"
 
-  echo "--> [${target}] Building libzrun-core.so + libzregex-stub.so..."
-  t0=$SECONDS
-  if zig build lib-core \
-      -Dlinkage=dynamic \
-      -Dtarget="${target}" \
-      -Doptimize=ReleaseFast \
-      -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
-      --prefix "${DYN_CORE_PREFIX}"; then
-    echo "    OK core.so ($(fmt_dur $((SECONDS - t0))))"
-    mkdir -p "${SDK_STAGE}/lib/${target}"
-    cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
-    cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
+  if [ "${CLI_ONLY}" = "1" ]; then
     BUILT_DYN+=("core:${target}")
+    dyn_core_ok=1
+  else
+    echo "--> [${target}] Building libzrun-core.so + libzregex-stub.so..."
+    t0=$SECONDS
+    if zig build lib-core \
+        -Dlinkage=dynamic \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
+        --prefix "${DYN_CORE_PREFIX}"; then
+      echo "    OK core.so ($(fmt_dur $((SECONDS - t0))))"
+      mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
+      BUILT_DYN+=("core:${target}")
+      dyn_core_ok=1
+    else
+      dyn_core_ok=0
+    fi
+  fi
+
+  if [ "${dyn_core_ok}" = "1" ]; then
 
     echo "--> [${target}] Linking dynamic z-run CLI..."
     t1=$SECONDS
@@ -211,11 +245,13 @@ done
 
 rm -rf "${REGEX_PREFIX}"
 
-echo ""
-echo "=== Step 4: Packaging ONE unified all-in-one SDK archive (all 7 .a + 3 .so targets) ==="
 UNIFIED_SDK="${DIST_DIR}/zrun-sdk-${TAG}.tar.gz"
-tar -czf "${UNIFIED_SDK}" -C "${SDK_STAGE}" sdk include lib
-echo "    OK: ${UNIFIED_SDK} ($(du -h "${UNIFIED_SDK}" | awk '{print $1}'))"
+if [ "${CLI_ONLY}" = "0" ]; then
+  echo ""
+  echo "=== Step 4: Packaging ONE unified all-in-one SDK archive (all 7 .a + 3 .so targets) ==="
+  tar -czf "${UNIFIED_SDK}" -C "${SDK_STAGE}" sdk include lib
+  echo "    OK: ${UNIFIED_SDK} ($(du -h "${UNIFIED_SDK}" | awk '{print $1}'))"
+fi
 rm -rf "${SDK_STAGE}"
 
 echo ""

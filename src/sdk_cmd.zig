@@ -758,14 +758,24 @@ fn runBuild(
     }
 
     if (is_modular) {
-        const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
-        const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
-        try plugin_paths.append(gpa, regex_path);
+        if (is_dynamic) {
+            const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
+            try plugin_paths.append(gpa, try gpa.dupe(u8, regex_flag));
+            for (official_plugins) |p| {
+                if (!cfg.isPluginEnabled(p.feature)) continue;
+                const short_name = std.mem.trimStart(u8, p.lib_name, "lib");
+                try plugin_paths.append(gpa, try std.fmt.allocPrint(gpa, "-l{s}", .{short_name}));
+            }
+        } else {
+            const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
+            const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
+            try plugin_paths.append(gpa, regex_path);
 
-        for (official_plugins) |p| {
-            if (!cfg.isPluginEnabled(p.feature)) continue;
-            const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
-            try plugin_paths.append(gpa, p_path);
+            for (official_plugins) |p| {
+                if (!cfg.isPluginEnabled(p.feature)) continue;
+                const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
+                try plugin_paths.append(gpa, p_path);
+            }
         }
     }
 
@@ -787,6 +797,8 @@ fn runBuild(
     defer gpa.free(emit_flag);
     const origin_rpath = try std.fmt.allocPrint(gpa, "$ORIGIN/{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
     defer gpa.free(origin_rpath);
+    const engine_dyn_flag = try std.fmt.allocPrint(gpa, "-l{s}", .{std.mem.trimStart(u8, engine_base, "lib")});
+    defer gpa.free(engine_dyn_flag);
 
     var argv: std.ArrayList([]const u8) = .empty;
     defer argv.deinit(gpa);
@@ -795,16 +807,22 @@ fn runBuild(
         try argv.appendSlice(gpa, &.{ "-target", cfg.target });
     }
     if (cfg.strip) try argv.append(gpa, "-fstrip");
-    if (is_dynamic) try argv.append(gpa, "-lc");
+    if (is_dynamic) {
+        try argv.appendSlice(gpa, &.{ "-lc", "-L", lib_dir });
+    }
     try argv.appendSlice(gpa, &.{
         "--dep",    "zrun_sdk",
         "--dep",    "zrun_config",
         mroot_flag, msdk_flag,
         "--dep",    "zrun_sdk",
-        mcfg_flag,  lib_path,
+        mcfg_flag,
     });
+    if (is_dynamic) {
+        try argv.append(gpa, engine_dyn_flag);
+    } else {
+        try argv.append(gpa, lib_path);
+    }
     for (plugin_paths.items) |p_path| {
-        if (is_dynamic) try argv.append(gpa, "-Wl,--no-as-needed");
         try argv.append(gpa, p_path);
     }
     if (is_dynamic) {
