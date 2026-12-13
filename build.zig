@@ -41,12 +41,22 @@ fn mergeStaticArchives(
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const enable_regex = b.option(bool, "regex", "Enable RegExp engine via z-regex (default true; false uses lightweight stub saving ~1.6 MB)") orelse true;
     const regex_sdk_dir = b.option([]const u8, "regex-sdk-dir", "Path to precompiled z-regex prefix containing lib/libzregex.a and sdk/zregex_sdk.zig");
-    const regex_lib_lp: ?std.Build.LazyPath = if (regex_sdk_dir) |dir|
-        .{ .cwd_relative = b.fmt("{s}/lib/libzregex.a", .{dir}) }
+    const regex_lib_lp: ?std.Build.LazyPath = if (enable_regex)
+        if (regex_sdk_dir) |dir|
+            .{ .cwd_relative = b.fmt("{s}/lib/libzregex.a", .{dir}) }
+        else
+            null
     else
         null;
-    const zregex_sdk_mod: ?*std.Build.Module = if (regex_sdk_dir) |dir|
+    const zregex_sdk_mod: ?*std.Build.Module = if (!enable_regex)
+        b.createModule(.{
+            .root_source_file = b.path("src/zregex_stub.zig"),
+            .target = target,
+            .optimize = optimize,
+        })
+    else if (regex_sdk_dir) |dir|
         b.createModule(.{
             .root_source_file = .{ .cwd_relative = b.fmt("{s}/sdk/zregex_sdk.zig", .{dir}) },
             .target = target,
