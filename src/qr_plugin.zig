@@ -540,7 +540,7 @@ fn resolveMatrix(
             const ver: u8 = if (zrun_val_is_number(ver_v))
                 @intFromFloat(@trunc(zrun_val_as_number(ver_v)))
             else
-                @intCast((size_i - 21) / 4 + 1);
+                (size_u8 - 21) / 4 + 1;
             const ecc: u8 = @intCast(parseEcc(engine, getProp(engine, input_val, "ecc")) orelse 1);
             return ZqrMatrix{
                 .version = ver,

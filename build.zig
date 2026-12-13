@@ -387,6 +387,7 @@ pub fn build(b: *std.Build) void {
     // C-ABI plugins (`libzyaml.a`, `libzsqlite.a`, `libzgtk4.a`, ...) can link
     // against a slim core engine.
     const lib_core_step = b.step("lib-core", "Build minimal libzrun-core (.a default, no yaml/toml/crypto/args/voca) + SDK + C header");
+    const lib_qr_step = b.step("lib-qr", "Build libzqr_plugin (.a/.so) only");
     {
         const core_options = b.addOptions();
         core_options.addOption(bool, "enable_yaml", false);
@@ -498,6 +499,7 @@ pub fn build(b: *std.Build) void {
             });
             const install_qr_static = b.addInstallArtifact(qr_plugin_static, .{});
             lib_core_step.dependOn(&install_qr_static.step);
+            lib_qr_step.dependOn(&install_qr_static.step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -552,6 +554,7 @@ pub fn build(b: *std.Build) void {
             });
             const install_qr_shared = b.addInstallArtifact(qr_plugin_shared, .{});
             lib_core_step.dependOn(&install_qr_shared.step);
+            lib_qr_step.dependOn(&install_qr_shared.step);
         }
     }
 
