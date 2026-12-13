@@ -119,4 +119,75 @@ test "z-run sdk -h prints usage and exits 0" {
     const rc = try sdk_cmd.runSdk(gpa, testing.io, &env, &out.writer, &err_w.writer, &.{"-h"});
     try testing.expectEqual(@as(u8, 0), rc);
     try testing.expect(std.mem.indexOf(u8, out.written(), "z-run sdk <command>") != null);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "build-check") != null);
+}
+
+test "scanJsSource detects identifiers, ignores comments/strings, distinguishes regex vs division" {
+    const gpa = testing.allocator;
+
+    var clean: sdk_cmd.DetectedFeatures = .{};
+    try sdk_cmd.scanJsSource(gpa,
+        \\// Voca.slugify("hi") YAML.parse("a: 1")
+        \\/* Crypto.hash.sha256("x") /abc/ */
+        \\const s = "Voca TOML ParseArgs /regex/";
+        \\const avg = total / count;
+        \\console.log("hola mundo");
+    , &clean, null);
+    try testing.expect(!clean.regex);
+    try testing.expect(!clean.yaml);
+    try testing.expect(!clean.toml);
+    try testing.expect(!clean.voca);
+    try testing.expect(!clean.args);
+    try testing.expect(!clean.crypto);
+
+    var used: sdk_cmd.DetectedFeatures = .{};
+    var imports: std.ArrayList([]u8) = .empty;
+    defer {
+        for (imports.items) |imp| gpa.free(imp);
+        imports.deinit(gpa);
+    }
+    try sdk_cmd.scanJsSource(gpa,
+        \\import { helper } from "./helper.js";
+        \\const v = Voca;
+        \\const c = os.crypto;
+        \\const ok = /^hola/.test(v.camelCase("a b"));
+    , &used, &imports);
+    try testing.expect(used.voca);
+    try testing.expect(used.crypto);
+    try testing.expect(used.regex);
+    try testing.expect(!used.yaml);
+    try testing.expect(!used.toml);
+    try testing.expect(!used.args);
+    try testing.expectEqual(@as(usize, 1), imports.items.len);
+    try testing.expectEqualStrings("./helper.js", imports.items[0]);
+}
+
+test "updateTomlFeatures updates [features] and preserves comments & other sections" {
+    const gpa = testing.allocator;
+    const orig =
+        \\[app]
+        \\name = "demo"
+        \\
+        \\[features]
+        \\ts = true
+        \\regex = true # regex comment
+        \\yaml = false
+        \\voca = false
+        \\os = true
+    ;
+    const updated = try sdk_cmd.updateTomlFeatures(gpa, orig, .{
+        .regex = false,
+        .yaml = true,
+        .voca = true,
+    });
+    defer gpa.free(updated);
+
+    const cfg = try sdk_cmd.parseToml(updated);
+    try testing.expectEqualStrings("demo", cfg.app_name);
+    try testing.expect(cfg.feat_ts);
+    try testing.expect(!cfg.feat_regex);
+    try testing.expect(cfg.feat_yaml);
+    try testing.expect(cfg.feat_voca);
+    try testing.expect(!cfg.feat_toml);
+    try testing.expect(std.mem.indexOf(u8, updated, "# regex comment") != null);
 }

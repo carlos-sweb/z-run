@@ -11,10 +11,12 @@ pub const usage_text =
     \\usage: z-run sdk <command> [options]
     \\
     \\commands:
-    \\  init [name]     Scaffold zrun.toml, main.zig, app.js and download libzrun-core.a
-    \\  build [run]     Build the native binary from zrun.toml (~3s in ReleaseFast)
-    \\  run             Alias for `z-run sdk build run`
-    \\  update          Update zrun-sdk/ to the latest (or --version <tag>) release
+    \\  init [name]        Scaffold zrun.toml, main.zig, app.js and download zrun-sdk
+    \\  check [--dry-run]  Scan JS/TS files, report used plugins, and update zrun.toml
+    \\  build [run]        Build the native binary from zrun.toml (~3s in ReleaseFast)
+    \\  build-check [run]  Run `check` (update zrun.toml) then build (and optionally run)
+    \\  run                Alias for `z-run sdk build run`
+    \\  update             Update zrun-sdk/ to the latest (or --version <tag>) release
     \\
     \\init options:
     \\  --ts            Create app.ts instead of app.js
@@ -589,6 +591,12 @@ pub fn runSdk(
 
     if (std.mem.eql(u8, sub, "init")) {
         return runInit(gpa, io, env, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "check")) {
+        return runCheck(gpa, io, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "build-check")) {
+        const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+        if (chk_rc != 0) return chk_rc;
+        return runBuild(gpa, io, env, stdout, stderr, rest, false);
     } else if (std.mem.eql(u8, sub, "build")) {
         return runBuild(gpa, io, env, stdout, stderr, rest, false);
     } else if (std.mem.eql(u8, sub, "run")) {
@@ -937,4 +945,428 @@ fn runSdkUpdate(
 
     const sdk_dir = sdk_dir_owned orelse "zrun-sdk";
     return downloadSdkBundle(gpa, io, env, stdout, stderr, sdk_dir, target_ver);
+}
+
+// ============================================================================
+// Static JS/TS feature usage scanner (`z-run sdk check` & `build-check`)
+// ============================================================================
+
+pub const DetectedFeatures = struct {
+    regex: bool = false,
+    yaml: bool = false,
+    toml: bool = false,
+    voca: bool = false,
+    args: bool = false,
+    crypto: bool = false,
+    files_scanned: usize = 0,
+};
+
+fn isIdentStart(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or c == '_' or c == '$';
+}
+
+fn isIdentPart(c: u8) bool {
+    return isIdentStart(c) or (c >= '0' and c <= '9');
+}
+
+fn isKeywordBeforeRegex(word: []const u8) bool {
+    const kws = [_][]const u8{
+        "return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "yield", "await", "else", "do",
+    };
+    for (kws) |kw| {
+        if (std.mem.eql(u8, word, kw)) return true;
+    }
+    return false;
+}
+
+/// Scans a single JS/TS source buffer for global plugin/regex references while
+/// skipping comments and string literals, and records relative import specifiers.
+pub fn scanJsSource(
+    gpa: Allocator,
+    src: []const u8,
+    out: *DetectedFeatures,
+    imports_out: ?*std.ArrayList([]u8),
+) !void {
+    var i: usize = 0;
+    var prev_can_end_expr = false;
+    var prev_dot = false;
+    var prev_was_os = false;
+    var expect_import_str = false;
+
+    while (i < src.len) {
+        const c = src[i];
+
+        // Skip whitespace
+        if (c == ' ' or c == '\t' or c == '\r' or c == '\n') {
+            i += 1;
+            continue;
+        }
+
+        // Line comment //
+        if (c == '/' and i + 1 < src.len and src[i + 1] == '/') {
+            i += 2;
+            while (i < src.len and src[i] != '\n') : (i += 1) {}
+            continue;
+        }
+
+        // Block comment /* ... */
+        if (c == '/' and i + 1 < src.len and src[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < src.len and !(src[i] == '*' and src[i + 1] == '/')) : (i += 1) {}
+            i = @min(i + 2, src.len);
+            continue;
+        }
+
+        // String literal ("...", '...', `...`)
+        if (c == '"' or c == '\'' or c == '`') {
+            const quote = c;
+            const start = i + 1;
+            i += 1;
+            while (i < src.len) {
+                if (src[i] == '\\' and i + 1 < src.len) {
+                    i += 2;
+                    continue;
+                }
+                if (src[i] == quote) break;
+                i += 1;
+            }
+            const lit = src[start..@min(i, src.len)];
+            if (expect_import_str) {
+                if (imports_out) |list| {
+                    if (std.mem.startsWith(u8, lit, "./") or std.mem.startsWith(u8, lit, "../")) {
+                        try list.append(gpa, try gpa.dupe(u8, lit));
+                    }
+                }
+                expect_import_str = false;
+            }
+            if (i < src.len) i += 1;
+            prev_can_end_expr = true;
+            prev_dot = false;
+            prev_was_os = false;
+            continue;
+        }
+
+        // RegExp literal vs division operator
+        if (c == '/' and !prev_can_end_expr) {
+            out.regex = true;
+            i += 1;
+            var in_class = false;
+            while (i < src.len) {
+                if (src[i] == '\\' and i + 1 < src.len) {
+                    i += 2;
+                    continue;
+                }
+                if (src[i] == '[') in_class = true else if (src[i] == ']') in_class = false else if (src[i] == '/' and !in_class) {
+                    i += 1;
+                    while (i < src.len and isIdentStart(src[i])) : (i += 1) {}
+                    break;
+                } else if (src[i] == '\n') break;
+                i += 1;
+            }
+            prev_can_end_expr = true;
+            prev_dot = false;
+            prev_was_os = false;
+            continue;
+        }
+
+        // Identifier / keyword
+        if (isIdentStart(c)) {
+            const start = i;
+            i += 1;
+            while (i < src.len and isIdentPart(src[i])) : (i += 1) {}
+            const ident = src[start..i];
+
+            if (prev_dot) {
+                if (prev_was_os) {
+                    if (std.mem.eql(u8, ident, "crypto")) out.crypto = true;
+                    if (std.mem.eql(u8, ident, "argsParser")) out.args = true;
+                }
+                if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
+                if (std.mem.eql(u8, ident, "TOML")) out.toml = true;
+                if (std.mem.eql(u8, ident, "Voca")) out.voca = true;
+                if (std.mem.eql(u8, ident, "ParseArgs")) out.args = true;
+                if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
+                if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+            } else {
+                if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
+                if (std.mem.eql(u8, ident, "TOML")) out.toml = true;
+                if (std.mem.eql(u8, ident, "Voca")) out.voca = true;
+                if (std.mem.eql(u8, ident, "ParseArgs")) out.args = true;
+                if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
+                if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+            }
+
+            if (!prev_dot and (std.mem.eql(u8, ident, "from") or std.mem.eql(u8, ident, "import"))) {
+                expect_import_str = true;
+            } else {
+                expect_import_str = false;
+            }
+
+            prev_was_os = !prev_dot and std.mem.eql(u8, ident, "os");
+            prev_dot = false;
+            prev_can_end_expr = !isKeywordBeforeRegex(ident);
+            continue;
+        }
+
+        // Number
+        if (c >= '0' and c <= '9') {
+            i += 1;
+            while (i < src.len and (isIdentPart(src[i]) or src[i] == '.')) : (i += 1) {}
+            prev_can_end_expr = true;
+            prev_dot = false;
+            prev_was_os = false;
+            expect_import_str = false;
+            continue;
+        }
+
+        // Punctuation
+        if (c == '.') {
+            prev_dot = true;
+            prev_can_end_expr = false;
+            expect_import_str = false;
+        } else {
+            prev_dot = false;
+            prev_was_os = false;
+            prev_can_end_expr = (c == ')' or c == ']');
+            if (c != '(') expect_import_str = false;
+        }
+        i += 1;
+    }
+}
+
+fn scanProjectUsage(
+    gpa: Allocator,
+    io: Io,
+    entry_script: []const u8,
+) !DetectedFeatures {
+    var result: DetectedFeatures = .{};
+    var visited = std.StringHashMap(void).init(gpa);
+    defer {
+        var it = visited.keyIterator();
+        while (it.next()) |k| gpa.free(k.*);
+        visited.deinit();
+    }
+
+    var queue: std.ArrayList([]u8) = .empty;
+    defer {
+        for (queue.items) |p| gpa.free(p);
+        queue.deinit(gpa);
+    }
+
+    try queue.append(gpa, try gpa.dupe(u8, entry_script));
+
+    var qi: usize = 0;
+    while (qi < queue.items.len) : (qi += 1) {
+        const path = queue.items[qi];
+        if (visited.contains(path)) continue;
+        try visited.put(try gpa.dupe(u8, path), {});
+
+        const content = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(16 * 1024 * 1024)) catch continue;
+        defer gpa.free(content);
+
+        result.files_scanned += 1;
+
+        var imports: std.ArrayList([]u8) = .empty;
+        defer {
+            for (imports.items) |imp| gpa.free(imp);
+            imports.deinit(gpa);
+        }
+        try scanJsSource(gpa, content, &result, &imports);
+
+        const base_dir = std.fs.path.dirname(path) orelse ".";
+        for (imports.items) |rel| {
+            const joined = try std.fs.path.join(gpa, &.{ base_dir, rel });
+            defer gpa.free(joined);
+            if (!visited.contains(joined)) {
+                try queue.append(gpa, try gpa.dupe(u8, joined));
+            }
+        }
+    }
+
+    return result;
+}
+
+/// Rewrites `[features]` boolean flags in `zrun.toml` while preserving all
+/// other sections, comments, and formatting.
+pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFeatures) ![]u8 {
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    errdefer out.deinit();
+    const w = &out.writer;
+
+    var in_features = false;
+    var seen_regex = false;
+    var seen_yaml = false;
+    var seen_toml = false;
+    var seen_crypto = false;
+    var seen_args = false;
+    var seen_voca = false;
+
+    var lines = std.mem.splitScalar(u8, toml_text, '\n');
+    var first_line = true;
+    while (lines.next()) |raw_line| {
+        if (!first_line) try w.writeByte('\n');
+        first_line = false;
+
+        const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
+            if (in_features) {
+                try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca);
+                seen_regex = true;
+                seen_yaml = true;
+                seen_toml = true;
+                seen_crypto = true;
+                seen_args = true;
+                seen_voca = true;
+            }
+            const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
+            in_features = std.mem.eql(u8, sec, "features");
+            try w.writeAll(raw_line);
+            continue;
+        }
+
+        if (in_features and trimmed.len > 0 and trimmed[0] != '#') {
+            if (std.mem.indexOfScalar(u8, raw_line, '=')) |eq| {
+                const key = std.mem.trim(u8, raw_line[0..eq], " \t");
+                const new_val: ?bool = blk: {
+                    if (std.mem.eql(u8, key, "regex")) {
+                        seen_regex = true;
+                        break :blk det.regex;
+                    } else if (std.mem.eql(u8, key, "yaml")) {
+                        seen_yaml = true;
+                        break :blk det.yaml;
+                    } else if (std.mem.eql(u8, key, "toml")) {
+                        seen_toml = true;
+                        break :blk det.toml;
+                    } else if (std.mem.eql(u8, key, "crypto")) {
+                        seen_crypto = true;
+                        break :blk det.crypto;
+                    } else if (std.mem.eql(u8, key, "args")) {
+                        seen_args = true;
+                        break :blk det.args;
+                    } else if (std.mem.eql(u8, key, "voca")) {
+                        seen_voca = true;
+                        break :blk det.voca;
+                    }
+                    break :blk null;
+                };
+                if (new_val) |b| {
+                    const comment_idx = std.mem.indexOfScalar(u8, raw_line[eq + 1 ..], '#');
+                    const val_str = if (b) "true" else "false";
+                    if (comment_idx) |cidx| {
+                        const comment = raw_line[eq + 1 + cidx ..];
+                        try w.print("{s} = {s}  {s}", .{ key, val_str, comment });
+                    } else {
+                        try w.print("{s} = {s}", .{ key, val_str });
+                    }
+                    continue;
+                }
+            }
+        }
+
+        try w.writeAll(raw_line);
+    }
+
+    if (in_features) {
+        try w.writeByte('\n');
+        try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca);
+    }
+
+    return out.toOwnedSlice();
+}
+
+fn writeMissingFeatures(
+    w: *std.Io.Writer,
+    det: DetectedFeatures,
+    seen_regex: bool,
+    seen_yaml: bool,
+    seen_toml: bool,
+    seen_crypto: bool,
+    seen_args: bool,
+    seen_voca: bool,
+) !void {
+    if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
+    if (!seen_yaml) try w.print("yaml = {s}\n", .{if (det.yaml) "true" else "false"});
+    if (!seen_toml) try w.print("toml = {s}\n", .{if (det.toml) "true" else "false"});
+    if (!seen_crypto) try w.print("crypto = {s}\n", .{if (det.crypto) "true" else "false"});
+    if (!seen_args) try w.print("args = {s}\n", .{if (det.args) "true" else "false"});
+    if (!seen_voca) try w.print("voca = {s}\n", .{if (det.voca) "true" else "false"});
+}
+
+fn runCheck(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var dry_run = false;
+    for (args) |a| {
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll(usage_text);
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "--dry-run")) {
+            dry_run = true;
+        } else {
+            try stderr.print("z-run sdk check: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        }
+    }
+
+    const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
+        try stderr.writeAll("z-run sdk check: zrun.toml not found in current directory.\n");
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(toml_text);
+
+    const cfg = parseToml(toml_text) catch {
+        try stderr.writeAll("z-run sdk check: invalid syntax in zrun.toml\n");
+        try stderr.flush();
+        return 1;
+    };
+
+    const det = try scanProjectUsage(gpa, io, cfg.script);
+    try stdout.print("==> Scanned {d} file(s) starting from '{s}':\n", .{ det.files_scanned, cfg.script });
+
+    const rows = .{
+        .{ "regex", cfg.feat_regex, det.regex },
+        .{ "yaml", cfg.feat_yaml, det.yaml },
+        .{ "toml", cfg.feat_toml, det.toml },
+        .{ "crypto", cfg.feat_crypto, det.crypto },
+        .{ "args", cfg.feat_args, det.args },
+        .{ "voca", cfg.feat_voca, det.voca },
+    };
+    var changed: usize = 0;
+    inline for (rows) |row| {
+        const name = row[0];
+        const prev = row[1];
+        const next = row[2];
+        if (prev != next) {
+            changed += 1;
+            try stdout.print("  {s:<7}: {s} -> {s}\n", .{ name, if (prev) "true" else "false", if (next) "true" else "false" });
+        } else {
+            try stdout.print("  {s:<7}: {s}\n", .{ name, if (next) "true" else "false" });
+        }
+    }
+
+    if (changed == 0) {
+        try stdout.writeAll("✓ zrun.toml is already up to date.\n");
+        try stdout.flush();
+        return 0;
+    }
+
+    if (dry_run) {
+        try stdout.print("(--dry-run: {d} change(s) not written to zrun.toml)\n", .{changed});
+        try stdout.flush();
+        return 0;
+    }
+
+    const updated = try updateTomlFeatures(gpa, toml_text, det);
+    defer gpa.free(updated);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
+    try stdout.print("✓ Updated zrun.toml ({d} change(s)).\n", .{changed});
+    try stdout.flush();
+    return 0;
 }
