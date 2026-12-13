@@ -28,6 +28,9 @@ pub const usage_text =
     \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, app.js)
     \\
     \\build / run options:
+    \\  --target=<list> Target(s) to build: all, host, arm64, macos, macos-x64,
+    \\                  freebsd, freebsd-arm64, riscv64, or any Zig triple
+    \\                  (comma-separated, e.g. --target=arm64,macos; also target=...)
     \\  --run           Execute the compiled binary immediately after building
     \\  -h, --help      Print this help and exit
     \\
@@ -56,6 +59,7 @@ pub const SdkConfig = struct {
     optimize: []const u8 = "ReleaseFast",
     strip: bool = true,
     target: []const u8 = "",
+    out_dir: []const u8 = "bin",
 
     sdk_version: []const u8 = zrun_version,
     sdk_dir: []const u8 = "zrun-sdk",
@@ -166,6 +170,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.strip = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "target")) {
                     cfg.target = try unquote(val_raw);
+                } else if (std.mem.eql(u8, key, "out_dir")) {
+                    cfg.out_dir = try unquote(val_raw);
                 }
             },
             .sdk => {
@@ -242,6 +248,7 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
         \\name = "{s}"
         \\entry = "main.zig"
         \\script = "{s}"
+        \\out_dir = "bin"
         \\optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
         \\strip = true
         \\
@@ -410,6 +417,7 @@ pub fn scaffoldProject(
         \\zrun-sdk/
         \\.zig-cache/
         \\zig-out/
+        \\bin/
         \\/{s}
         \\
     , .{app_name});
@@ -702,6 +710,149 @@ fn runInit(
     return 0;
 }
 
+pub const all_static_targets = [_][]const u8{
+    "x86_64-linux-musl",
+    "aarch64-linux-musl",
+    "riscv64-linux-musl",
+    "aarch64-macos",
+    "x86_64-macos",
+    "x86_64-freebsd",
+    "aarch64-freebsd",
+};
+
+pub const all_dynamic_targets = [_][]const u8{
+    "x86_64-linux-gnu",
+    "aarch64-linux-gnu",
+    "riscv64-linux-gnu",
+};
+
+fn appendUniqueTarget(gpa: Allocator, list: *std.ArrayList([]const u8), t: []const u8) !void {
+    for (list.items) |existing| {
+        if (std.mem.eql(u8, existing, t)) return;
+    }
+    try list.append(gpa, t);
+}
+
+/// Expands one or more CLI target specs (e.g. `all`, `arm64,macos`, `x86_64-freebsd`)
+/// into deduplicated Zig target triples appropriate for `is_dynamic`.
+pub fn resolveTargets(
+    gpa: Allocator,
+    raw_specs: []const []const u8,
+    is_dynamic: bool,
+) error{ OutOfMemory, UnsupportedDynamicTarget, UnknownTarget, UnsupportedHost }!std.ArrayList([]const u8) {
+    var out: std.ArrayList([]const u8) = .empty;
+    errdefer out.deinit(gpa);
+
+    for (raw_specs) |spec| {
+        var parts = std.mem.splitScalar(u8, spec, ',');
+        while (parts.next()) |raw_part| {
+            const p = std.mem.trim(u8, raw_part, " \t");
+            if (p.len == 0) continue;
+
+            if (std.mem.eql(u8, p, "all")) {
+                if (is_dynamic) {
+                    for (all_dynamic_targets) |t| try appendUniqueTarget(gpa, &out, t);
+                } else {
+                    for (all_static_targets) |t| try appendUniqueTarget(gpa, &out, t);
+                }
+            } else if (std.mem.eql(u8, p, "host")) {
+                const ht = if (is_dynamic)
+                    (detectDynamicTarget() orelse return error.UnsupportedDynamicTarget)
+                else
+                    (detectTarget() orelse return error.UnsupportedHost);
+                try appendUniqueTarget(gpa, &out, ht);
+            } else if (std.mem.eql(u8, p, "linux") or std.mem.eql(u8, p, "linux-x64") or std.mem.eql(u8, p, "x64") or std.mem.eql(u8, p, "x86_64")) {
+                try appendUniqueTarget(gpa, &out, if (is_dynamic) "x86_64-linux-gnu" else "x86_64-linux-musl");
+            } else if (std.mem.eql(u8, p, "linux-arm64") or std.mem.eql(u8, p, "arm64") or std.mem.eql(u8, p, "aarch64")) {
+                try appendUniqueTarget(gpa, &out, if (is_dynamic) "aarch64-linux-gnu" else "aarch64-linux-musl");
+            } else if (std.mem.eql(u8, p, "linux-riscv64") or std.mem.eql(u8, p, "riscv64")) {
+                try appendUniqueTarget(gpa, &out, if (is_dynamic) "riscv64-linux-gnu" else "riscv64-linux-musl");
+            } else if (std.mem.eql(u8, p, "macos") or std.mem.eql(u8, p, "macos-arm64") or std.mem.eql(u8, p, "darwin-arm64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "aarch64-macos");
+            } else if (std.mem.eql(u8, p, "macos-x64") or std.mem.eql(u8, p, "darwin-x64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "x86_64-macos");
+            } else if (std.mem.eql(u8, p, "freebsd") or std.mem.eql(u8, p, "freebsd-x64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "x86_64-freebsd");
+            } else if (std.mem.eql(u8, p, "freebsd-arm64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "aarch64-freebsd");
+            } else {
+                // Check exact Zig target triples.
+                var matched = false;
+                if (is_dynamic) {
+                    for (all_dynamic_targets) |t| {
+                        if (std.mem.eql(u8, p, t)) {
+                            try appendUniqueTarget(gpa, &out, t);
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (!matched) {
+                        for (all_static_targets) |t| {
+                            if (std.mem.eql(u8, p, t)) return error.UnsupportedDynamicTarget;
+                        }
+                        return error.UnknownTarget;
+                    }
+                } else {
+                    for (all_static_targets) |t| {
+                        if (std.mem.eql(u8, p, t)) {
+                            try appendUniqueTarget(gpa, &out, t);
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (!matched) return error.UnknownTarget;
+                }
+            }
+        }
+    }
+
+    return out;
+}
+
+fn copyPortableSharedLibs(
+    gpa: Allocator,
+    io: Io,
+    src_lib_dir: []const u8,
+    dst_lib_dir: []const u8,
+    needed_bases: []const []const u8,
+) !void {
+    const cwd = std.Io.Dir.cwd();
+    try cwd.createDirPath(io, dst_lib_dir);
+
+    var dir = try cwd.openDir(io, src_lib_dir, .{ .iterate = true });
+    defer dir.close(io);
+
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file and entry.kind != .sym_link) continue;
+        var wanted = false;
+        for (needed_bases) |base| {
+            const so_prefix = try std.fmt.allocPrint(gpa, "{s}.so", .{base});
+            defer gpa.free(so_prefix);
+            if (std.mem.eql(u8, entry.name, so_prefix) or
+                (std.mem.startsWith(u8, entry.name, so_prefix) and entry.name.len > so_prefix.len and entry.name[so_prefix.len] == '.'))
+            {
+                wanted = true;
+                break;
+            }
+        }
+        if (!wanted) continue;
+
+        const src_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ src_lib_dir, entry.name });
+        defer gpa.free(src_path);
+        const dst_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ dst_lib_dir, entry.name });
+        defer gpa.free(dst_path);
+
+        const data = try cwd.readFileAlloc(io, src_path, gpa, .limited(128 * 1024 * 1024));
+        defer gpa.free(data);
+        try cwd.writeFile(io, .{ .sub_path = dst_path, .data = data });
+    }
+}
+
 fn runBuild(
     gpa: Allocator,
     io: Io,
@@ -713,12 +864,28 @@ fn runBuild(
 ) !u8 {
     var should_run = always_run;
     var run_args_start: usize = args.len;
+    var target_specs: std.ArrayList([]const u8) = .empty;
+    defer target_specs.deinit(gpa);
 
-    for (args, 0..) |a, idx| {
+    var idx: usize = 0;
+    while (idx < args.len) : (idx += 1) {
+        const a = args[idx];
         if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
             try stdout.writeAll(usage_text);
             try stdout.flush();
             return 0;
+        } else if (std.mem.startsWith(u8, a, "--target=")) {
+            try target_specs.append(gpa, a["--target=".len..]);
+        } else if (std.mem.startsWith(u8, a, "target=")) {
+            try target_specs.append(gpa, a["target=".len..]);
+        } else if (std.mem.eql(u8, a, "--target")) {
+            if (idx + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk build: --target requires a value (e.g. --target=all)\n");
+                try stderr.flush();
+                return 1;
+            }
+            idx += 1;
+            try target_specs.append(gpa, args[idx]);
         } else if (std.mem.eql(u8, a, "run") or std.mem.eql(u8, a, "--run")) {
             should_run = true;
             run_args_start = idx + 1;
@@ -751,74 +918,50 @@ fn runBuild(
 
     const is_modular = cfg.isModular();
     const is_dynamic = cfg.isDynamic();
-    const resolved_target = if (cfg.target.len > 0)
-        cfg.target
-    else if (is_dynamic)
-        (detectDynamicTarget() orelse {
-            try stderr.writeAll("z-run sdk: dynamic (.so) linkage requires a Linux GNU target (e.g. x86_64-linux-gnu).\n");
-            try stderr.flush();
-            return 1;
-        })
-    else
-        (detectTarget() orelse {
-            try stderr.writeAll("z-run sdk: unsupported host target; set target = \"...\" in zrun.toml.\n");
-            try stderr.flush();
-            return 1;
-        });
+    const explicit_targets = target_specs.items.len > 0 or cfg.target.len > 0;
 
-    const ext = if (is_dynamic)
-        (if (std.mem.indexOf(u8, resolved_target, "macos") != null) "dylib" else "so")
-    else
-        "a";
+    if (target_specs.items.len == 0 and cfg.target.len > 0) {
+        try target_specs.append(gpa, cfg.target);
+    }
+
+    var targets = if (target_specs.items.len > 0)
+        resolveTargets(gpa, target_specs.items, is_dynamic) catch |err| {
+            switch (err) {
+                error.UnsupportedDynamicTarget => try stderr.writeAll("z-run sdk build: dynamic (.so) linkage is only available for Linux GNU targets. Use `z-run sdk build-static --target=...` for macOS/FreeBSD.\n"),
+                error.UnknownTarget => try stderr.writeAll("z-run sdk build: unknown target (use all, host, linux, arm64, riscv64, macos, macos-x64, freebsd, freebsd-arm64, or a Zig triple).\n"),
+                error.UnsupportedHost => try stderr.writeAll("z-run sdk build: unsupported host target; pass --target=<triple>.\n"),
+                error.OutOfMemory => return error.OutOfMemory,
+            }
+            try stderr.flush();
+            return 1;
+        }
+    else blk: {
+        var single: std.ArrayList([]const u8) = .empty;
+        const host_t = if (is_dynamic)
+            (detectDynamicTarget() orelse {
+                try stderr.writeAll("z-run sdk: dynamic (.so) linkage requires a Linux GNU target (e.g. x86_64-linux-gnu).\n");
+                try stderr.flush();
+                return 1;
+            })
+        else
+            (detectTarget() orelse {
+                try stderr.writeAll("z-run sdk: unsupported host target; pass --target=<triple>.\n");
+                try stderr.flush();
+                return 1;
+            });
+        try single.append(gpa, host_t);
+        break :blk single;
+    };
+    defer targets.deinit(gpa);
+
+    const host_match_target: ?[]const u8 = if (is_dynamic) detectDynamicTarget() else detectTarget();
     const engine_base = if (is_modular) "libzrun-core" else "libzrun";
-
-    const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
-    defer gpa.free(lib_dir);
-    const lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, engine_base, ext });
-    defer gpa.free(lib_path);
     const sdk_zig_path = try std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{cfg.sdk_dir});
     defer gpa.free(sdk_zig_path);
     const config_zig_path = try std.fmt.allocPrint(gpa, "{s}/config.zig", .{cfg.sdk_dir});
     defer gpa.free(config_zig_path);
 
-    // Auto-fetch unified all-targets SDK bundle (all 7 .a + 3 Linux .so targets) if missing.
-    std.Io.Dir.cwd().access(io, lib_path, .{}) catch {
-        try stdout.print("==> {s} not found; fetching unified SDK bundle ({s})...\n", .{ lib_path, cfg.sdk_version });
-        try stdout.flush();
-        const dl_rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, cfg.sdk_dir, cfg.sdk_version);
-        if (dl_rc != 0) return dl_rc;
-    };
-
-    // In modular mode, collect regex + every enabled plugin from lib/<target>/.
-    var plugin_paths: std.ArrayList([]u8) = .empty;
-    defer {
-        for (plugin_paths.items) |p| gpa.free(p);
-        plugin_paths.deinit(gpa);
-    }
-
-    if (is_modular) {
-        if (is_dynamic) {
-            const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
-            try plugin_paths.append(gpa, try gpa.dupe(u8, regex_flag));
-            for (official_plugins) |p| {
-                if (!cfg.isPluginEnabled(p.feature)) continue;
-                const short_name = std.mem.trimStart(u8, p.lib_name, "lib");
-                try plugin_paths.append(gpa, try std.fmt.allocPrint(gpa, "-l{s}", .{short_name}));
-            }
-        } else {
-            const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
-            const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
-            try plugin_paths.append(gpa, regex_path);
-
-            for (official_plugins) |p| {
-                if (!cfg.isPluginEnabled(p.feature)) continue;
-                const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
-                try plugin_paths.append(gpa, p_path);
-            }
-        }
-    }
-
-    // Emit auto-generated config.zig from zrun.toml so [app], [sdk], & [features] stay in sync.
+    // Emit auto-generated config.zig once from zrun.toml so [app], [sdk], & [features] stay in sync.
     const config_src = try renderConfigZig(gpa, cfg);
     defer gpa.free(config_src);
     try std.Io.Dir.cwd().createDirPath(io, cfg.sdk_dir);
@@ -832,79 +975,161 @@ fn runBuild(
     defer gpa.free(msdk_flag);
     const mcfg_flag = try std.fmt.allocPrint(gpa, "-Mzrun_config={s}", .{config_zig_path});
     defer gpa.free(mcfg_flag);
-    const emit_flag = try std.fmt.allocPrint(gpa, "-femit-bin=./{s}", .{cfg.app_name});
-    defer gpa.free(emit_flag);
-    const origin_rpath = try std.fmt.allocPrint(gpa, "$ORIGIN/{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
-    defer gpa.free(origin_rpath);
     const engine_dyn_flag = try std.fmt.allocPrint(gpa, "-l{s}", .{std.mem.trimStart(u8, engine_base, "lib")});
     defer gpa.free(engine_dyn_flag);
 
-    var argv: std.ArrayList([]const u8) = .empty;
-    defer argv.deinit(gpa);
-    try argv.appendSlice(gpa, &.{ "zig", "build-exe", opt_flag });
-    if (cfg.target.len > 0) {
-        try argv.appendSlice(gpa, &.{ "-target", cfg.target });
-    }
-    if (cfg.strip) try argv.append(gpa, "-fstrip");
-    if (is_dynamic) {
-        try argv.appendSlice(gpa, &.{ "-lc", "-L", lib_dir });
-    }
-    try argv.appendSlice(gpa, &.{
-        "--dep",    "zrun_sdk",
-        "--dep",    "zrun_config",
-        mroot_flag, msdk_flag,
-        "--dep",    "zrun_sdk",
-        mcfg_flag,
-    });
-    if (is_dynamic) {
-        try argv.append(gpa, engine_dyn_flag);
-    } else {
-        try argv.append(gpa, lib_path);
-    }
-    for (plugin_paths.items) |p_path| {
-        try argv.append(gpa, p_path);
-    }
-    if (is_dynamic) {
-        try argv.appendSlice(gpa, &.{ "-rpath", origin_rpath, "-rpath", lib_dir });
-    }
-    try argv.append(gpa, emit_flag);
+    var host_exe_path: ?[]u8 = null;
+    defer if (host_exe_path) |p| gpa.free(p);
 
-    try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {d} plugin(s))...\n", .{
-        cfg.app_name,
-        cfg.optimize,
-        cfg.mode,
-        cfg.linkage,
-        plugin_paths.items.len,
-    });
-    try stdout.flush();
+    for (targets.items) |resolved_target| {
+        const ext = if (is_dynamic)
+            (if (std.mem.indexOf(u8, resolved_target, "macos") != null) "dylib" else "so")
+        else
+            "a";
 
-    var build_child = std.process.spawn(io, .{
-        .argv = argv.items,
-        .environ_map = env,
-    }) catch |err| {
-        try stderr.print("z-run sdk build: failed to spawn `zig` (is Zig 0.17 installed?): {t}\n", .{err});
-        try stderr.flush();
-        return 1;
-    };
-    const build_term = build_child.wait(io) catch |err| {
-        try stderr.print("z-run sdk build: zig build-exe failed: {t}\n", .{err});
-        try stderr.flush();
-        return 1;
-    };
-    const build_rc: u8 = switch (build_term) {
-        .exited => |code| code,
-        else => 1,
-    };
-    if (build_rc != 0) return build_rc;
+        const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
+        defer gpa.free(lib_dir);
+        const lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, engine_base, ext });
+        defer gpa.free(lib_path);
 
-    if (!should_run) {
-        try stdout.print("✓ Built ./{s}\n", .{cfg.app_name});
+        // Auto-fetch unified all-targets SDK bundle if missing.
+        std.Io.Dir.cwd().access(io, lib_path, .{}) catch {
+            try stdout.print("==> {s} not found; fetching unified SDK bundle ({s})...\n", .{ lib_path, cfg.sdk_version });
+            try stdout.flush();
+            const dl_rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, cfg.sdk_dir, cfg.sdk_version);
+            if (dl_rc != 0) return dl_rc;
+        };
+
+        var plugin_args: std.ArrayList([]u8) = .empty;
+        defer {
+            for (plugin_args.items) |p| gpa.free(p);
+            plugin_args.deinit(gpa);
+        }
+        var needed_so_bases: std.ArrayList([]const u8) = .empty;
+        defer needed_so_bases.deinit(gpa);
+
+        try needed_so_bases.append(gpa, engine_base);
+
+        if (is_modular) {
+            const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
+            try needed_so_bases.append(gpa, regex_base);
+
+            if (is_dynamic) {
+                const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
+                try plugin_args.append(gpa, try gpa.dupe(u8, regex_flag));
+                for (official_plugins) |p| {
+                    if (!cfg.isPluginEnabled(p.feature)) continue;
+                    try needed_so_bases.append(gpa, p.lib_name);
+                    const short_name = std.mem.trimStart(u8, p.lib_name, "lib");
+                    try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-l{s}", .{short_name}));
+                }
+            } else {
+                const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
+                try plugin_args.append(gpa, regex_path);
+                for (official_plugins) |p| {
+                    if (!cfg.isPluginEnabled(p.feature)) continue;
+                    const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
+                    try plugin_args.append(gpa, p_path);
+                }
+            }
+        }
+
+        const out_subdir = if (explicit_targets)
+            try std.fmt.allocPrint(gpa, "{s}/{s}", .{ cfg.out_dir, resolved_target })
+        else
+            try gpa.dupe(u8, cfg.out_dir);
+        defer gpa.free(out_subdir);
+        try std.Io.Dir.cwd().createDirPath(io, out_subdir);
+
+        const bin_rel = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ out_subdir, cfg.app_name });
+        defer gpa.free(bin_rel);
+        const emit_flag = try std.fmt.allocPrint(gpa, "-femit-bin={s}", .{bin_rel});
+        defer gpa.free(emit_flag);
+
+        const is_host_target = if (host_match_target) |ht| std.mem.eql(u8, ht, resolved_target) else false;
+
+        var argv: std.ArrayList([]const u8) = .empty;
+        defer argv.deinit(gpa);
+        try argv.appendSlice(gpa, &.{ "zig", "build-exe", opt_flag });
+        if (explicit_targets or !is_host_target) {
+            try argv.appendSlice(gpa, &.{ "-target", resolved_target });
+        }
+        if (cfg.strip) try argv.append(gpa, "-fstrip");
+        if (is_dynamic) {
+            try argv.appendSlice(gpa, &.{ "-lc", "-L", lib_dir });
+        }
+        try argv.appendSlice(gpa, &.{
+            "--dep",    "zrun_sdk",
+            "--dep",    "zrun_config",
+            mroot_flag, msdk_flag,
+            "--dep",    "zrun_sdk",
+            mcfg_flag,
+        });
+        if (is_dynamic) {
+            try argv.append(gpa, engine_dyn_flag);
+        } else {
+            try argv.append(gpa, lib_path);
+        }
+        for (plugin_args.items) |p_arg| {
+            try argv.append(gpa, p_arg);
+        }
+        if (is_dynamic) {
+            // Portable layout: copy needed .so files into <out_subdir>/lib/ and set $ORIGIN/lib.
+            try argv.appendSlice(gpa, &.{ "-rpath", "$ORIGIN/lib" });
+        }
+        try argv.append(gpa, emit_flag);
+
+        try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {s}, {d} plugin(s))...\n", .{
+            bin_rel,
+            resolved_target,
+            cfg.optimize,
+            cfg.mode,
+            cfg.linkage,
+            plugin_args.items.len,
+        });
+        try stdout.flush();
+
+        var build_child = std.process.spawn(io, .{
+            .argv = argv.items,
+            .environ_map = env,
+        }) catch |err| {
+            try stderr.print("z-run sdk build: failed to spawn `zig` (is Zig 0.17 installed?): {t}\n", .{err});
+            try stderr.flush();
+            return 1;
+        };
+        const build_term = build_child.wait(io) catch |err| {
+            try stderr.print("z-run sdk build: zig build-exe failed: {t}\n", .{err});
+            try stderr.flush();
+            return 1;
+        };
+        const build_rc: u8 = switch (build_term) {
+            .exited => |code| code,
+            else => 1,
+        };
+        if (build_rc != 0) return build_rc;
+
+        if (is_dynamic) {
+            const dst_lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib", .{out_subdir});
+            defer gpa.free(dst_lib_dir);
+            try copyPortableSharedLibs(gpa, io, lib_dir, dst_lib_dir, needed_so_bases.items);
+            try stdout.print("✓ Built ./{s} (+ portable libs in ./{s}/)\n", .{ bin_rel, dst_lib_dir });
+        } else {
+            try stdout.print("✓ Built ./{s}\n", .{bin_rel});
+        }
+        try stdout.flush();
+
+        if (is_host_target and host_exe_path == null) {
+            host_exe_path = try std.fmt.allocPrint(gpa, "./{s}", .{bin_rel});
+        }
+    }
+
+    if (!should_run) return 0;
+
+    const exe_path = host_exe_path orelse {
+        try stdout.writeAll("(skip run: built target(s) do not match this host platform)\n");
         try stdout.flush();
         return 0;
-    }
-
-    const exe_path = try std.fmt.allocPrint(gpa, "./{s}", .{cfg.app_name});
-    defer gpa.free(exe_path);
+    };
 
     var run_argv: std.ArrayList([]const u8) = .empty;
     defer run_argv.deinit(gpa);

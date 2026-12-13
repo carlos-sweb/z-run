@@ -214,3 +214,25 @@ test "updateTomlLinkage switches static <-> dynamic and preserves comments" {
     const cfg_stat = try sdk_cmd.parseToml(to_stat);
     try testing.expectEqualStrings("static", cfg_stat.linkage);
 }
+
+test "resolveTargets expands all, aliases, commas, deduplicates, and guards dynamic" {
+    const gpa = testing.allocator;
+
+    var all_stat = try sdk_cmd.resolveTargets(gpa, &.{"all"}, false);
+    defer all_stat.deinit(gpa);
+    try testing.expectEqual(@as(usize, 7), all_stat.items.len);
+
+    var all_dyn = try sdk_cmd.resolveTargets(gpa, &.{"all"}, true);
+    defer all_dyn.deinit(gpa);
+    try testing.expectEqual(@as(usize, 3), all_dyn.items.len);
+
+    var mixed = try sdk_cmd.resolveTargets(gpa, &.{ "arm64,macos", "aarch64-linux-musl", "freebsd-arm64" }, false);
+    defer mixed.deinit(gpa);
+    try testing.expectEqual(@as(usize, 3), mixed.items.len);
+    try testing.expectEqualStrings("aarch64-linux-musl", mixed.items[0]);
+    try testing.expectEqualStrings("aarch64-macos", mixed.items[1]);
+    try testing.expectEqualStrings("aarch64-freebsd", mixed.items[2]);
+
+    try testing.expectError(error.UnsupportedDynamicTarget, sdk_cmd.resolveTargets(gpa, &.{"macos"}, true));
+    try testing.expectError(error.UnknownTarget, sdk_cmd.resolveTargets(gpa, &.{"wasm32-bogus"}, false));
+}
