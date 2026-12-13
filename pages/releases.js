@@ -17,6 +17,7 @@
         { id: "Linux", label: "Linux" },
         { id: "macOS", label: "macOS" },
         { id: "FreeBSD", label: "FreeBSD" },
+        { id: "Windows", label: "Windows" },
       ];
       const list = D.targets.filter((t) => vnode.state.filter === "ALL" || t.os === vnode.state.filter);
       const baseDownload = `${D.repo}/releases/download/${D.tag}`;
@@ -72,7 +73,7 @@
               m("tbody", { class: "divide-y divide-[#262A36]/70" },
                 list.map((t) => {
                   const cliFile = `z-run-${t.target}.tar.gz`;
-                  const bundleFile = `zrun-sdk-${r.tag}.tar.gz`;
+                  const bundleFile = `zrun-sdk-${D.tag}.tar.gz`;
                   const coreFile = `libzrun-core-${t.target}.tar.gz`;
                   return m("tr", { class: "hover:bg-[#1B1E27]/50" }, [
                     m("td", { class: "px-4 py-3.5 font-mono text-xs sm:text-sm text-[#F4F5F7] whitespace-nowrap" }, t.target),
@@ -119,18 +120,19 @@
             m("div", [
               m("h2", { class: "font-display text-lg font-bold" }, Lang.current() === "es" ? "Librerías y plugins precompilados (C-ABI v1)" : "Precompiled Libraries & Plugins (C-ABI v1)"),
               m("p", { class: "text-xs text-[#949BA8] mt-1" }, Lang.current() === "es"
-                ? "7 targets estáticos (.a) + 3 Linux GNU dinámicos (.so) publicados en GitHub Releases para enlazar con libzrun-core.a o acelerar builds."
-                : "7 static targets (.a) + 3 Linux GNU dynamic targets (.so) published on GitHub Releases for linking with libzrun-core.a or faster builds."),
+                ? "9 targets estáticos (.a/.lib incl. Windows x64/ARM64) + 3 Linux GNU dinámicos (.so) publicados en 1 archivo unificado por repo."
+                : "9 static targets (.a/.lib incl. Windows x64/ARM64) + 3 Linux GNU dynamic targets (.so) published as 1 unified archive per repo."),
             ]),
             m("div", { class: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" },
               [
-                { name: "libzregex", tag: "v1.0.1", repo: "z-regex", size: "4.4 MB (all 10 targets)", desc: "ECMA-262 RegExp + Unicode 16 + JIT" },
-                { name: "libzyaml", tag: "v0.3.4", repo: "z-yaml", size: "904 KB (all 10 targets)", desc: "YAML.{parse, parseAll, stringify}" },
-                { name: "libztoml", tag: "v0.3.4", repo: "z-toml", size: "652 KB (all 10 targets)", desc: "TOML.{parse, stringify, validate}" },
-                { name: "libzvoca", tag: "v0.3.0", repo: "z-voca", size: "4.8 MB (all 10 targets)", desc: "Voca.* (all 67 methods + chain)" },
-                { name: "libzargs", tag: "v0.3.0", repo: "z-args", size: "764 KB (all 10 targets)", desc: "ParseArgs (all 4 tiers: simple/Builder/Schema/Commands)" },
-                { name: "libzcrypto", tag: "v0.2.0", repo: "z-crypto", size: "1.2 MB (all 10 targets)", desc: "Crypto (all 9 namespaces + os.crypto)" },
-                { name: "libzqr", tag: "v1.6.4", repo: "z-libqr", size: "all 3 tiers · 10 targets", desc: "Qr.* (Tiers 1–3, encode/decode/SVG)" },
+                { name: "libzregex", tag: "v1.0.1", repo: "z-regex", size: "6.3 MB (14 targets)", desc: "ECMA-262 RegExp + Unicode 16 + JIT (.a/.lib/.so/.dll)" },
+                { name: "libzyaml", tag: "v0.3.4", repo: "z-yaml", size: "1.1 MB (12 targets)", desc: "YAML.{parse, parseAll, stringify}" },
+                { name: "libztoml", tag: "v0.3.4", repo: "z-toml", size: "772 KB (12 targets)", desc: "TOML.{parse, stringify, validate}" },
+                { name: "libzvoca", tag: "v0.3.0", repo: "z-voca", size: "5.8 MB (12 targets)", desc: "Voca.* (all 67 methods + chain)" },
+                { name: "libzargs", tag: "v0.3.0", repo: "z-args", size: "920 KB (12 targets)", desc: "ParseArgs (all 4 tiers: simple/Builder/Schema/Commands)" },
+                { name: "libzcrypto", tag: "v0.2.0", repo: "z-crypto", size: "1.5 MB (12 targets)", desc: "Crypto (all 9 namespaces + os.crypto)" },
+                { name: "libzqr", tag: "v1.7.0", repo: "z-libqr", size: "4.6 MB (14 targets)", desc: "Qr.* (Tiers 1–3, encode/decode/SVG + pure-Zig PNG)" },
+                { name: "libzpng", tag: "v0.1.0", repo: "z-png", size: "648 KB (14 targets)", desc: "ISO/IEC 15948 PNG (176/176 PngSuite, 0 C deps)" },
               ].map((lib) =>
                 m(
                   "a",
