@@ -29,7 +29,7 @@ PLUGIN_SPECS=(
   "z-voca:v0.3.0:libzvoca"
   "z-args:v0.3.0:libzargs"
   "z-crypto:v0.2.0:libzcrypto"
-  "z-libqr:v1.6.4:libzqr"
+  "z-libqr:v1.7.0:libzqr"
 )
 
 TARGETS=(
