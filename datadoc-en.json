@@ -423,6 +423,7 @@
       "i1_text": "The unified `zrun-sdk-v0.1.40.tar.gz` bundle (43 MB) is installed **once** into `~/.z-run/sdk/v0.1.40/` (or `$ZRUN_SDK_ROOT`) and ships **9 static targets** (`.a` for Linux musl x64/ARM64/RISC-V, macOS Apple Silicon/Intel, and FreeBSD x64/ARM64; `.lib` to cross-compile native **Windows x64 & ARM64 `.exe`** binaries directly from Linux) plus **3 dynamic `.so` targets** (Linux GNU x64/ARM64/RISC-V) for deploying ~184 KB microservices.",
       "h_quick": "Quickstart (Recommended): z-run sdk install, init & build",
       "p_quick1": "As of `v0.1.40`, the SDK lives in the global **`~/.z-run/sdk/v0.1.40/`** cache (or `$ZRUN_SDK_ROOT`) so projects never duplicate SDK files. `z-run sdk init` creates only `zrun.toml`, `main.zig`, `app.js`, and `.gitignore` (~2 KB) and reuses the cached SDK instantly:",
+      "c_sdk_install": "downloads the global SDK once into ~/.z-run/sdk/v0.1.40/ (SHA256 verified)",
       "c_init_ts": "pass --ts for app.ts, or --local to vendor ./zrun-sdk/",
       "c_build_run": "scans app.js, updates zrun.toml, builds ./bin/my-app (~3 s) & runs it",
       "c_build_dyn": "lightweight microservices: ./bin/my-app (~184 KB) + portable ./bin/lib/",

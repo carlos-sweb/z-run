@@ -978,7 +978,8 @@ zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`
         {
           type: "code",
           lang: "bash",
-          code: `mkdir my-zrun-app && cd my-zrun-app
+          code: `z-run sdk install                      # {{c_sdk_install}}
+mkdir my-zrun-app && cd my-zrun-app
 z-run sdk init my-app                  # {{c_init_ts}}
 z-run sdk check build run              # {{c_build_run}}
 z-run sdk build-dynamic run            # {{c_build_dyn}}
