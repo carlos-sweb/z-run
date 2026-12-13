@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.40",
+      badge: "v0.1.41",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -1023,14 +1023,15 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.40"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.40 (or $ZRUN_SDK_ROOT)
+version = "0.1.41"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.41 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
 ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
 regex = true             # RegExp (libzregex; false links ~2 KB stub saving ~1.6 MB)
+temporal = false         # TC39 Temporal + TZDB (false links ~2 KB stub saving ~800 KB+ from core)
 yaml = false             # {{c_toml_yaml}}
 toml = false             # Plugin libztoml (TOML.parse / stringify / validate)
 crypto = false           # {{c_toml_crypto}}
@@ -1077,8 +1078,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.40/zrun-sdk-v0.1.40.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.40 && tar -xzf zrun-sdk-v0.1.40.tar.gz -C ~/.z-run/sdk/v0.1.40`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.41/zrun-sdk-v0.1.41.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.41 && tar -xzf zrun-sdk-v0.1.41.tar.gz -C ~/.z-run/sdk/v0.1.41`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1295,7 +1296,8 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.40", "43 MB (9 static incl. Windows + 3 .so)", "{{tp_r0}}"],
+            ["zrun-sdk (core + all)", "v0.1.41", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["libztemporal.a / .lib / .so / .dll", "v0.3.0", "560 KB (14 targets)", "{{tp_r8}}"],
             ["libzyaml.a / .lib / .so", "v0.3.4", "1.1 MB (12 targets)", "{{tp_r1}}"],
             ["libztoml.a / .lib / .so", "v0.3.4", "772 KB (12 targets)", "{{tp_r2}}"],
             ["libzvoca.a / .lib / .so", "v0.3.0", "5.8 MB (12 targets)", "{{tp_r3}}"],

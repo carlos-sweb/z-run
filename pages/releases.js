@@ -133,6 +133,7 @@
                 { name: "libzcrypto", tag: "v0.2.0", repo: "z-crypto", size: "1.5 MB (12 targets)", desc: "Crypto (all 9 namespaces + os.crypto)" },
                 { name: "libzqr", tag: "v1.7.0", repo: "z-libqr", size: "4.6 MB (14 targets)", desc: "Qr.* (Tiers 1–3, encode/decode/SVG + pure-Zig PNG)" },
                 { name: "libzpng", tag: "v0.1.0", repo: "z-png", size: "648 KB (14 targets)", desc: "ISO/IEC 15948 PNG (176/176 PngSuite, 0 C deps)" },
+                { name: "libztemporal", tag: "v0.3.0", repo: "z-temporal", size: "560 KB (14 targets)", desc: "TC39 Temporal C-ABI v1 (.a/.lib/.so/.dll)" },
               ].map((lib) =>
                 m(
                   "a",
