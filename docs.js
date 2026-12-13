@@ -703,6 +703,7 @@ console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
             ["Qr.t1 / Qr.t2 / Qr.t3", "{{ta_r7}}"],
           ],
         },
+        { type: "callout", kind: "info", title: "{{i_repo_title}}", text: "{{i_repo_text}}" },
       ],
     },
 

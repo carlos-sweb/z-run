@@ -323,7 +323,9 @@
       "ta_r4": "Renders data or a matrix to a terminal Unicode/ASCII string (`quietZone`, `invert`).",
       "ta_r5": "Decodes a `Uint8Array` matrix (`size * size`) → `{ text, data, version, ecc, mask, errorsCorrected, ... }`.",
       "ta_r6": "Locates and decodes a QR from grayscale pixels (`width * height`).",
-      "ta_r7": "Tier-pinned sub-objects (`maxVersion`: 6, 10, and 40) exposing all methods above."
+      "ta_r7": "Tier-pinned sub-objects (`maxVersion`: 6, 10, and 40) exposing all methods above.",
+      "i_repo_title": "Full Original Repository Documentation",
+      "i_repo_text": "For deeper technical details, Tier 1–3 specifications, native C-ABI usage, and advanced examples, see the original repository documentation: **[https://github.com/carlos-sweb/z-libqr](https://github.com/carlos-sweb/z-libqr)** (and the pure-Zig PNG encoder at **[https://github.com/carlos-sweb/z-png](https://github.com/carlos-sweb/z-png)**)."
     },
     "ecmascript": {
       "title": "ECMAScript 2025 & Temporal",
