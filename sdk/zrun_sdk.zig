@@ -6,6 +6,15 @@ const std = @import("std");
 
 pub const abi_version: u32 = 1;
 pub const RawValue = u64;
+
+pub const EVAL_TS: u32 = 1 << 0;
+pub const EVAL_PRINT: u32 = 1 << 1;
+pub const EVAL_TS_STRIP_ONLY: u32 = 1 << 2;
+
+pub const FILE_FORCE_MODULE: u32 = 1 << 0;
+pub const FILE_FORCE_SCRIPT: u32 = 1 << 1;
+pub const FILE_FORCE_TS: u32 = 1 << 2;
+pub const FILE_TS_STRIP_ONLY: u32 = 1 << 3;
 pub const Finalizer = *const fn (ptr: ?*anyopaque) callconv(.c) void;
 
 pub const NativeFn = *const fn (
@@ -42,9 +51,22 @@ extern fn zrun_abi_version() callconv(.c) u32;
 extern fn zrun_create() callconv(.c) ?*Engine;
 extern fn zrun_create_ex(features: u32) callconv(.c) ?*Engine;
 extern fn zrun_destroy(engine: *Engine) callconv(.c) void;
+extern fn zrun_set_script_args(engine: *Engine, argv_ptrs: ?[*]const [*]const u8, argv_lens: ?[*]const usize, argc: usize) callconv(.c) c_int;
+extern fn zrun_set_engine_mode(engine: *Engine, mode: u8) callconv(.c) void;
+extern fn zrun_set_disasm(engine: *Engine, enabled: bool) callconv(.c) void;
+extern fn zrun_set_console_colors(engine: *Engine, stdout_color: bool, stderr_color: bool) callconv(.c) void;
+extern fn zrun_set_ts_options(engine: *Engine, force_ts: bool, strip_only: bool) callconv(.c) void;
+extern fn zrun_eval_preload(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
+extern fn zrun_eval_ex(engine: *Engine, code_ptr: [*]const u8, code_len: usize, flags: u32) callconv(.c) c_int;
 extern fn zrun_eval(engine: *Engine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
+extern fn zrun_eval_file_ex(engine: *Engine, path_ptr: [*]const u8, path_len: usize, flags: u32) callconv(.c) c_int;
 extern fn zrun_eval_file(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
 extern fn zrun_new_function(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) RawValue;
+extern fn zrun_new_constructor(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) RawValue;
+extern fn zrun_function_prototype(engine: *Engine, fn_val: RawValue) callconv(.c) RawValue;
+extern fn zrun_set_prototype(engine: *Engine, obj: RawValue, proto: RawValue) callconv(.c) c_int;
+extern fn zrun_get_global(engine: *Engine, name_ptr: [*]const u8, name_len: usize) callconv(.c) RawValue;
+extern fn zrun_call(engine: *Engine, fn_val: RawValue, this_val: RawValue, args: ?[*]const RawValue, argc: usize) callconv(.c) RawValue;
 extern fn zrun_define_global(engine: *Engine, name_ptr: [*]const u8, name_len: usize, val: RawValue) callconv(.c) c_int;
 extern fn zrun_define_fn(engine: *Engine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) callconv(.c) c_int;
 
@@ -61,6 +83,13 @@ extern fn zrun_val_is_undefined(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_null(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_object(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_array(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_function(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_regex(v: RawValue) callconv(.c) bool;
+extern fn zrun_regex_source(engine: *Engine, v: RawValue, out_len: *usize) callconv(.c) ?[*]const u8;
+extern fn zrun_to_string(engine: *Engine, v: RawValue) callconv(.c) RawValue;
+extern fn zrun_to_number(engine: *Engine, v: RawValue) callconv(.c) f64;
+extern fn zrun_to_bool(v: RawValue) callconv(.c) bool;
+extern fn zrun_has_exception(engine: *Engine) callconv(.c) bool;
 
 extern fn zrun_new_object(engine: *Engine) callconv(.c) RawValue;
 extern fn zrun_set_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize, val: RawValue) callconv(.c) c_int;
@@ -83,6 +112,8 @@ extern fn zrun_new_uint8array(engine: *Engine, len: usize, out_ptr: *?[*]u8) cal
 extern fn zrun_throw_type_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
 extern fn zrun_throw_range_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
 extern fn zrun_throw_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+extern fn zrun_new_error_object(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+extern fn zrun_throw_value(engine: *Engine, val: RawValue) callconv(.c) RawValue;
 
 /// 8-byte NaN-boxed JS value passed directly by value across the C ABI.
 pub const Value = extern struct {
@@ -142,6 +173,18 @@ pub const Value = extern struct {
         return zrun_val_is_array(self.bits);
     }
 
+    pub fn isFunction(self: Value) bool {
+        return zrun_val_is_function(self.bits);
+    }
+
+    pub fn isRegex(self: Value) bool {
+        return zrun_val_is_regex(self.bits);
+    }
+
+    pub fn toBool(self: Value) bool {
+        return zrun_to_bool(self.bits);
+    }
+
     pub fn arrayLen(self: Value) usize {
         return zrun_array_len(self.bits);
     }
@@ -179,12 +222,56 @@ pub const Engine = opaque {
         if (zrun_eval(self, code.ptr, code.len, false) != 0) return error.EvalFailed;
     }
 
+    pub fn evalEx(self: *Engine, code: []const u8, flags: u32) error{EvalFailed}!void {
+        if (zrun_eval_ex(self, code.ptr, code.len, flags) != 0) return error.EvalFailed;
+    }
+
     pub fn evalTs(self: *Engine, code: []const u8) error{EvalFailed}!void {
         if (zrun_eval(self, code.ptr, code.len, true) != 0) return error.EvalFailed;
     }
 
     pub fn evalFile(self: *Engine, path: []const u8) error{EvalFailed}!void {
         if (zrun_eval_file(self, path.ptr, path.len) != 0) return error.EvalFailed;
+    }
+
+    pub fn evalFileEx(self: *Engine, path: []const u8, flags: u32) error{EvalFailed}!void {
+        if (zrun_eval_file_ex(self, path.ptr, path.len, flags) != 0) return error.EvalFailed;
+    }
+
+    pub fn evalPreload(self: *Engine, path: []const u8) error{EvalFailed}!void {
+        if (zrun_eval_preload(self, path.ptr, path.len) != 0) return error.EvalFailed;
+    }
+
+    pub fn setScriptArgs(self: *Engine, allocator: std.mem.Allocator, args: []const []const u8) error{ OutOfMemory, ArgsFailed }!void {
+        if (args.len == 0) {
+            if (zrun_set_script_args(self, null, null, 0) != 0) return error.ArgsFailed;
+            return;
+        }
+        const ptrs = try allocator.alloc([*]const u8, args.len);
+        defer allocator.free(ptrs);
+        const lens = try allocator.alloc(usize, args.len);
+        defer allocator.free(lens);
+        for (args, 0..) |a, i| {
+            ptrs[i] = a.ptr;
+            lens[i] = a.len;
+        }
+        if (zrun_set_script_args(self, ptrs.ptr, lens.ptr, args.len) != 0) return error.ArgsFailed;
+    }
+
+    pub fn setEngineMode(self: *Engine, mode: u8) void {
+        zrun_set_engine_mode(self, mode);
+    }
+
+    pub fn setDisasm(self: *Engine, enabled: bool) void {
+        zrun_set_disasm(self, enabled);
+    }
+
+    pub fn setConsoleColors(self: *Engine, stdout_color: bool, stderr_color: bool) void {
+        zrun_set_console_colors(self, stdout_color, stderr_color);
+    }
+
+    pub fn setTsOptions(self: *Engine, force_ts: bool, strip_only: bool) void {
+        zrun_set_ts_options(self, force_ts, strip_only);
     }
 
     pub fn defineFn(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) error{RegisterFailed}!void {
@@ -195,6 +282,45 @@ pub const Engine = opaque {
 
     pub fn newFunction(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) Value {
         return .{ .bits = zrun_new_function(self, name.ptr, name.len, arity, fn_ptr, user_ctx) };
+    }
+
+    pub fn newConstructor(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) Value {
+        return .{ .bits = zrun_new_constructor(self, name.ptr, name.len, arity, fn_ptr, user_ctx) };
+    }
+
+    pub fn functionPrototype(self: *Engine, fn_val: Value) Value {
+        return .{ .bits = zrun_function_prototype(self, fn_val.bits) };
+    }
+
+    pub fn setPrototype(self: *Engine, obj: Value, proto: Value) error{ProtoFailed}!void {
+        if (zrun_set_prototype(self, obj.bits, proto.bits) != 0) return error.ProtoFailed;
+    }
+
+    pub fn getGlobal(self: *Engine, name: []const u8) Value {
+        return .{ .bits = zrun_get_global(self, name.ptr, name.len) };
+    }
+
+    pub fn call(self: *Engine, fn_val: Value, this_val: Value, args: []const Value) Value {
+        const ptr: ?[*]const RawValue = if (args.len == 0) null else @ptrCast(args.ptr);
+        return .{ .bits = zrun_call(self, fn_val.bits, this_val.bits, ptr, args.len) };
+    }
+
+    pub fn regexSource(self: *Engine, v: Value) ?[]const u8 {
+        var len: usize = 0;
+        const ptr = zrun_regex_source(self, v.bits, &len) orelse return null;
+        return ptr[0..len];
+    }
+
+    pub fn toString(self: *Engine, v: Value) Value {
+        return .{ .bits = zrun_to_string(self, v.bits) };
+    }
+
+    pub fn toNumber(self: *Engine, v: Value) f64 {
+        return zrun_to_number(self, v.bits);
+    }
+
+    pub fn hasException(self: *Engine) bool {
+        return zrun_has_exception(self);
     }
 
     pub fn defineGlobal(self: *Engine, name: []const u8, val: Value) error{RegisterFailed}!void {
@@ -270,5 +396,13 @@ pub const Engine = opaque {
 
     pub fn throwError(self: *Engine, msg: []const u8) Value {
         return .{ .bits = zrun_throw_error(self, msg.ptr, msg.len) };
+    }
+
+    pub fn newErrorObject(self: *Engine, msg: []const u8) Value {
+        return .{ .bits = zrun_new_error_object(self, msg.ptr, msg.len) };
+    }
+
+    pub fn throwValue(self: *Engine, val: Value) Value {
+        return .{ .bits = zrun_throw_value(self, val.bits) };
     }
 };

@@ -47,6 +47,17 @@ pub const ZRUN_FEAT_VOCA: u32 = 1 << 5;
 pub const ZRUN_FEAT_OS: u32 = 1 << 6;
 pub const ZRUN_FEAT_ALL: u32 = 0x7F;
 
+pub const ZRUN_EVAL_TS: u32 = 1 << 0;
+pub const ZRUN_EVAL_PRINT: u32 = 1 << 1;
+pub const ZRUN_EVAL_TS_STRIP_ONLY: u32 = 1 << 2;
+
+pub const ZRUN_FILE_FORCE_MODULE: u32 = 1 << 0;
+pub const ZRUN_FILE_FORCE_SCRIPT: u32 = 1 << 1;
+pub const ZRUN_FILE_FORCE_TS: u32 = 1 << 2;
+pub const ZRUN_FILE_TS_STRIP_ONLY: u32 = 1 << 3;
+
+const max_script_bytes: std.Io.Limit = .limited(64 * 1024 * 1024);
+
 pub const ZRunEngine = struct {
     gpa: Allocator,
     io_threaded: std.Io.Threaded,
@@ -58,6 +69,8 @@ pub const ZRunEngine = struct {
     pending_throw: bool,
     features: u32,
     features_applied: bool,
+    force_ts: bool,
+    ts_strip_only: bool,
     callbacks: std.ArrayListUnmanaged(*CallbackEntry),
     externals: std.ArrayListUnmanaged(ExternalEntry),
 };
@@ -95,7 +108,7 @@ fn nativeBridge(
         engine.pending_throw = false;
         return error.JsThrow;
     }
-    return toJS(ret);
+    return toJS(ret).retain();
 }
 
 // ---------------------------------------------------------------------------
@@ -106,24 +119,22 @@ fn applyFeatureMask(engine: *ZRunEngine) void {
     if (engine.features_applied) return;
     engine.features_applied = true;
     const f = engine.features;
-    if ((f & (ZRUN_FEAT_YAML | ZRUN_FEAT_TOML | ZRUN_FEAT_CRYPTO | ZRUN_FEAT_ARGS | ZRUN_FEAT_VOCA)) ==
-        (ZRUN_FEAT_YAML | ZRUN_FEAT_TOML | ZRUN_FEAT_CRYPTO | ZRUN_FEAT_ARGS | ZRUN_FEAT_VOCA))
-    {
-        return;
-    }
     var buf: [256]u8 = undefined;
     var pos: usize = 0;
+    const bo = zrun.build_options;
     const checks = .{
-        .{ ZRUN_FEAT_YAML, "delete globalThis.YAML;" },
-        .{ ZRUN_FEAT_TOML, "delete globalThis.TOML;" },
-        .{ ZRUN_FEAT_CRYPTO, "delete globalThis.Crypto;" },
-        .{ ZRUN_FEAT_ARGS, "delete globalThis.ParseArgs;" },
-        .{ ZRUN_FEAT_VOCA, "delete globalThis.Voca;" },
+        .{ bo.enable_yaml, ZRUN_FEAT_YAML, "delete globalThis.YAML;" },
+        .{ bo.enable_toml, ZRUN_FEAT_TOML, "delete globalThis.TOML;" },
+        .{ bo.enable_crypto, ZRUN_FEAT_CRYPTO, "delete globalThis.Crypto;" },
+        .{ bo.enable_args, ZRUN_FEAT_ARGS, "delete globalThis.ParseArgs;" },
+        .{ bo.enable_voca, ZRUN_FEAT_VOCA, "delete globalThis.Voca;" },
     };
     inline for (checks) |entry| {
-        if ((f & entry[0]) == 0) {
-            @memcpy(buf[pos..][0..entry[1].len], entry[1]);
-            pos += entry[1].len;
+        if (comptime entry[0]) {
+            if ((f & entry[1]) == 0) {
+                @memcpy(buf[pos..][0..entry[2].len], entry[2]);
+                pos += entry[2].len;
+            }
         }
     }
     if (pos > 0) {
@@ -144,6 +155,8 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     engine.pending_throw = false;
     engine.features = features;
     engine.features_applied = false;
+    engine.force_ts = false;
+    engine.ts_strip_only = false;
     engine.callbacks = .empty;
     engine.externals = .empty;
 
@@ -194,13 +207,88 @@ pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
     gpa.destroy(engine);
 }
 
-pub export fn zrun_eval(
+pub export fn zrun_set_script_args(
+    engine: *ZRunEngine,
+    argv_ptrs: ?[*]const [*]const u8,
+    argv_lens: ?[*]const usize,
+    argc: usize,
+) callconv(.c) c_int {
+    const os_val = engine.interp.global_env.get("os") orelse return 0;
+    const arena = engine.interp.arena_state.allocator();
+    var args_arr = JSValue.newArray(arena) catch return 1;
+    if (argc > 0) {
+        const ptrs = argv_ptrs orelse return 1;
+        const lens = argv_lens orelse return 1;
+        for (0..argc) |i| {
+            const s = JSValue.newString(arena, ptrs[i][0..lens[i]]) catch return 1;
+            _ = args_arr.asArray().value.push(s) catch return 1;
+        }
+    }
+    os_val.asObject().value.set("args", args_arr) catch return 1;
+    return 0;
+}
+
+pub export fn zrun_set_engine_mode(engine: *ZRunEngine, mode: u8) callconv(.c) void {
+    // 0 = bytecode (default), 1 = ast/tree
+    engine.interp.compile_options.use_bytecode_vm = (mode == 0);
+}
+
+pub export fn zrun_set_disasm(engine: *ZRunEngine, enabled: bool) callconv(.c) void {
+    engine.interp.compile_options.disasm = enabled;
+}
+
+pub export fn zrun_set_console_colors(engine: *ZRunEngine, stdout_color: bool, stderr_color: bool) callconv(.c) void {
+    engine.interp.console_color = stdout_color;
+    engine.interp.console_error_color = stderr_color;
+}
+
+pub export fn zrun_set_ts_options(engine: *ZRunEngine, force_ts: bool, strip_only: bool) callconv(.c) void {
+    engine.force_ts = force_ts;
+    engine.ts_strip_only = strip_only;
+}
+
+pub export fn zrun_eval_preload(
+    engine: *ZRunEngine,
+    path_ptr: [*]const u8,
+    path_len: usize,
+) callconv(.c) c_int {
+    applyFeatureMask(engine);
+    const path = path_ptr[0..path_len];
+    const io = engine.io_threaded.io();
+    const arena = engine.interp.arena_state.allocator();
+    const raw_preload = std.Io.Dir.cwd().readFileAlloc(io, path, arena, max_script_bytes) catch |err| {
+        _ = engine.stderr_writer.interface.print("z-run: {t}: cannot open preload '{s}'\n", .{ err, path }) catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    };
+    var ts_diag: zrun.ts_strip.Diagnostic = .{};
+    const preload_src = zrun.ts_strip.maybeStripWithOptions(arena, path, raw_preload, .{
+        .force_ts = engine.force_ts,
+        .strip_only = engine.ts_strip_only,
+    }, &ts_diag) catch |err| {
+        _ = zrun.ts_strip.printError(&engine.stderr_writer.interface, path, err, ts_diag) catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    };
+    _ = engine.interp.runPreload(preload_src) catch |err| {
+        _ = engine.stdout_writer.interface.flush() catch {};
+        _ = zrun.printFailure(arena, &engine.stderr_writer.interface, err, engine.interp.pending_exception) catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    };
+    return 0;
+}
+
+pub export fn zrun_eval_ex(
     engine: *ZRunEngine,
     code_ptr: [*]const u8,
     code_len: usize,
-    is_ts: bool,
+    flags: u32,
 ) callconv(.c) c_int {
     applyFeatureMask(engine);
+    const is_ts = (flags & ZRUN_EVAL_TS) != 0 or engine.force_ts;
+    const print_result = (flags & ZRUN_EVAL_PRINT) != 0;
+    const strip_only = (flags & ZRUN_EVAL_TS_STRIP_ONLY) != 0 or engine.ts_strip_only;
     if (is_ts and (engine.features & ZRUN_FEAT_TS) == 0) {
         _ = engine.stderr_writer.interface.writeAll("Error: TypeScript support is disabled (features.ts = false)\n") catch {};
         _ = engine.stderr_writer.interface.flush() catch {};
@@ -210,7 +298,10 @@ pub export fn zrun_eval(
     const arena = engine.interp.arena_state.allocator();
     const source = if (is_ts) blk: {
         var diag: zrun.ts_strip.Diagnostic = .{};
-        break :blk zrun.ts_strip.maybeStripWithOptions(arena, "<eval>", raw, .{ .force_ts = true }, &diag) catch |err| {
+        break :blk zrun.ts_strip.maybeStripWithOptions(arena, "<eval>", raw, .{
+            .force_ts = true,
+            .strip_only = strip_only,
+        }, &diag) catch |err| {
             _ = engine.stdout_writer.interface.flush() catch {};
             _ = zrun.ts_strip.printError(&engine.stderr_writer.interface, "<eval>", err, diag) catch {};
             _ = engine.stderr_writer.interface.flush() catch {};
@@ -218,8 +309,93 @@ pub export fn zrun_eval(
         };
     } else raw;
 
-    _ = engine.interp.run(source) catch |err| {
+    const result = engine.interp.run(source) catch |err| {
         _ = engine.stdout_writer.interface.flush() catch {};
+        _ = zrun.printFailure(arena, &engine.stderr_writer.interface, err, engine.interp.pending_exception) catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    };
+
+    if (print_result and !result.isUndefined()) {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(arena);
+        zinterpreter.inspect.inspectWithOptions(arena, &buf, result, .{
+            .colors = engine.interp.console_color,
+            .quote_top_strings = true,
+        }) catch {};
+        _ = engine.stdout_writer.interface.writeAll(buf.items) catch {};
+        _ = engine.stdout_writer.interface.writeAll("\n") catch {};
+    }
+
+    _ = engine.stdout_writer.interface.flush() catch {};
+    _ = engine.stderr_writer.interface.flush() catch {};
+    return 0;
+}
+
+pub export fn zrun_eval(
+    engine: *ZRunEngine,
+    code_ptr: [*]const u8,
+    code_len: usize,
+    is_ts: bool,
+) callconv(.c) c_int {
+    return zrun_eval_ex(engine, code_ptr, code_len, if (is_ts) ZRUN_EVAL_TS else 0);
+}
+
+pub export fn zrun_eval_file_ex(
+    engine: *ZRunEngine,
+    path_ptr: [*]const u8,
+    path_len: usize,
+    flags: u32,
+) callconv(.c) c_int {
+    applyFeatureMask(engine);
+    const path = path_ptr[0..path_len];
+    const force_module = (flags & ZRUN_FILE_FORCE_MODULE) != 0;
+    const force_script = (flags & ZRUN_FILE_FORCE_SCRIPT) != 0;
+    const force_ts = (flags & ZRUN_FILE_FORCE_TS) != 0 or engine.force_ts;
+    const strip_only = (flags & ZRUN_FILE_TS_STRIP_ONLY) != 0 or engine.ts_strip_only;
+
+    if ((engine.features & ZRUN_FEAT_TS) == 0 and (force_ts or zrun.ts_strip.isTypeScriptPath(path))) {
+        _ = engine.stderr_writer.interface.writeAll("Error: TypeScript support is disabled (features.ts = false)\n") catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    }
+    const io = engine.io_threaded.io();
+    const arena = engine.interp.arena_state.allocator();
+
+    const script_source = std.Io.Dir.cwd().readFileAlloc(io, path, arena, max_script_bytes) catch |err| {
+        _ = engine.stderr_writer.interface.print("z-run: {t}: cannot open '{s}'\n", .{ err, path }) catch {};
+        _ = engine.stderr_writer.interface.flush() catch {};
+        return 1;
+    };
+
+    var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = force_ts, .ts_strip_only = strip_only };
+    engine.interp.setModuleLoader(zrun.loader(&loader_ctx));
+
+    const is_mts = std.mem.endsWith(u8, path, ".mts");
+    const exec_res = if (force_module or is_mts)
+        engine.interp.runModuleStrict(path)
+    else if (force_script) blk: {
+        var ts_diag: zrun.ts_strip.Diagnostic = .{};
+        const stripped = zrun.ts_strip.maybeStripWithOptions(arena, path, script_source, .{
+            .force_ts = force_ts,
+            .strip_only = strip_only,
+        }, &ts_diag) catch |err| {
+            _ = zrun.ts_strip.printError(&engine.stderr_writer.interface, path, err, ts_diag) catch {};
+            _ = engine.stderr_writer.interface.flush() catch {};
+            return 1;
+        };
+        break :blk engine.interp.runScriptFile(path, stripped);
+    } else engine.interp.runModule(path);
+
+    _ = exec_res catch |err| {
+        _ = engine.stdout_writer.interface.flush() catch {};
+        if (loader_ctx.last_ts_path) |ts_path| {
+            if (loader_ctx.last_ts_err) |ts_err| {
+                _ = zrun.ts_strip.printError(&engine.stderr_writer.interface, ts_path, ts_err, loader_ctx.last_ts_diag) catch {};
+                _ = engine.stderr_writer.interface.flush() catch {};
+                return 1;
+            }
+        }
         _ = zrun.printFailure(arena, &engine.stderr_writer.interface, err, engine.interp.pending_exception) catch {};
         _ = engine.stderr_writer.interface.flush() catch {};
         return 1;
@@ -235,29 +411,7 @@ pub export fn zrun_eval_file(
     path_ptr: [*]const u8,
     path_len: usize,
 ) callconv(.c) c_int {
-    applyFeatureMask(engine);
-    const path = path_ptr[0..path_len];
-    if ((engine.features & ZRUN_FEAT_TS) == 0 and zrun.ts_strip.isTypeScriptPath(path)) {
-        _ = engine.stderr_writer.interface.writeAll("Error: TypeScript support is disabled (features.ts = false)\n") catch {};
-        _ = engine.stderr_writer.interface.flush() catch {};
-        return 1;
-    }
-    const io = engine.io_threaded.io();
-    const arena = engine.interp.arena_state.allocator();
-
-    var loader_ctx = zrun.LoaderCtx{ .io = io };
-    engine.interp.setModuleLoader(zrun.loader(&loader_ctx));
-
-    _ = engine.interp.runModule(path) catch |err| {
-        _ = engine.stdout_writer.interface.flush() catch {};
-        _ = zrun.printFailure(arena, &engine.stderr_writer.interface, err, engine.interp.pending_exception) catch {};
-        _ = engine.stderr_writer.interface.flush() catch {};
-        return 1;
-    };
-
-    _ = engine.stdout_writer.interface.flush() catch {};
-    _ = engine.stderr_writer.interface.flush() catch {};
-    return 0;
+    return zrun_eval_file_ex(engine, path_ptr, path_len, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +448,82 @@ pub export fn zrun_new_function(
         .call = nativeBridge,
     }) catch return fromJS(JSValue.UNDEFINED);
     return fromJS(fn_val);
+}
+
+pub export fn zrun_new_constructor(
+    engine: *ZRunEngine,
+    name_ptr: [*]const u8,
+    name_len: usize,
+    arity: u16,
+    fn_ptr: ZRunNativeFn,
+    user_ctx: ?*anyopaque,
+) callconv(.c) ZRunValue {
+    const gpa = engine.gpa;
+    const arena = engine.interp.arena_state.allocator();
+    const name = arena.dupe(u8, name_ptr[0..name_len]) catch return fromJS(JSValue.UNDEFINED);
+
+    const entry = gpa.create(CallbackEntry) catch return fromJS(JSValue.UNDEFINED);
+    entry.* = .{
+        .engine = engine,
+        .fn_ptr = fn_ptr,
+        .user_ctx = user_ctx,
+    };
+    engine.callbacks.append(gpa, entry) catch {
+        gpa.destroy(entry);
+        return fromJS(JSValue.UNDEFINED);
+    };
+
+    const fn_val = JSValue.newFunction(arena, .{
+        .ctx = entry,
+        .name = name,
+        .arity = arity,
+        .call = nativeBridge,
+        .constructable = true,
+    }) catch return fromJS(JSValue.UNDEFINED);
+    return fromJS(fn_val);
+}
+
+pub export fn zrun_function_prototype(engine: *ZRunEngine, fn_val: ZRunValue) callconv(.c) ZRunValue {
+    const proto = engine.interp.functionPrototype(toJS(fn_val)) catch return fromJS(JSValue.UNDEFINED);
+    return fromJS(proto);
+}
+
+pub export fn zrun_set_prototype(engine: *ZRunEngine, obj: ZRunValue, proto: ZRunValue) callconv(.c) c_int {
+    const o = toJS(obj);
+    const p = toJS(proto);
+    if (o.tag() != .object or p.tag() != .object) return 1;
+    engine.interp.setOwnedPrototype(o, p) catch return 1;
+    return 0;
+}
+
+pub export fn zrun_get_global(
+    engine: *ZRunEngine,
+    name_ptr: [*]const u8,
+    name_len: usize,
+) callconv(.c) ZRunValue {
+    const val = engine.interp.global_env.get(name_ptr[0..name_len]) orelse return fromJS(JSValue.UNDEFINED);
+    return fromJS(val);
+}
+
+pub export fn zrun_call(
+    engine: *ZRunEngine,
+    fn_val: ZRunValue,
+    this_val: ZRunValue,
+    args: ?[*]const ZRunValue,
+    argc: usize,
+) callconv(.c) ZRunValue {
+    const js_args: []const JSValue = if (argc == 0)
+        &.{}
+    else blk: {
+        const ptr = args orelse return fromJS(JSValue.UNDEFINED);
+        const casted: [*]const JSValue = @ptrCast(ptr);
+        break :blk casted[0..argc];
+    };
+    const ret = engine.interp.callValue(toJS(fn_val), toJS(this_val), js_args, "<plugin>") catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(ret);
 }
 
 pub export fn zrun_define_global(
@@ -395,6 +625,56 @@ pub export fn zrun_val_is_array(v: ZRunValue) callconv(.c) bool {
     };
 }
 
+pub export fn zrun_val_is_function(v: ZRunValue) callconv(.c) bool {
+    return switch (toJS(v).unpack()) {
+        .function => true,
+        .proxy => |box| zrun_val_is_function(fromJS(box.value.target)),
+        else => false,
+    };
+}
+
+pub export fn zrun_val_is_regex(v: ZRunValue) callconv(.c) bool {
+    return toJS(v).tag() == .regex;
+}
+
+pub export fn zrun_regex_source(engine: *ZRunEngine, v: ZRunValue, out_len: *usize) callconv(.c) ?[*]const u8 {
+    const js = toJS(v);
+    if (js.tag() != .regex) return null;
+    const src = engine.interp.regexState(js).source;
+    out_len.* = src.len;
+    return src.ptr;
+}
+
+pub export fn zrun_to_string(engine: *ZRunEngine, v: ZRunValue) callconv(.c) ZRunValue {
+    const js = toJS(v);
+    if (js.isString()) return v;
+    const arena = engine.interp.arena_state.allocator();
+    const s = engine.interp.toDisplayStringJS(arena, js) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const out = engine.interp.gcNewString(s) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(out);
+}
+
+pub export fn zrun_to_number(engine: *ZRunEngine, v: ZRunValue) callconv(.c) f64 {
+    return engine.interp.toNumberJS(toJS(v)) catch {
+        engine.pending_throw = true;
+        return std.math.nan(f64);
+    };
+}
+
+pub export fn zrun_to_bool(v: ZRunValue) callconv(.c) bool {
+    return toJS(v).toBoolean();
+}
+
+pub export fn zrun_has_exception(engine: *ZRunEngine) callconv(.c) bool {
+    return engine.pending_throw or engine.interp.pending_exception != null;
+}
+
 // ---------------------------------------------------------------------------
 // Objects & Arrays (Plugin C-ABI v1)
 // ---------------------------------------------------------------------------
@@ -414,11 +694,16 @@ pub export fn zrun_set_prop(
     key_len: usize,
     val: ZRunValue,
 ) callconv(.c) c_int {
-    return switch (toJS(obj).unpack()) {
+    const arena = engine.interp.arena_state.allocator();
+    const key = arena.dupe(u8, key_ptr[0..key_len]) catch return 1;
+    const target = toJS(obj);
+    return switch (target.unpack()) {
         .object => |box| blk: {
-            const arena = engine.interp.arena_state.allocator();
-            const key = arena.dupe(u8, key_ptr[0..key_len]) catch break :blk 1;
-            box.value.set(key, toJS(val)) catch break :blk 1;
+            box.value.set(key, toJS(val).retain()) catch break :blk 1;
+            break :blk 0;
+        },
+        .function => blk: {
+            engine.interp.setPropertyOnValue(target, key, toJS(val)) catch break :blk 1;
             break :blk 0;
         },
         else => 1,
@@ -426,13 +711,19 @@ pub export fn zrun_set_prop(
 }
 
 pub export fn zrun_get_prop(
-    _: *ZRunEngine,
+    engine: *ZRunEngine,
     obj: ZRunValue,
     key_ptr: [*]const u8,
     key_len: usize,
 ) callconv(.c) ZRunValue {
-    return switch (toJS(obj).unpack()) {
-        .object => |box| fromJS(box.value.get(key_ptr[0..key_len]) orelse JSValue.UNDEFINED),
+    const key = key_ptr[0..key_len];
+    const target = toJS(obj);
+    return switch (target.unpack()) {
+        .object => |box| fromJS(box.value.get(key) orelse JSValue.UNDEFINED),
+        .function => blk: {
+            const v = engine.interp.getProperty(target, key) catch break :blk fromJS(JSValue.UNDEFINED);
+            break :blk fromJS(v);
+        },
         else => fromJS(JSValue.UNDEFINED),
     };
 }
@@ -484,7 +775,7 @@ pub export fn zrun_array_get(arr: ZRunValue, index: usize) callconv(.c) ZRunValu
 pub export fn zrun_array_push(_: *ZRunEngine, arr: ZRunValue, val: ZRunValue) callconv(.c) c_int {
     return switch (toJS(arr).unpack()) {
         .array => |box| blk: {
-            _ = box.value.push(toJS(val)) catch break :blk 1;
+            _ = box.value.push(toJS(val).retain()) catch break :blk 1;
             break :blk 0;
         },
         else => 1,
@@ -646,4 +937,25 @@ pub export fn zrun_throw_range_error(engine: *ZRunEngine, msg_ptr: [*]const u8, 
 
 pub export fn zrun_throw_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue {
     return throwKind(engine, .generic, msg_ptr, msg_len);
+}
+
+pub export fn zrun_new_error_object(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue {
+    const obj = engine.interp.gcNewObject() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    if (engine.interp.protos.@"error".tag() == .object) {
+        engine.interp.setOwnedPrototype(obj, engine.interp.protos.@"error") catch {};
+    }
+    const name_s = engine.interp.gcNewString("Error") catch return fromJS(JSValue.UNDEFINED);
+    const msg_s = engine.interp.gcNewString(msg_ptr[0..msg_len]) catch return fromJS(JSValue.UNDEFINED);
+    obj.asObject().value.set("name", name_s) catch {};
+    obj.asObject().value.set("message", msg_s) catch {};
+    return fromJS(obj);
+}
+
+pub export fn zrun_throw_value(engine: *ZRunEngine, val: ZRunValue) callconv(.c) ZRunValue {
+    _ = engine.interp.throwValue(toJS(val).retain()) catch {};
+    engine.pending_throw = true;
+    return fromJS(JSValue.UNDEFINED);
 }

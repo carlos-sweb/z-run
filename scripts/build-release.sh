@@ -1,56 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Cross-compiles z-run CLI binaries, full static SDKs (libzrun.a), AND minimal
-# core SDKs (libzrun-core.a for plugins) locally on this machine for all 7
-# supported Zig 0.17 targets. Nothing is compiled on GitHub Actions — upload the
-# generated dist/ artifacts directly with `gh release create`.
+# Single-pass modular release builder for z-run.
+#
+# 1. Copies/downloads the single unified all-targets archive from each library
+#    repo (libzregex, libzyaml, libztoml, libzvoca, libzargs, libzcrypto).
+# 2. Compiles z-interpreter ONCE per target into `libzrun-core.a` (7 POSIX
+#    targets) and `libzrun-core.so` (3 Linux GNU targets) + `libzregex-stub`.
+# 3. Links the `z-run` CLI binary in ~3s per target against `libzrun-core` +
+#    `libzregex` + all 5 plugins (both static `.a` and Linux dynamic `.so`).
+# 4. Packages ONE unified all-in-one SDK archive `zrun-sdk-v<VERSION>.tar.gz`
+#    containing ALL 7 `.a` targets + ALL 3 Linux `.so` targets (`lib/<target>/`)
+#    for instant native AND cross-compilation builds!
 #
 # Usage:
 #   cd ~/z-run && bash scripts/build-release.sh
 
-VERSION="$(grep 'pub const version' src/zrun.zig | sed -E 's/.*"([^"]+)".*/\1/')"
+VERSION="$(grep 'pub const version' src/version.zig | sed -E 's/.*"([^"]+)".*/\1/')"
 TAG="v${VERSION}"
 DIST_DIR="dist/${TAG}"
 
 ZREGEX_VERSION="${ZREGEX_VERSION:-1.0.1}"
-ZREGEX_LOCAL_DIST="${ZREGEX_LOCAL_DIST:-../z-regex/dist/v${ZREGEX_VERSION}}"
-ZREGEX_CACHE_ROOT="${HOME}/.z-run/cache/zregex-v${ZREGEX_VERSION}"
 
-resolve_zregex_sdk() {
-  local target="$1"
-  if [ "${ZRUN_REGEX_FROM_SOURCE:-0}" = "1" ]; then
-    return 1
-  fi
-  local dest="${ZREGEX_CACHE_ROOT}/${target}"
-  local local_tar="${ZREGEX_LOCAL_DIST}/libzregex-${target}.tar.gz"
-  if [ -f "${local_tar}" ]; then
-    rm -rf "${dest}"
-    mkdir -p "${dest}"
-    tar -xzf "${local_tar}" -C "${dest}"
-    printf '%s' "${dest}"
-    return 0
-  fi
-  if [ -f "${dest}/lib/libzregex.a" ] && [ -f "${dest}/sdk/zregex_sdk.zig" ]; then
-    printf '%s' "${dest}"
-    return 0
-  fi
-  local url="https://github.com/carlos-sweb/z-regex/releases/download/v${ZREGEX_VERSION}/libzregex-${target}.tar.gz"
-  local tmp_tar="${ZREGEX_CACHE_ROOT}/libzregex-${target}.tar.gz"
-  mkdir -p "${ZREGEX_CACHE_ROOT}"
-  if curl -fsSL -o "${tmp_tar}" "${url}"; then
-    rm -rf "${dest}"
-    mkdir -p "${dest}"
-    tar -xzf "${tmp_tar}" -C "${dest}"
-    rm -f "${tmp_tar}"
-    printf '%s' "${dest}"
-    return 0
-  fi
-  return 1
-}
+PLUGIN_SPECS=(
+  "z-regex:v${ZREGEX_VERSION}:libzregex"
+  "z-yaml:v0.3.4:libzyaml"
+  "z-toml:v0.3.4:libztoml"
+  "z-voca:v0.3.0:libzvoca"
+  "z-args:v0.3.0:libzargs"
+  "z-crypto:v0.2.0:libzcrypto"
+)
 
-# All 64-bit POSIX targets supported by Zig 0.17 std.Io.fiber + z-run
-# (static musl on Linux so binaries and .a run on any distro regardless of glibc).
 TARGETS=(
   "x86_64-linux-musl"
   "aarch64-linux-musl"
@@ -61,109 +41,199 @@ TARGETS=(
   "aarch64-freebsd"
 )
 
+DYNAMIC_TARGETS=(
+  "x86_64-linux-gnu"
+  "aarch64-linux-gnu"
+  "riscv64-linux-gnu"
+)
+
+fetch_unified_lib() {
+  local repo_dir="$1"
+  local tag="$2"
+  local libbase="$3"
+  local dest="$4"
+  local archive="${libbase}-${tag}.tar.gz"
+  local local_path="../${repo_dir}/dist/${tag}/${archive}"
+  if [ -f "${local_path}" ]; then
+    echo "--> Copying ${local_path}..."
+    tar -xzf "${local_path}" -C "${dest}"
+    return 0
+  fi
+  local url="https://github.com/carlos-sweb/${repo_dir}/releases/download/${tag}/${archive}"
+  local tmp_file="${dest}/.tmp-${archive}"
+  echo "--> Downloading ${url}..."
+  if curl -fsSL -o "${tmp_file}" "${url}"; then
+    tar -xzf "${tmp_file}" -C "${dest}"
+    rm -f "${tmp_file}"
+    return 0
+  fi
+  echo "    ERROR: missing ${archive}" >&2
+  return 1
+}
+
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
-echo "=== Building z-run ${TAG} locally (${#TARGETS[@]} targets: CLI + libzrun.a + libzrun-core.a, ReleaseFast) ==="
+TOTAL_START=$SECONDS
+fmt_dur() {
+  local s="$1"
+  printf '%dm%02ds' $((s / 60)) $((s % 60))
+}
+
+SDK_STAGE="${DIST_DIR}/stage-zrun-sdk"
+rm -rf "${SDK_STAGE}"
+mkdir -p "${SDK_STAGE}/lib" "${SDK_STAGE}/sdk" "${SDK_STAGE}/include"
+
+echo "=== Step 1: Collecting all 6 precompiled unified libraries (.a + .so, all targets) ==="
+t0=$SECONDS
+for spec in "${PLUGIN_SPECS[@]}"; do
+  IFS=':' read -r repo tag libbase <<< "${spec}"
+  fetch_unified_lib "${repo}" "${tag}" "${libbase}" "${SDK_STAGE}"
+done
+echo "    Step 1 done in $(fmt_dur $((SECONDS - t0)))"
+
+# Prepare per-target zregex SDK prefix expected by `-Dregex-sdk-dir`
+REGEX_PREFIX="${DIST_DIR}/stage-regex-prefix"
+rm -rf "${REGEX_PREFIX}"
+mkdir -p "${REGEX_PREFIX}/sdk" "${REGEX_PREFIX}/lib"
+cp -a "${SDK_STAGE}/sdk/zregex_sdk.zig" "${REGEX_PREFIX}/sdk/"
 
 BUILT_CLI=()
 FAILED_CLI=()
-BUILT_SDK=()
-FAILED_SDK=()
 BUILT_CORE=()
 FAILED_CORE=()
+BUILT_DYN=()
+FAILED_DYN=()
 
+echo ""
+echo "=== Step 2: Building libzrun-core.a (1x per target) + linking modular z-run CLI ==="
 for target in "${TARGETS[@]}"; do
   echo ""
-  REGEX_EXTRA_ARGS=()
-  if REGEX_DIR="$(resolve_zregex_sdk "${target}")"; then
-    echo "--> [${target}] Using precompiled libzregex.a (${REGEX_DIR})"
-    REGEX_EXTRA_ARGS=("-Dregex-sdk-dir=${REGEX_DIR}")
-  else
-    echo "--> [${target}] Precompiled libzregex.a not found; compiling z-regex from source"
-  fi
+  cp -f "${SDK_STAGE}/lib/${target}/libzregex.a" "${REGEX_PREFIX}/lib/libzregex.a"
 
-  echo "--> [${target}] Building CLI binary..."
-  CLI_PREFIX="${DIST_DIR}/stage-cli-${target}"
-  if zig build install \
-      -Dtarget="${target}" \
-      -Doptimize=ReleaseFast \
-      "${REGEX_EXTRA_ARGS[@]}" \
-      --prefix "${CLI_PREFIX}"; then
-    ARCHIVE="${DIST_DIR}/z-run-${target}.tar.gz"
-    tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run
-    SIZE="$(du -h "${ARCHIVE}" | awk '{print $1}')"
-    echo "    OK: ${ARCHIVE} (${SIZE})"
-    BUILT_CLI+=("${target}")
-  else
-    echo "    FAIL (CLI): ${target}"
-    FAILED_CLI+=("${target}")
-  fi
-  rm -rf "${CLI_PREFIX}"
-
-  echo "--> [${target}] Building full static SDK (libzrun.a + zrun_sdk.zig + zrun.h)..."
-  SDK_PREFIX="${DIST_DIR}/stage-sdk-${target}"
-  if zig build lib \
-      -Dlinkage=static \
-      -Dtarget="${target}" \
-      -Doptimize=ReleaseFast \
-      "${REGEX_EXTRA_ARGS[@]}" \
-      --prefix "${SDK_PREFIX}"; then
-    SDK_ARCHIVE="${DIST_DIR}/libzrun-${target}.tar.gz"
-    tar -czf "${SDK_ARCHIVE}" -C "${SDK_PREFIX}" lib/libzrun.a sdk/zrun_sdk.zig include/zrun.h
-    SDK_SIZE="$(du -h "${SDK_ARCHIVE}" | awk '{print $1}')"
-    echo "    OK: ${SDK_ARCHIVE} (${SDK_SIZE})"
-    BUILT_SDK+=("${target}")
-  else
-    echo "    FAIL (SDK): ${target}"
-    FAILED_SDK+=("${target}")
-  fi
-  rm -rf "${SDK_PREFIX}"
-
-  echo "--> [${target}] Building minimal core SDK (libzrun-core.a + zrun_sdk.zig + zrun.h)..."
   CORE_PREFIX="${DIST_DIR}/stage-core-${target}"
+  CLI_PREFIX="${DIST_DIR}/stage-cli-${target}"
+  rm -rf "${CORE_PREFIX}" "${CLI_PREFIX}"
+
+  echo "--> [${target}] Building libzrun-core.a + libzregex-stub.a..."
+  t0=$SECONDS
   if zig build lib-core \
       -Dlinkage=static \
       -Dtarget="${target}" \
       -Doptimize=ReleaseFast \
-      "${REGEX_EXTRA_ARGS[@]}" \
+      -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
       --prefix "${CORE_PREFIX}"; then
-    CORE_ARCHIVE="${DIST_DIR}/libzrun-core-${target}.tar.gz"
-    tar -czf "${CORE_ARCHIVE}" -C "${CORE_PREFIX}" lib/libzrun-core.a sdk/zrun_sdk.zig include/zrun.h
-    CORE_SIZE="$(du -h "${CORE_ARCHIVE}" | awk '{print $1}')"
-    echo "    OK: ${CORE_ARCHIVE} (${CORE_SIZE})"
+    echo "    OK core.a ($(fmt_dur $((SECONDS - t0))))"
+    mkdir -p "${SDK_STAGE}/lib/${target}"
+    cp -a "${CORE_PREFIX}/lib/libzrun-core.a" "${SDK_STAGE}/lib/${target}/"
+    cp -a "${CORE_PREFIX}/lib/libzregex-stub.a" "${SDK_STAGE}/lib/${target}/"
+    cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
+    cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
     BUILT_CORE+=("${target}")
+
+    echo "--> [${target}] Linking modular z-run CLI..."
+    t1=$SECONDS
+    if zig build install \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dlinkage=static \
+        -Dcore-lib-dir="$(pwd)/${SDK_STAGE}/lib/${target}" \
+        -Dplugins-dir="$(pwd)/${SDK_STAGE}/lib/${target}" \
+        --prefix "${CLI_PREFIX}"; then
+      ARCHIVE="${DIST_DIR}/z-run-${target}.tar.gz"
+      tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run
+      echo "    OK: ${ARCHIVE} ($(du -h "${ARCHIVE}" | awk '{print $1}'), $(fmt_dur $((SECONDS - t1))))"
+      BUILT_CLI+=("${target}")
+    else
+      echo "    FAIL (CLI link): ${target}"
+      FAILED_CLI+=("${target}")
+    fi
   else
     echo "    FAIL (CORE): ${target}"
     FAILED_CORE+=("${target}")
+    FAILED_CLI+=("${target}")
   fi
-  rm -rf "${CORE_PREFIX}"
+
+  rm -rf "${CORE_PREFIX}" "${CLI_PREFIX}"
 done
+
+echo ""
+echo "=== Step 3: Building libzrun-core.so (3 Linux GNU targets) + linking dynamic z-run CLI ==="
+for target in "${DYNAMIC_TARGETS[@]}"; do
+  echo ""
+  musl_target="${target/-linux-gnu/-linux-musl}"
+  cp -f "${SDK_STAGE}/lib/${musl_target}/libzregex.a" "${REGEX_PREFIX}/lib/libzregex.a"
+
+  DYN_CORE_PREFIX="${DIST_DIR}/stage-dyn-core-${target}"
+  DYN_CLI_PREFIX="${DIST_DIR}/stage-dyn-cli-${target}"
+  rm -rf "${DYN_CORE_PREFIX}" "${DYN_CLI_PREFIX}"
+
+  echo "--> [${target}] Building libzrun-core.so + libzregex-stub.so..."
+  t0=$SECONDS
+  if zig build lib-core \
+      -Dlinkage=dynamic \
+      -Dtarget="${target}" \
+      -Doptimize=ReleaseFast \
+      -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
+      --prefix "${DYN_CORE_PREFIX}"; then
+    echo "    OK core.so ($(fmt_dur $((SECONDS - t0))))"
+    mkdir -p "${SDK_STAGE}/lib/${target}"
+    cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
+    cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
+    BUILT_DYN+=("core:${target}")
+
+    echo "--> [${target}] Linking dynamic z-run CLI..."
+    t1=$SECONDS
+    if zig build install \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dlinkage=dynamic \
+        -Dcore-lib-dir="$(pwd)/${SDK_STAGE}/lib/${target}" \
+        -Dplugins-dir="$(pwd)/${SDK_STAGE}/lib/${target}" \
+        --prefix "${DYN_CLI_PREFIX}"; then
+      mkdir -p "${DYN_CLI_PREFIX}/lib"
+      cp -a "${SDK_STAGE}/lib/${target}"/libz*.so* "${DYN_CLI_PREFIX}/lib/"
+      DYN_CLI_ARCHIVE="${DIST_DIR}/z-run-${target}-shared.tar.gz"
+      tar -czf "${DYN_CLI_ARCHIVE}" -C "${DYN_CLI_PREFIX}" bin/z-run lib
+      echo "    OK: ${DYN_CLI_ARCHIVE} ($(du -h "${DYN_CLI_ARCHIVE}" | awk '{print $1}'), $(fmt_dur $((SECONDS - t1))))"
+      BUILT_DYN+=("cli:${target}")
+    else
+      echo "    FAIL (DYN CLI link): ${target}"
+      FAILED_DYN+=("cli:${target}")
+    fi
+  else
+    echo "    FAIL (DYN CORE): ${target}"
+    FAILED_DYN+=("core:${target}")
+  fi
+
+  rm -rf "${DYN_CORE_PREFIX}" "${DYN_CLI_PREFIX}"
+done
+
+rm -rf "${REGEX_PREFIX}"
+
+echo ""
+echo "=== Step 4: Packaging ONE unified all-in-one SDK archive (all 7 .a + 3 .so targets) ==="
+UNIFIED_SDK="${DIST_DIR}/zrun-sdk-${TAG}.tar.gz"
+tar -czf "${UNIFIED_SDK}" -C "${SDK_STAGE}" sdk include lib
+echo "    OK: ${UNIFIED_SDK} ($(du -h "${UNIFIED_SDK}" | awk '{print $1}'))"
+rm -rf "${SDK_STAGE}"
 
 echo ""
 echo "=== Generating SHA256SUMS.txt ==="
 (
   cd "$DIST_DIR"
-  sha256sum z-run-*.tar.gz libzrun-*.tar.gz > SHA256SUMS.txt
+  sha256sum z-run-*.tar.gz "zrun-sdk-${TAG}.tar.gz" > SHA256SUMS.txt
 )
 cat "${DIST_DIR}/SHA256SUMS.txt"
 
 echo ""
 echo "=== Summary ==="
-echo "CLI Built  (${#BUILT_CLI[@]}): ${BUILT_CLI[*]}"
-if [ "${#FAILED_CLI[@]}" -gt 0 ]; then
-  echo "CLI Failed (${#FAILED_CLI[@]}): ${FAILED_CLI[*]}"
+echo "Core .a Built (${#BUILT_CORE[@]}): ${BUILT_CORE[*]:-none}"
+echo "CLI  .a Built (${#BUILT_CLI[@]}): ${BUILT_CLI[*]:-none}"
+echo "Dyn .so Built (${#BUILT_DYN[@]}): ${BUILT_DYN[*]:-none}"
+echo "Unified SDK: ${UNIFIED_SDK}"
+echo "Total elapsed: $(fmt_dur $((SECONDS - TOTAL_START)))"
+if [ ${#FAILED_CLI[@]} -gt 0 ] || [ ${#FAILED_CORE[@]} -gt 0 ] || [ ${#FAILED_DYN[@]} -gt 0 ]; then
+  echo "Failed CLI: ${FAILED_CLI[*]:-none} | Core: ${FAILED_CORE[*]:-none} | Dyn: ${FAILED_DYN[*]:-none}"
+  exit 1
 fi
-echo "SDK Built  (${#BUILT_SDK[@]}): ${BUILT_SDK[*]}"
-if [ "${#FAILED_SDK[@]}" -gt 0 ]; then
-  echo "SDK Failed (${#FAILED_SDK[@]}): ${FAILED_SDK[*]}"
-fi
-echo "Core Built (${#BUILT_CORE[@]}): ${BUILT_CORE[*]}"
-if [ "${#FAILED_CORE[@]}" -gt 0 ]; then
-  echo "Core Failed (${#FAILED_CORE[@]}): ${FAILED_CORE[*]}"
-fi
-
-echo ""
-echo "To publish to GitHub Releases (no CI build):"
-echo "  gh release create ${TAG} ${DIST_DIR}/z-run-*.tar.gz ${DIST_DIR}/libzrun-*.tar.gz ${DIST_DIR}/SHA256SUMS.txt \\"
-echo "    --title \"z-run ${TAG}\" --generate-notes"

@@ -43,6 +43,10 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const enable_regex = b.option(bool, "regex", "Enable RegExp engine via z-regex (default true; false uses lightweight stub saving ~1.6 MB)") orelse true;
     const regex_sdk_dir = b.option([]const u8, "regex-sdk-dir", "Path to precompiled z-regex prefix containing lib/libzregex.a and sdk/zregex_sdk.zig");
+    const core_lib_dir = b.option([]const u8, "core-lib-dir", "Link z-run CLI against precompiled libzrun-core (.a/.so) in this directory (~3s build)");
+    const plugins_dir = b.option([]const u8, "plugins-dir", "Directory containing precompiled plugin libraries (libzyaml/libztoml/libzvoca/libzargs/libzcrypto); defaults to core-lib-dir") orelse core_lib_dir;
+    const LibLinkage = enum { static, dynamic, both };
+    const lib_linkage = b.option(LibLinkage, "linkage", "Library linkage: static (default), dynamic, or both") orelse .static;
     const regex_lib_lp: ?std.Build.LazyPath = if (enable_regex)
         if (regex_sdk_dir) |dir|
             .{ .cwd_relative = b.fmt("{s}/lib/libzregex.a", .{dir}) }
@@ -159,22 +163,91 @@ pub fn build(b: *std.Build) void {
     // Strip DWARF debug tables in Release modes (Debug keeps full stack traces).
     const strip_release = optimize != .debug;
 
-    // The z-run executable.
-    const exe_module = b.createModule(.{
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip_release,
-    });
-    exe_module.addImport("zrun", zrun_module);
-    exe_module.addImport("zinterpreter", zinterpreter_module);
-    exe_module.addImport("zvalue", zvalue_module);
-    if (regex_lib_lp) |lp| exe_module.addObjectFile(lp);
-    const exe = b.addExecutable(.{
-        .name = "z-run",
-        .root_module = exe_module,
-    });
-    b.installArtifact(exe);
+    // The z-run executable:
+    // - Modular mode (`-Dcore-lib-dir=<dir>`): compiles only `main_modular.zig`
+    //   and links precompiled `libzrun-core` + enabled plugins (`.a` or `.so`)
+    //   in ~3 seconds without recompiling `z-interpreter`.
+    // - Source mode (default): compiles from source (used by `zig build test`).
+    if (core_lib_dir) |core_dir| {
+        const use_dynamic = (lib_linkage == .dynamic);
+        const ext = if (use_dynamic) "so" else "a";
+        const pdir = plugins_dir orelse core_dir;
+
+        const zrun_sdk_mod = b.createModule(.{
+            .root_source_file = b.path("sdk/zrun_sdk.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+
+        const exe_module = b.createModule(.{
+            .root_source_file = b.path("src/main_modular.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = strip_release,
+            .link_libc = use_dynamic,
+        });
+        exe_module.addImport("zrun_sdk", zrun_sdk_mod);
+        exe_module.addImport("build_options", build_options_module);
+        exe_module.addImport("zargs", zargs_dep.module("zargs"));
+        if (enable_ts) {
+            if (b.lazyDependency("zts", .{ .target = target, .optimize = optimize })) |zts_dep| {
+                exe_module.addImport("zts", zts_dep.module("zts"));
+            }
+        }
+
+        if (use_dynamic) {
+            exe_module.addLibraryPath(.{ .cwd_relative = core_dir });
+            if (!std.mem.eql(u8, pdir, core_dir)) {
+                exe_module.addLibraryPath(.{ .cwd_relative = pdir });
+            }
+            exe_module.linkSystemLibrary("zrun-core", .{});
+            if (enable_regex) {
+                exe_module.linkSystemLibrary("zregex", .{ .needed = true });
+            } else {
+                exe_module.linkSystemLibrary("zregex-stub", .{ .needed = true });
+            }
+            if (enable_yaml) exe_module.linkSystemLibrary("zyaml", .{});
+            if (enable_toml) exe_module.linkSystemLibrary("ztoml", .{});
+            if (enable_voca) exe_module.linkSystemLibrary("zvoca", .{});
+            if (enable_args) exe_module.linkSystemLibrary("zargs", .{});
+            if (enable_crypto) exe_module.linkSystemLibrary("zcrypto", .{});
+            exe_module.addRPathSpecial("$ORIGIN/../lib");
+        } else {
+            exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzrun-core.{s}", .{ core_dir, ext }) });
+            if (enable_regex) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzregex.{s}", .{ pdir, ext }) });
+            } else {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzregex-stub.{s}", .{ core_dir, ext }) });
+            }
+            if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzyaml.{s}", .{ pdir, ext }) });
+            if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libztoml.{s}", .{ pdir, ext }) });
+            if (enable_voca) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzvoca.{s}", .{ pdir, ext }) });
+            if (enable_args) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzargs.{s}", .{ pdir, ext }) });
+            if (enable_crypto) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzcrypto.{s}", .{ pdir, ext }) });
+        }
+
+        const exe = b.addExecutable(.{
+            .name = "z-run",
+            .root_module = exe_module,
+        });
+        b.installArtifact(exe);
+    } else {
+        const exe_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .strip = strip_release,
+        });
+        exe_module.addImport("zrun", zrun_module);
+        exe_module.addImport("zinterpreter", zinterpreter_module);
+        exe_module.addImport("zvalue", zvalue_module);
+        if (regex_lib_lp) |lp| exe_module.addObjectFile(lp);
+        const exe = b.addExecutable(.{
+            .name = "z-run",
+            .root_module = exe_module,
+        });
+        b.installArtifact(exe);
+    }
 
     // Self-contained binary: `zig build -Dscript=file.js [-Dname=app]` bakes
     // the script into a standalone executable (engine + script), separate
@@ -249,8 +322,6 @@ pub fn build(b: *std.Build) void {
     // -Dlinkage=dynamic:          builds `zig-out/lib/libzrun.so` (or .dylib)
     // -Dlinkage=both:             builds both `.a` and `.so`
     // Strips DWARF in Release modes for compact artifacts and fast linking.
-    const LibLinkage = enum { static, dynamic, both };
-    const lib_linkage = b.option(LibLinkage, "linkage", "Library linkage for `zig build lib`: static (default), dynamic, or both") orelse .static;
     const strip_lib = strip_release;
 
     const lib_step = b.step("lib", "Build precompiled libzrun (.a default, or -Dlinkage=dynamic|both) + SDK + C header");
@@ -388,22 +459,31 @@ pub fn build(b: *std.Build) void {
             core_c_api_mod.addImport("zinterpreter", core_interp_mod);
             core_c_api_mod.addImport("zvalue", zvalue_module);
 
+            // Keep libzrun-core.a decoupled from libzregex.a so consumers choose
+            // libzregex.a (regex=true) or libzregex-stub.a (~2 KB, regex=false)
+            // at link time without recompiling libzrun-core.
             const core_static = b.addLibrary(.{
                 .name = "zrun-core",
                 .root_module = core_c_api_mod,
                 .linkage = .static,
             });
-            if (regex_lib_lp) |lp| {
-                const merged_core = mergeStaticArchives(b, core_static.getEmittedBin(), lp, "libzrun-core.a");
-                const install_merged_core = b.addInstallLibFile(merged_core, "libzrun-core.a");
-                const install_core_hdr = b.addInstallHeaderFile(b.path("include/zrun.h"), "zrun.h");
-                lib_core_step.dependOn(&install_merged_core.step);
-                lib_core_step.dependOn(&install_core_hdr.step);
-            } else {
-                core_static.installHeader(b.path("include/zrun.h"), "zrun.h");
-                const install_core_static = b.addInstallArtifact(core_static, .{});
-                lib_core_step.dependOn(&install_core_static.step);
-            }
+            core_static.installHeader(b.path("include/zrun.h"), "zrun.h");
+            const install_core_static = b.addInstallArtifact(core_static, .{});
+            lib_core_step.dependOn(&install_core_static.step);
+
+            const stub_static = b.addLibrary(.{
+                .name = "zregex-stub",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/zregex_stub_abi.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_stub_static = b.addInstallArtifact(stub_static, .{});
+            lib_core_step.dependOn(&install_stub_static.step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -417,8 +497,9 @@ pub fn build(b: *std.Build) void {
             core_c_api_dyn.addImport("zrun", core_zrun_mod);
             core_c_api_dyn.addImport("zinterpreter", core_interp_mod);
             core_c_api_dyn.addImport("zvalue", zvalue_module);
-            if (regex_lib_lp) |lp| core_c_api_dyn.addObjectFile(lp);
 
+            // Keep libzrun-core.so decoupled from libzregex.so so executables
+            // link libzregex.so (regex=true) or libzregex-stub.so (regex=false).
             const core_shared = b.addLibrary(.{
                 .name = "zrun-core",
                 .root_module = core_c_api_dyn,
@@ -427,6 +508,21 @@ pub fn build(b: *std.Build) void {
             core_shared.installHeader(b.path("include/zrun.h"), "zrun.h");
             const install_core_shared = b.addInstallArtifact(core_shared, .{});
             lib_core_step.dependOn(&install_core_shared.step);
+
+            const stub_shared = b.addLibrary(.{
+                .name = "zregex-stub",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/zregex_stub_abi.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_stub_shared = b.addInstallArtifact(stub_shared, .{});
+            lib_core_step.dependOn(&install_stub_shared.step);
         }
     }
 

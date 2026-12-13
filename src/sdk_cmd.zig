@@ -1,25 +1,26 @@
-//! `z-run sdk`: project scaffolding, SDK download (with SHA256 verification),
-//! and fast-build workflow (`z-run sdk init`, `z-run sdk build`, `z-run sdk build run`,
-//! `z-run sdk run`, `z-run sdk update`).
+//! `z-run sdk`: project scaffolding, modular SDK + plugin download (with SHA256
+//! verification), and fast-build workflow (`z-run sdk init`, `z-run sdk build`,
+//! `z-run sdk build run`, `z-run sdk run`, `z-run sdk update`).
 const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
-const zrun_version = @import("zrun.zig").version;
+const zrun_version = @import("version.zig").version;
 
 pub const usage_text =
     \\usage: z-run sdk <command> [options]
     \\
     \\commands:
-    \\  init [name]     Scaffold zrun.toml, main.zig, app.js and download libzrun.a
+    \\  init [name]     Scaffold zrun.toml, main.zig, app.js and download libzrun-core.a
     \\  build [run]     Build the native binary from zrun.toml (~3s in ReleaseFast)
     \\  run             Alias for `z-run sdk build run`
     \\  update          Update zrun-sdk/ to the latest (or --version <tag>) release
     \\
     \\init options:
     \\  --ts            Create app.ts instead of app.js
+    \\  --full          Use monolithic libzrun.a instead of modular libzrun-core.a + plugins
     \\  --version <ver> Pin a specific SDK version (default: current z-run version)
-    \\  --no-download   Skip downloading libzrun.a (offline / local build)
+    \\  --no-download   Skip downloading SDK archive (offline / local build)
     \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, app.js)
     \\
     \\build / run options:
@@ -28,24 +29,60 @@ pub const usage_text =
     \\
 ;
 
+pub const PluginSpec = struct {
+    feature: []const u8,
+    repo: []const u8,
+    tag: []const u8,
+    lib_name: []const u8,
+    init_symbol: []const u8,
+};
+
+pub const official_plugins = [_]PluginSpec{
+    .{ .feature = "yaml", .repo = "carlos-sweb/z-yaml", .tag = "v0.3.4", .lib_name = "libzyaml", .init_symbol = "zrun_plugin_yaml_init" },
+    .{ .feature = "toml", .repo = "carlos-sweb/z-toml", .tag = "v0.3.4", .lib_name = "libztoml", .init_symbol = "zrun_plugin_toml_init" },
+    .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.3.0", .lib_name = "libzvoca", .init_symbol = "zrun_plugin_voca_init" },
+    .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.3.0", .lib_name = "libzargs", .init_symbol = "zrun_plugin_args_init" },
+    .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
+};
+
 pub const SdkConfig = struct {
     app_name: []const u8 = "my-app",
     entry: []const u8 = "main.zig",
     script: []const u8 = "app.js",
     optimize: []const u8 = "ReleaseFast",
     strip: bool = true,
+    target: []const u8 = "",
 
     sdk_version: []const u8 = zrun_version,
     sdk_dir: []const u8 = "zrun-sdk",
+    mode: []const u8 = "modular",
     linkage: []const u8 = "static",
 
     feat_ts: bool = true,
-    feat_yaml: bool = true,
-    feat_toml: bool = true,
-    feat_crypto: bool = true,
-    feat_args: bool = true,
-    feat_voca: bool = true,
+    feat_regex: bool = true,
+    feat_yaml: bool = false,
+    feat_toml: bool = false,
+    feat_crypto: bool = false,
+    feat_args: bool = false,
+    feat_voca: bool = false,
     feat_os: bool = true,
+
+    pub fn isModular(self: SdkConfig) bool {
+        return !std.mem.eql(u8, self.mode, "full");
+    }
+
+    pub fn isDynamic(self: SdkConfig) bool {
+        return std.mem.eql(u8, self.linkage, "dynamic");
+    }
+
+    pub fn isPluginEnabled(self: SdkConfig, feature: []const u8) bool {
+        if (std.mem.eql(u8, feature, "yaml")) return self.feat_yaml;
+        if (std.mem.eql(u8, feature, "toml")) return self.feat_toml;
+        if (std.mem.eql(u8, feature, "voca")) return self.feat_voca;
+        if (std.mem.eql(u8, feature, "args")) return self.feat_args;
+        if (std.mem.eql(u8, feature, "crypto")) return self.feat_crypto;
+        return false;
+    }
 };
 
 pub fn detectTarget() ?[]const u8 {
@@ -64,6 +101,18 @@ pub fn detectTarget() ?[]const u8 {
         .freebsd => switch (builtin.cpu.arch) {
             .x86_64 => "x86_64-freebsd",
             .aarch64 => "aarch64-freebsd",
+            else => null,
+        },
+        else => null,
+    };
+}
+
+pub fn detectDynamicTarget() ?[]const u8 {
+    return switch (builtin.os.tag) {
+        .linux => switch (builtin.cpu.arch) {
+            .x86_64 => "x86_64-linux-gnu",
+            .aarch64 => "aarch64-linux-gnu",
+            .riscv64 => "riscv64-linux-gnu",
             else => null,
         },
         else => null,
@@ -111,6 +160,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.optimize = try unquote(val_raw);
                 } else if (std.mem.eql(u8, key, "strip")) {
                     cfg.strip = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "target")) {
+                    cfg.target = try unquote(val_raw);
                 }
             },
             .sdk => {
@@ -118,6 +169,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.sdk_version = try unquote(val_raw);
                 } else if (std.mem.eql(u8, key, "dir")) {
                     cfg.sdk_dir = try unquote(val_raw);
+                } else if (std.mem.eql(u8, key, "mode")) {
+                    cfg.mode = try unquote(val_raw);
                 } else if (std.mem.eql(u8, key, "linkage")) {
                     cfg.linkage = try unquote(val_raw);
                 }
@@ -125,6 +178,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
             .features => {
                 if (std.mem.eql(u8, key, "ts")) {
                     cfg.feat_ts = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "regex")) {
+                    cfg.feat_regex = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "yaml")) {
                     cfg.feat_yaml = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "toml")) {
@@ -172,7 +227,9 @@ fn parseBool(raw: []const u8) !bool {
     return error.InvalidToml;
 }
 
-pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8) ![]u8 {
+pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8, full_mode: bool) ![]u8 {
+    const mode_str = if (full_mode) "full" else "modular";
+    const plugin_default = if (full_mode) "true" else "false";
     return std.fmt.allocPrint(gpa,
         \\# z-run SDK project configuration
         \\# Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
@@ -187,29 +244,35 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
         \\[sdk]
         \\version = "{s}"
         \\dir = "zrun-sdk"
-        \\linkage = "static"       # static (.a, default) | dynamic (.so / .dylib)
+        \\mode = "{s}"             # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
+        \\linkage = "static"       # static (.a, default) | dynamic (.so on Linux)
         \\
         \\[features]
-        \\# Toggle JS-visible globals at engine init (~3s build with precompiled libzrun.a).
-        \\# To also strip disabled modules from binary size, rebuild libzrun.a with -D<feat>=false.
+        \\# In modular mode, only enabled plugins are linked into your binary.
         \\ts = true                # TypeScript support (.ts/.mts/.cts via z-ts)
-        \\yaml = true              # Global YAML (YAML.parse / YAML.stringify)
-        \\toml = true              # Global TOML (TOML.parse / TOML.stringify)
-        \\crypto = true            # Global Crypto & os.crypto
-        \\args = true              # Global ParseArgs & os.argsParser
-        \\voca = true              # Global Voca string utilities
+        \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
+        \\yaml = {s}               # Plugin libzyaml (YAML.parse / parseAll / stringify / validate)
+        \\toml = {s}               # Plugin libztoml (TOML.parse / stringify / validate)
+        \\crypto = {s}             # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
+        \\args = {s}               # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
+        \\voca = {s}               # Plugin libzvoca (all 67 Voca.* methods + chain)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
-    , .{ app_name, script, sdk_ver });
+    , .{ app_name, script, sdk_ver, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
 }
 
 pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
-    return std.fmt.allocPrint(gpa,
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    errdefer out.deinit();
+    const w = &out.writer;
+
+    try w.print(
         \\// Auto-generated by `z-run sdk build` from zrun.toml -- do not edit manually.
         \\const zrun = @import("zrun_sdk");
         \\
         \\pub const app_name = "{s}";
         \\pub const script = "{s}";
+        \\pub const mode = "{s}";
         \\pub const features: zrun.Features = .{{
         \\    .ts = {},
         \\    .yaml = {},
@@ -223,6 +286,7 @@ pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
     , .{
         cfg.app_name,
         cfg.script,
+        cfg.mode,
         cfg.feat_ts,
         cfg.feat_yaml,
         cfg.feat_toml,
@@ -231,6 +295,30 @@ pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
         cfg.feat_voca,
         cfg.feat_os,
     });
+
+    if (cfg.isModular()) {
+        for (official_plugins) |p| {
+            if (cfg.isPluginEnabled(p.feature)) {
+                try w.print("extern fn {s}(engine: *zrun.Engine) callconv(.c) c_int;\n", .{p.init_symbol});
+            }
+        }
+        try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n");
+        var any_plugin = false;
+        for (official_plugins) |p| {
+            if (cfg.isPluginEnabled(p.feature)) {
+                any_plugin = true;
+                try w.print("    if ({s}(engine) != 0) return error.PluginInitFailed;\n", .{p.init_symbol});
+            }
+        }
+        if (!any_plugin) {
+            try w.writeAll("    _ = engine;\n");
+        }
+        try w.writeAll("}\n");
+    } else {
+        try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n    _ = engine;\n}\n");
+    }
+
+    return out.toOwnedSlice();
 }
 
 const starter_main_zig =
@@ -262,6 +350,7 @@ const starter_main_zig =
     \\    const engine = try zrun.Engine.initWithFeatures(config.features);
     \\    defer engine.deinit();
     \\
+    \\    try config.registerPlugins(engine);
     \\    try engine.defineFn("fibZig", 1, fibNative, null);
     \\    try engine.evalFile(config.script);
     \\}
@@ -304,12 +393,13 @@ pub fn scaffoldProject(
     dir: std.Io.Dir,
     app_name: []const u8,
     use_ts: bool,
+    full_mode: bool,
     sdk_ver: []const u8,
     force: bool,
     stdout: *std.Io.Writer,
 ) !void {
     const script_name = if (use_ts) "app.ts" else "app.js";
-    const toml_content = try renderToml(gpa, app_name, script_name, sdk_ver);
+    const toml_content = try renderToml(gpa, app_name, script_name, sdk_ver, full_mode);
     defer gpa.free(toml_content);
 
     const gitignore_content = try std.fmt.allocPrint(gpa,
@@ -327,21 +417,17 @@ pub fn scaffoldProject(
     try writeFileIfAllowed(io, dir, ".gitignore", gitignore_content, force, stdout);
 }
 
-fn downloadSdk(
+fn downloadReleaseArchive(
     gpa: Allocator,
     io: Io,
     env: *const std.process.Environ.Map,
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
-    sdk_dir: []const u8,
+    repo: []const u8,
     version: []const u8,
+    archive: []const u8,
+    dest_dir: []const u8,
 ) !u8 {
-    const target = detectTarget() orelse {
-        try stderr.writeAll("z-run sdk: unsupported OS/architecture for precompiled libzrun.a\n");
-        try stderr.flush();
-        return 1;
-    };
-
     const is_latest = std.mem.eql(u8, version, "latest") or version.len == 0;
     const tag = if (is_latest)
         "latest"
@@ -352,48 +438,45 @@ fn downloadSdk(
     defer if (!is_latest and version[0] != 'v') gpa.free(tag);
 
     const base_url = if (is_latest)
-        try gpa.dupe(u8, "https://github.com/carlos-sweb/z-run/releases/latest/download")
+        try std.fmt.allocPrint(gpa, "https://github.com/{s}/releases/latest/download", .{repo})
     else
-        try std.fmt.allocPrint(gpa, "https://github.com/carlos-sweb/z-run/releases/download/{s}", .{tag});
+        try std.fmt.allocPrint(gpa, "https://github.com/{s}/releases/download/{s}", .{ repo, tag });
     defer gpa.free(base_url);
 
-    const archive = try std.fmt.allocPrint(gpa, "libzrun-{s}.tar.gz", .{target});
-    defer gpa.free(archive);
-
-    try stdout.print("==> Downloading {s} ({s})...\n", .{ archive, tag });
+    try stdout.print("==> Downloading {s} ({s} {s})...\n", .{ archive, repo, tag });
     try stdout.flush();
 
     const script = try std.fmt.allocPrint(gpa,
         \\set -euo pipefail
         \\TMP="$(mktemp -d)"
         \\trap 'rm -rf "$TMP"' EXIT
-        \\curl -fsSL -H 'Cache-Control: no-cache' "{s}/{s}" -o "$TMP/{s}"
-        \\if curl -fsSL -H 'Cache-Control: no-cache' "{s}/SHA256SUMS.txt" -o "$TMP/SHA256SUMS.txt" 2>/dev/null; then
-        \\  EXPECTED="$(grep "  {s}$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
+        \\curl -fsSL -o "$TMP/{0s}" "{1s}/{0s}"
+        \\if curl -fsSL -o "$TMP/SHA256SUMS.txt" "{1s}/SHA256SUMS.txt" 2>/dev/null; then
+        \\  EXPECTED="$(grep "  {0s}$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
         \\  if [ -n "$EXPECTED" ]; then
         \\    if command -v sha256sum >/dev/null 2>&1; then
-        \\      ACTUAL="$(sha256sum "$TMP/{s}" | awk '{{print $1}}')"
+        \\      ACTUAL="$(sha256sum "$TMP/{0s}" | awk '{{print $1}}')"
         \\    else
-        \\      ACTUAL="$(shasum -a 256 "$TMP/{s}" | awk '{{print $1}}')"
+        \\      ACTUAL="$(shasum -a 256 "$TMP/{0s}" | awk '{{print $1}}')"
         \\    fi
         \\    if [ "$EXPECTED" != "$ACTUAL" ]; then
-        \\      echo "Error: SHA256 mismatch for {s}" >&2
+        \\      echo "z-run sdk: SHA256 mismatch for {0s}!" >&2
         \\      exit 1
         \\    fi
-        \\    echo "  SHA256 verified"
+        \\    echo "✓ SHA256 verified ({0s})"
         \\  fi
         \\fi
-        \\mkdir -p "{s}"
-        \\tar -xzf "$TMP/{s}" -C "{s}"
-        \\echo "  Extracted SDK to {s}/"
-    , .{ base_url, archive, archive, base_url, archive, archive, archive, archive, sdk_dir, archive, sdk_dir, sdk_dir });
+        \\mkdir -p "{2s}"
+        \\tar -xzf "$TMP/{0s}" -C "{2s}"
+        \\echo "✓ Extracted into {2s}/"
+    , .{ archive, base_url, dest_dir });
     defer gpa.free(script);
 
     var child = std.process.spawn(io, .{
         .argv = &.{ "bash", "-c", script },
         .environ_map = env,
     }) catch |err| {
-        try stderr.print("z-run sdk: failed to spawn bash/curl/tar: {t}\n", .{err});
+        try stderr.print("z-run sdk: failed to spawn bash/curl: {t}\n", .{err});
         try stderr.flush();
         return 1;
     };
@@ -406,6 +489,85 @@ fn downloadSdk(
         .exited => |code| code,
         else => 1,
     };
+}
+
+fn downloadSdkBundle(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    sdk_dir: []const u8,
+    version: []const u8,
+) !u8 {
+    const ver_tag = if (std.mem.startsWith(u8, version, "v")) version else try std.fmt.allocPrint(gpa, "v{s}", .{version});
+    defer if (!std.mem.startsWith(u8, version, "v")) gpa.free(ver_tag);
+    const archive = try std.fmt.allocPrint(gpa, "zrun-sdk-{s}.tar.gz", .{ver_tag});
+    defer gpa.free(archive);
+    return downloadReleaseArchive(gpa, io, env, stdout, stderr, "carlos-sweb/z-run", version, archive, sdk_dir);
+}
+
+fn downloadEngineSdk(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    sdk_dir: []const u8,
+    version: []const u8,
+    modular: bool,
+    dynamic: bool,
+) !u8 {
+    const prefix = if (modular) "libzrun-core" else "libzrun";
+    const archive = if (dynamic) blk: {
+        const dyn_target = detectDynamicTarget() orelse {
+            try stderr.writeAll("z-run sdk: precompiled dynamic (.so) SDK is available on Linux (x86_64/aarch64/riscv64).\n" ++
+                "On macOS/FreeBSD, use linkage = \"static\" (default) or build locally with `zig build lib-core -Dlinkage=dynamic`.\n");
+            try stderr.flush();
+            return 1;
+        };
+        break :blk try std.fmt.allocPrint(gpa, "{s}-{s}-shared.tar.gz", .{ prefix, dyn_target });
+    } else blk: {
+        const target = detectTarget() orelse {
+            try stderr.writeAll("z-run sdk: unsupported OS/architecture for precompiled SDK\n");
+            try stderr.flush();
+            return 1;
+        };
+        break :blk try std.fmt.allocPrint(gpa, "{s}-{s}.tar.gz", .{ prefix, target });
+    };
+    defer gpa.free(archive);
+
+    return downloadReleaseArchive(gpa, io, env, stdout, stderr, "carlos-sweb/z-run", version, archive, sdk_dir);
+}
+
+fn downloadPluginArchive(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    plugin: PluginSpec,
+    sdk_dir: []const u8,
+    dynamic: bool,
+) !u8 {
+    const archive = if (dynamic) blk: {
+        const dyn_target = detectDynamicTarget() orelse {
+            try stderr.print("z-run sdk: precompiled dynamic plugin '{s}.so' is only available on Linux GNU targets.\n", .{plugin.lib_name});
+            try stderr.flush();
+            return 1;
+        };
+        break :blk try std.fmt.allocPrint(gpa, "{s}-{s}-shared.tar.gz", .{ plugin.lib_name, dyn_target });
+    } else blk: {
+        const target = detectTarget() orelse {
+            try stderr.writeAll("z-run sdk: unsupported OS/architecture for precompiled plugin\n");
+            try stderr.flush();
+            return 1;
+        };
+        break :blk try std.fmt.allocPrint(gpa, "{s}-{s}.tar.gz", .{ plugin.lib_name, target });
+    };
+    defer gpa.free(archive);
+
+    return downloadReleaseArchive(gpa, io, env, stdout, stderr, plugin.repo, plugin.tag, archive, sdk_dir);
 }
 
 pub fn runSdk(
@@ -451,6 +613,7 @@ fn runInit(
     var app_name: []const u8 = "my-app";
     var sdk_ver: []const u8 = zrun_version;
     var use_ts = false;
+    var full_mode = false;
     var force = false;
     var no_download = false;
 
@@ -463,6 +626,8 @@ fn runInit(
             return 0;
         } else if (std.mem.eql(u8, a, "--ts")) {
             use_ts = true;
+        } else if (std.mem.eql(u8, a, "--full")) {
+            full_mode = true;
         } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
             force = true;
         } else if (std.mem.eql(u8, a, "--no-download")) {
@@ -484,12 +649,12 @@ fn runInit(
         }
     }
 
-    try stdout.print("==> Initializing z-run SDK project '{s}'...\n", .{app_name});
-    try scaffoldProject(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, sdk_ver, force, stdout);
+    try stdout.print("==> Initializing z-run SDK project '{s}' ({s})...\n", .{ app_name, if (full_mode) "full" else "modular" });
+    try scaffoldProject(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, full_mode, sdk_ver, force, stdout);
     try stdout.flush();
 
     if (!no_download) {
-        const rc = try downloadSdk(gpa, io, env, stdout, stderr, "zrun-sdk", sdk_ver);
+        const rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, "zrun-sdk", sdk_ver);
         if (rc != 0) return rc;
     }
 
@@ -545,35 +710,66 @@ fn runBuild(
         return 1;
     };
 
-    const is_dynamic = std.mem.eql(u8, cfg.linkage, "dynamic");
-    const lib_filename = if (is_dynamic)
-        (if (builtin.os.tag == .macos) "libzrun.dylib" else "libzrun.so")
+    const is_modular = cfg.isModular();
+    const is_dynamic = cfg.isDynamic();
+    const resolved_target = if (cfg.target.len > 0)
+        cfg.target
+    else if (is_dynamic)
+        (detectDynamicTarget() orelse {
+            try stderr.writeAll("z-run sdk: dynamic (.so) linkage requires a Linux GNU target (e.g. x86_64-linux-gnu).\n");
+            try stderr.flush();
+            return 1;
+        })
     else
-        "libzrun.a";
+        (detectTarget() orelse {
+            try stderr.writeAll("z-run sdk: unsupported host target; set target = \"...\" in zrun.toml.\n");
+            try stderr.flush();
+            return 1;
+        });
 
-    const lib_path = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ cfg.sdk_dir, lib_filename });
+    const ext = if (is_dynamic)
+        (if (std.mem.indexOf(u8, resolved_target, "macos") != null) "dylib" else "so")
+    else
+        "a";
+    const engine_base = if (is_modular) "libzrun-core" else "libzrun";
+
+    const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
+    defer gpa.free(lib_dir);
+    const lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, engine_base, ext });
     defer gpa.free(lib_path);
     const sdk_zig_path = try std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{cfg.sdk_dir});
     defer gpa.free(sdk_zig_path);
     const config_zig_path = try std.fmt.allocPrint(gpa, "{s}/config.zig", .{cfg.sdk_dir});
     defer gpa.free(config_zig_path);
-    const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib", .{cfg.sdk_dir});
-    defer gpa.free(lib_dir);
 
-    // Auto-fetch precompiled static SDK if missing (great after `git clone`).
+    // Auto-fetch unified all-targets SDK bundle (all 7 .a + 3 Linux .so targets) if missing.
     std.Io.Dir.cwd().access(io, lib_path, .{}) catch {
-        if (is_dynamic) {
-            try stderr.print("z-run sdk build: missing dynamic library '{s}'\n", .{lib_path});
-            try stderr.flush();
-            return 1;
-        }
-        try stdout.print("==> {s} not found; fetching SDK ({s})...\n", .{ lib_path, cfg.sdk_version });
+        try stdout.print("==> {s} not found; fetching unified SDK bundle ({s})...\n", .{ lib_path, cfg.sdk_version });
         try stdout.flush();
-        const dl_rc = try downloadSdk(gpa, io, env, stdout, stderr, cfg.sdk_dir, cfg.sdk_version);
+        const dl_rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, cfg.sdk_dir, cfg.sdk_version);
         if (dl_rc != 0) return dl_rc;
     };
 
-    // Emit auto-generated config.zig from zrun.toml so [app] & [features] stay in sync.
+    // In modular mode, collect regex + every enabled plugin from lib/<target>/.
+    var plugin_paths: std.ArrayList([]u8) = .empty;
+    defer {
+        for (plugin_paths.items) |p| gpa.free(p);
+        plugin_paths.deinit(gpa);
+    }
+
+    if (is_modular) {
+        const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
+        const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
+        try plugin_paths.append(gpa, regex_path);
+
+        for (official_plugins) |p| {
+            if (!cfg.isPluginEnabled(p.feature)) continue;
+            const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
+            try plugin_paths.append(gpa, p_path);
+        }
+    }
+
+    // Emit auto-generated config.zig from zrun.toml so [app], [sdk], & [features] stay in sync.
     const config_src = try renderConfigZig(gpa, cfg);
     defer gpa.free(config_src);
     try std.Io.Dir.cwd().createDirPath(io, cfg.sdk_dir);
@@ -589,10 +785,15 @@ fn runBuild(
     defer gpa.free(mcfg_flag);
     const emit_flag = try std.fmt.allocPrint(gpa, "-femit-bin=./{s}", .{cfg.app_name});
     defer gpa.free(emit_flag);
+    const origin_rpath = try std.fmt.allocPrint(gpa, "$ORIGIN/{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
+    defer gpa.free(origin_rpath);
 
     var argv: std.ArrayList([]const u8) = .empty;
     defer argv.deinit(gpa);
     try argv.appendSlice(gpa, &.{ "zig", "build-exe", opt_flag });
+    if (cfg.target.len > 0) {
+        try argv.appendSlice(gpa, &.{ "-target", cfg.target });
+    }
     if (cfg.strip) try argv.append(gpa, "-fstrip");
     if (is_dynamic) try argv.append(gpa, "-lc");
     try argv.appendSlice(gpa, &.{
@@ -602,12 +803,22 @@ fn runBuild(
         "--dep",    "zrun_sdk",
         mcfg_flag,  lib_path,
     });
+    for (plugin_paths.items) |p_path| {
+        if (is_dynamic) try argv.append(gpa, "-Wl,--no-as-needed");
+        try argv.append(gpa, p_path);
+    }
     if (is_dynamic) {
-        try argv.appendSlice(gpa, &.{ "-rpath", lib_dir });
+        try argv.appendSlice(gpa, &.{ "-rpath", origin_rpath, "-rpath", lib_dir });
     }
     try argv.append(gpa, emit_flag);
 
-    try stdout.print("==> Building ./{s} ({s}, {s})...\n", .{ cfg.app_name, cfg.optimize, cfg.linkage });
+    try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {d} plugin(s))...\n", .{
+        cfg.app_name,
+        cfg.optimize,
+        cfg.mode,
+        cfg.linkage,
+        plugin_paths.items.len,
+    });
     try stdout.flush();
 
     var build_child = std.process.spawn(io, .{
@@ -696,16 +907,16 @@ fn runSdkUpdate(
         }
     }
 
-    const sdk_dir: []const u8 = blk: {
-        if (std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024))) |toml_text| {
-            defer gpa.free(toml_text);
-            if (parseToml(toml_text)) |cfg| {
-                break :blk try gpa.dupe(u8, cfg.sdk_dir);
-            } else |_| {}
-        } else |_| {}
-        break :blk try gpa.dupe(u8, "zrun-sdk");
-    };
-    defer gpa.free(sdk_dir);
+    var sdk_dir_owned: ?[]u8 = null;
+    defer if (sdk_dir_owned) |d| gpa.free(d);
 
-    return downloadSdk(gpa, io, env, stdout, stderr, sdk_dir, target_ver);
+    if (std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024))) |toml_text| {
+        defer gpa.free(toml_text);
+        if (parseToml(toml_text)) |cfg| {
+            sdk_dir_owned = try gpa.dupe(u8, cfg.sdk_dir);
+        } else |_| {}
+    } else |_| {}
+
+    const sdk_dir = sdk_dir_owned orelse "zrun-sdk";
+    return downloadSdkBundle(gpa, io, env, stdout, stderr, sdk_dir, target_ver);
 }

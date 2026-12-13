@@ -33,12 +33,31 @@ typedef ZRunValue (*ZRunNativeFn)(
 #define ZRUN_FEAT_OS     (1u << 6)
 #define ZRUN_FEAT_ALL    0x7Fu
 
-/* Lifecycle */
+/* Eval flags for zrun_eval_ex */
+#define ZRUN_EVAL_TS            (1u << 0)
+#define ZRUN_EVAL_PRINT         (1u << 1)
+#define ZRUN_EVAL_TS_STRIP_ONLY (1u << 2)
+
+/* File flags for zrun_eval_file_ex */
+#define ZRUN_FILE_FORCE_MODULE  (1u << 0)
+#define ZRUN_FILE_FORCE_SCRIPT  (1u << 1)
+#define ZRUN_FILE_FORCE_TS      (1u << 2)
+#define ZRUN_FILE_TS_STRIP_ONLY (1u << 3)
+
+/* Lifecycle & CLI runner */
 uint32_t zrun_abi_version(void);
 ZRunEngine *zrun_create(void);
 ZRunEngine *zrun_create_ex(uint32_t features);
 void zrun_destroy(ZRunEngine *engine);
+int zrun_set_script_args(ZRunEngine *engine, const uint8_t *const *argv_ptrs, const size_t *argv_lens, size_t argc);
+void zrun_set_engine_mode(ZRunEngine *engine, uint8_t mode);
+void zrun_set_disasm(ZRunEngine *engine, bool enabled);
+void zrun_set_console_colors(ZRunEngine *engine, bool stdout_color, bool stderr_color);
+void zrun_set_ts_options(ZRunEngine *engine, bool force_ts, bool strip_only);
+int zrun_eval_preload(ZRunEngine *engine, const uint8_t *path_ptr, size_t path_len);
+int zrun_eval_ex(ZRunEngine *engine, const uint8_t *code_ptr, size_t code_len, uint32_t flags);
 int zrun_eval(ZRunEngine *engine, const uint8_t *code_ptr, size_t code_len, bool is_ts);
+int zrun_eval_file_ex(ZRunEngine *engine, const uint8_t *path_ptr, size_t path_len, uint32_t flags);
 int zrun_eval_file(ZRunEngine *engine, const uint8_t *path_ptr, size_t path_len);
 
 /* Native functions & globals */
@@ -50,6 +69,18 @@ ZRunValue zrun_new_function(
     ZRunNativeFn fn_ptr,
     void *user_ctx
 );
+ZRunValue zrun_new_constructor(
+    ZRunEngine *engine,
+    const uint8_t *name_ptr,
+    size_t name_len,
+    uint16_t arity,
+    ZRunNativeFn fn_ptr,
+    void *user_ctx
+);
+ZRunValue zrun_function_prototype(ZRunEngine *engine, ZRunValue fn_val);
+int zrun_set_prototype(ZRunEngine *engine, ZRunValue obj, ZRunValue proto);
+ZRunValue zrun_get_global(ZRunEngine *engine, const uint8_t *name_ptr, size_t name_len);
+ZRunValue zrun_call(ZRunEngine *engine, ZRunValue fn_val, ZRunValue this_val, const ZRunValue *args, size_t argc);
 int zrun_define_global(
     ZRunEngine *engine,
     const uint8_t *name_ptr,
@@ -79,6 +110,13 @@ bool zrun_val_is_undefined(ZRunValue v);
 bool zrun_val_is_null(ZRunValue v);
 bool zrun_val_is_object(ZRunValue v);
 bool zrun_val_is_array(ZRunValue v);
+bool zrun_val_is_function(ZRunValue v);
+bool zrun_val_is_regex(ZRunValue v);
+const uint8_t *zrun_regex_source(ZRunEngine *engine, ZRunValue v, size_t *out_len);
+ZRunValue zrun_to_string(ZRunEngine *engine, ZRunValue v);
+double zrun_to_number(ZRunEngine *engine, ZRunValue v);
+bool zrun_to_bool(ZRunValue v);
+bool zrun_has_exception(ZRunEngine *engine);
 
 /* Objects & Arrays (Plugin C-ABI v1) */
 ZRunValue zrun_new_object(ZRunEngine *engine);
@@ -105,6 +143,8 @@ ZRunValue zrun_new_uint8array(ZRunEngine *engine, size_t len, uint8_t **out_ptr)
 ZRunValue zrun_throw_type_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_throw_range_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_throw_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
+ZRunValue zrun_new_error_object(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
+ZRunValue zrun_throw_value(ZRunEngine *engine, ZRunValue val);
 
 #ifdef __cplusplus
 }
