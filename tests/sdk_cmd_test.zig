@@ -191,3 +191,26 @@ test "updateTomlFeatures updates [features] and preserves comments & other secti
     try testing.expect(!cfg.feat_toml);
     try testing.expect(std.mem.indexOf(u8, updated, "# regex comment") != null);
 }
+
+test "updateTomlLinkage switches static <-> dynamic and preserves comments" {
+    const gpa = testing.allocator;
+    const orig =
+        \\[sdk]
+        \\version = "0.1.39"
+        \\linkage = "static" # static or dynamic
+        \\
+        \\[features]
+        \\yaml = true
+    ;
+    const to_dyn = try sdk_cmd.updateTomlLinkage(gpa, orig, "dynamic");
+    defer gpa.free(to_dyn);
+    const cfg_dyn = try sdk_cmd.parseToml(to_dyn);
+    try testing.expectEqualStrings("dynamic", cfg_dyn.linkage);
+    try testing.expect(cfg_dyn.feat_yaml);
+    try testing.expect(std.mem.indexOf(u8, to_dyn, "# static or dynamic") != null);
+
+    const to_stat = try sdk_cmd.updateTomlLinkage(gpa, to_dyn, "static");
+    defer gpa.free(to_stat);
+    const cfg_stat = try sdk_cmd.parseToml(to_stat);
+    try testing.expectEqualStrings("static", cfg_stat.linkage);
+}

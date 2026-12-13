@@ -11,12 +11,14 @@ pub const usage_text =
     \\usage: z-run sdk <command> [options]
     \\
     \\commands:
-    \\  init [name]        Scaffold zrun.toml, main.zig, app.js and download zrun-sdk
-    \\  check [build|run]  Scan JS/TS files, update zrun.toml (and optionally build/run)
-    \\  build [run]        Build the native binary from zrun.toml (~3s in ReleaseFast)
-    \\  build-check [run]  Alias for `z-run sdk check build [run]`
-    \\  run                Alias for `z-run sdk build run`
-    \\  update             Update zrun-sdk/ to the latest (or --version <tag>) release
+    \\  init [name]           Scaffold zrun.toml, main.zig, app.js and download zrun-sdk
+    \\  check [build|run]     Scan JS/TS files, update zrun.toml (also check build-static/dynamic)
+    \\  build [run]           Build using zrun.toml as-is (~3s in ReleaseFast)
+    \\  build-static [run]    Set linkage = "static" in zrun.toml and build (and run)
+    \\  build-dynamic [run]   Set linkage = "dynamic" in zrun.toml and build (and run)
+    \\  build-check [run]     Alias for `z-run sdk check build [run]`
+    \\  run                   Alias for `z-run sdk build run`
+    \\  update                Update zrun-sdk/ to the latest (or --version <tag>) release
     \\
     \\init options:
     \\  --ts            Create app.ts instead of app.js
@@ -596,6 +598,18 @@ pub fn runSdk(
             const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
             return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
+        } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "build-static")) {
+            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            if (chk_rc != 0) return chk_rc;
+            const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "static");
+            if (lnk_rc != 0) return lnk_rc;
+            return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
+        } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "build-dynamic")) {
+            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            if (chk_rc != 0) return chk_rc;
+            const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "dynamic");
+            if (lnk_rc != 0) return lnk_rc;
+            return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
         } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "run")) {
             const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
@@ -605,6 +619,14 @@ pub fn runSdk(
     } else if (std.mem.eql(u8, sub, "build-check")) {
         const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
         if (chk_rc != 0) return chk_rc;
+        return runBuild(gpa, io, env, stdout, stderr, rest, false);
+    } else if (std.mem.eql(u8, sub, "build-static")) {
+        const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "static");
+        if (lnk_rc != 0) return lnk_rc;
+        return runBuild(gpa, io, env, stdout, stderr, rest, false);
+    } else if (std.mem.eql(u8, sub, "build-dynamic")) {
+        const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "dynamic");
+        if (lnk_rc != 0) return lnk_rc;
         return runBuild(gpa, io, env, stdout, stderr, rest, false);
     } else if (std.mem.eql(u8, sub, "build")) {
         return runBuild(gpa, io, env, stdout, stderr, rest, false);
@@ -1376,6 +1398,95 @@ fn runCheck(
     defer gpa.free(updated);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
     try stdout.print("✓ Updated zrun.toml ({d} change(s)).\n", .{changed});
+    try stdout.flush();
+    return 0;
+}
+
+/// Rewrites `linkage = "..."` inside `[sdk]` in `zrun.toml` while preserving
+/// comments and all other sections. Appends `linkage = "<val>"` under `[sdk]`
+/// if the key was absent.
+pub fn updateTomlLinkage(gpa: Allocator, toml_text: []const u8, new_linkage: []const u8) ![]u8 {
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    errdefer out.deinit();
+    const w = &out.writer;
+
+    var in_sdk = false;
+    var seen_linkage = false;
+
+    var lines = std.mem.splitScalar(u8, toml_text, '\n');
+    var first_line = true;
+    while (lines.next()) |raw_line| {
+        if (!first_line) try w.writeByte('\n');
+        first_line = false;
+
+        const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
+            if (in_sdk and !seen_linkage) {
+                try w.print("linkage = \"{s}\"\n", .{new_linkage});
+                seen_linkage = true;
+            }
+            const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
+            in_sdk = std.mem.eql(u8, sec, "sdk");
+            try w.writeAll(raw_line);
+            continue;
+        }
+
+        if (in_sdk and trimmed.len > 0 and trimmed[0] != '#') {
+            if (std.mem.indexOfScalar(u8, raw_line, '=')) |eq| {
+                const key = std.mem.trim(u8, raw_line[0..eq], " \t");
+                if (std.mem.eql(u8, key, "linkage")) {
+                    seen_linkage = true;
+                    const comment_idx = std.mem.indexOfScalar(u8, raw_line[eq + 1 ..], '#');
+                    if (comment_idx) |cidx| {
+                        const comment = raw_line[eq + 1 + cidx ..];
+                        try w.print("linkage = \"{s}\"  {s}", .{ new_linkage, comment });
+                    } else {
+                        try w.print("linkage = \"{s}\"", .{new_linkage});
+                    }
+                    continue;
+                }
+            }
+        }
+
+        try w.writeAll(raw_line);
+    }
+
+    if (in_sdk and !seen_linkage) {
+        try w.print("\nlinkage = \"{s}\"\n", .{new_linkage});
+        seen_linkage = true;
+    } else if (!seen_linkage) {
+        try w.print("\n[sdk]\nlinkage = \"{s}\"\n", .{new_linkage});
+    }
+
+    return out.toOwnedSlice();
+}
+
+fn ensureTomlLinkage(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    target_linkage: []const u8,
+) !u8 {
+    const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
+        try stderr.writeAll("z-run sdk: zrun.toml not found in current directory.\n");
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(toml_text);
+
+    const cfg = parseToml(toml_text) catch {
+        try stderr.writeAll("z-run sdk: invalid syntax in zrun.toml\n");
+        try stderr.flush();
+        return 1;
+    };
+
+    if (std.mem.eql(u8, cfg.linkage, target_linkage)) return 0;
+
+    const updated = try updateTomlLinkage(gpa, toml_text, target_linkage);
+    defer gpa.free(updated);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
+    try stdout.print("✓ Updated zrun.toml: linkage = \"{s}\" -> \"{s}\"\n", .{ cfg.linkage, target_linkage });
     try stdout.flush();
     return 0;
 }
