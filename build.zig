@@ -1,8 +1,59 @@
 const std = @import("std");
 
+fn overrideImportGraph(
+    alloc: std.mem.Allocator,
+    mod: *std.Build.Module,
+    import_name: []const u8,
+    replacement: *std.Build.Module,
+    visited: *std.AutoHashMapUnmanaged(*std.Build.Module, void),
+) void {
+    const gop = visited.getOrPut(alloc, mod) catch @panic("OOM");
+    if (gop.found_existing) return;
+    if (mod == replacement) return;
+
+    if (mod.import_table.contains(import_name)) {
+        mod.addImport(import_name, replacement);
+    }
+    mod.cached_graph = .{ .modules = &.{}, .names = &.{} };
+
+    for (mod.import_table.values()) |child| {
+        overrideImportGraph(alloc, child, import_name, replacement, visited);
+    }
+}
+
+fn mergeStaticArchives(
+    b: *std.Build,
+    primary: std.Build.LazyPath,
+    extra: std.Build.LazyPath,
+    out_name: []const u8,
+) std.Build.LazyPath {
+    const merge = b.addSystemCommand(&.{
+        "sh",
+        "-c",
+        "rm -f \"$3\" && printf 'CREATE %s\\nADDLIB %s\\nADDLIB %s\\nSAVE\\nEND\\n' \"$3\" \"$1\" \"$2\" | \"$0\" ar -M",
+        b.graph.zig_exe,
+    });
+    merge.addFileArg(primary);
+    merge.addFileArg(extra);
+    return merge.addOutputFileArg(out_name);
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const regex_sdk_dir = b.option([]const u8, "regex-sdk-dir", "Path to precompiled z-regex prefix containing lib/libzregex.a and sdk/zregex_sdk.zig");
+    const regex_lib_lp: ?std.Build.LazyPath = if (regex_sdk_dir) |dir|
+        .{ .cwd_relative = b.fmt("{s}/lib/libzregex.a", .{dir}) }
+    else
+        null;
+    const zregex_sdk_mod: ?*std.Build.Module = if (regex_sdk_dir) |dir|
+        b.createModule(.{
+            .root_source_file = .{ .cwd_relative = b.fmt("{s}/sdk/zregex_sdk.zig", .{dir}) },
+            .target = target,
+            .optimize = optimize,
+        })
+    else
+        null;
 
     // Feature flags: each disables a host extension's JS-visible surface
     // AND its underlying sibling dependency (never imported, so the linker
@@ -89,6 +140,12 @@ pub fn build(b: *std.Build) void {
         }
     }
 
+    var regex_visited: std.AutoHashMapUnmanaged(*std.Build.Module, void) = .empty;
+    if (zregex_sdk_mod) |sdk_mod| {
+        overrideImportGraph(b.allocator, zrun_module, "zregex", sdk_mod, &regex_visited);
+        overrideImportGraph(b.allocator, zvalue_module, "zregex", sdk_mod, &regex_visited);
+    }
+
     // Strip DWARF debug tables in Release modes (Debug keeps full stack traces).
     const strip_release = optimize != .debug;
 
@@ -102,6 +159,7 @@ pub fn build(b: *std.Build) void {
     exe_module.addImport("zrun", zrun_module);
     exe_module.addImport("zinterpreter", zinterpreter_module);
     exe_module.addImport("zvalue", zvalue_module);
+    if (regex_lib_lp) |lp| exe_module.addObjectFile(lp);
     const exe = b.addExecutable(.{
         .name = "z-run",
         .root_module = exe_module,
@@ -129,6 +187,7 @@ pub fn build(b: *std.Build) void {
         else
             b.path(script_path);
         embed_module.addAnonymousImport("embedded_script", .{ .root_source_file = script_lp });
+        if (regex_lib_lp) |lp| embed_module.addObjectFile(lp);
         const app = b.addExecutable(.{ .name = bin_name, .root_module = embed_module });
         b.installArtifact(app);
     }
@@ -145,6 +204,7 @@ pub fn build(b: *std.Build) void {
         demo_mod.addImport("zrun", zrun_module);
         demo_mod.addImport("zinterpreter", zinterpreter_module);
         demo_mod.addImport("zvalue", zvalue_module);
+        if (regex_lib_lp) |lp| demo_mod.addObjectFile(lp);
         const demo_exe = b.addExecutable(.{
             .name = "native-fib-demo",
             .root_module = demo_mod,
@@ -165,6 +225,7 @@ pub fn build(b: *std.Build) void {
         adv_mod.addImport("zrun", zrun_module);
         adv_mod.addImport("zinterpreter", zinterpreter_module);
         adv_mod.addImport("zvalue", zvalue_module);
+        if (regex_lib_lp) |lp| adv_mod.addObjectFile(lp);
         const adv_exe = b.addExecutable(.{
             .name = "native-advanced-demo",
             .root_module = adv_mod,
@@ -203,9 +264,17 @@ pub fn build(b: *std.Build) void {
                 .root_module = c_api_static_mod,
                 .linkage = .static,
             });
-            static_lib.installHeader(b.path("include/zrun.h"), "zrun.h");
-            const install_static = b.addInstallArtifact(static_lib, .{});
-            lib_step.dependOn(&install_static.step);
+            if (regex_lib_lp) |lp| {
+                const merged = mergeStaticArchives(b, static_lib.getEmittedBin(), lp, "libzrun.a");
+                const install_merged = b.addInstallLibFile(merged, "libzrun.a");
+                const install_hdr = b.addInstallHeaderFile(b.path("include/zrun.h"), "zrun.h");
+                lib_step.dependOn(&install_merged.step);
+                lib_step.dependOn(&install_hdr.step);
+            } else {
+                static_lib.installHeader(b.path("include/zrun.h"), "zrun.h");
+                const install_static = b.addInstallArtifact(static_lib, .{});
+                lib_step.dependOn(&install_static.step);
+            }
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -219,6 +288,7 @@ pub fn build(b: *std.Build) void {
             c_api_dyn_mod.addImport("zrun", zrun_module);
             c_api_dyn_mod.addImport("zinterpreter", zinterpreter_module);
             c_api_dyn_mod.addImport("zvalue", zvalue_module);
+            if (regex_lib_lp) |lp| c_api_dyn_mod.addObjectFile(lp);
 
             const shared_lib = b.addLibrary(.{
                 .name = "zrun",
@@ -290,6 +360,9 @@ pub fn build(b: *std.Build) void {
                 core_zrun_mod.addImport("zts", zts_dep.module("zts"));
             }
         }
+        if (zregex_sdk_mod) |sdk_mod| {
+            overrideImportGraph(b.allocator, core_zrun_mod, "zregex", sdk_mod, &regex_visited);
+        }
 
         const install_core_sdk = b.addInstallFile(b.path("sdk/zrun_sdk.zig"), "sdk/zrun_sdk.zig");
         lib_core_step.dependOn(&install_core_sdk.step);
@@ -310,9 +383,17 @@ pub fn build(b: *std.Build) void {
                 .root_module = core_c_api_mod,
                 .linkage = .static,
             });
-            core_static.installHeader(b.path("include/zrun.h"), "zrun.h");
-            const install_core_static = b.addInstallArtifact(core_static, .{});
-            lib_core_step.dependOn(&install_core_static.step);
+            if (regex_lib_lp) |lp| {
+                const merged_core = mergeStaticArchives(b, core_static.getEmittedBin(), lp, "libzrun-core.a");
+                const install_merged_core = b.addInstallLibFile(merged_core, "libzrun-core.a");
+                const install_core_hdr = b.addInstallHeaderFile(b.path("include/zrun.h"), "zrun.h");
+                lib_core_step.dependOn(&install_merged_core.step);
+                lib_core_step.dependOn(&install_core_hdr.step);
+            } else {
+                core_static.installHeader(b.path("include/zrun.h"), "zrun.h");
+                const install_core_static = b.addInstallArtifact(core_static, .{});
+                lib_core_step.dependOn(&install_core_static.step);
+            }
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -326,6 +407,7 @@ pub fn build(b: *std.Build) void {
             core_c_api_dyn.addImport("zrun", core_zrun_mod);
             core_c_api_dyn.addImport("zinterpreter", core_interp_mod);
             core_c_api_dyn.addImport("zvalue", zvalue_module);
+            if (regex_lib_lp) |lp| core_c_api_dyn.addObjectFile(lp);
 
             const core_shared = b.addLibrary(.{
                 .name = "zrun-core",
@@ -367,6 +449,7 @@ pub fn build(b: *std.Build) void {
         unit_tests.root_module.addImport("zrun", zrun_module);
         unit_tests.root_module.addImport("zinterpreter", zinterpreter_module);
         unit_tests.root_module.addImport("zvalue", zvalue_module);
+        if (regex_lib_lp) |lp| unit_tests.root_module.addObjectFile(lp);
         const run_unit_tests = b.addRunArtifact(unit_tests);
         test_step.dependOn(&run_unit_tests.step);
     }
@@ -390,6 +473,7 @@ pub fn build(b: *std.Build) void {
             }),
         });
         c_api_tests.root_module.addImport("c_api", c_api_test_mod);
+        if (regex_lib_lp) |lp| c_api_tests.root_module.addObjectFile(lp);
         const run_c_api_tests = b.addRunArtifact(c_api_tests);
         test_step.dependOn(&run_c_api_tests.step);
     }
