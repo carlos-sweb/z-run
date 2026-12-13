@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.38",
+      badge: "v0.1.40",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -997,10 +997,10 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.39"
-dir = "zrun-sdk"
+version = "0.1.40"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.40 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
-linkage = "static"       # static (.a, default) | dynamic (.so portable in ./bin/lib/)
+linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
 ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
@@ -1010,6 +1010,7 @@ toml = false             # Plugin libztoml (TOML.parse / stringify / validate)
 crypto = false           # {{c_toml_crypto}}
 args = false             # {{c_toml_args}}
 voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
+qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -1017,7 +1018,9 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           type: "table",
           headers: ["{{t2_h0}}", "{{t2_h1}}"],
           rows: [
-            ["z-run sdk init [name]", "{{t2_r0}}"],
+            ["z-run sdk install [ver]", "{{t2_r_install}}"],
+            ["z-run sdk list / path / uninstall", "{{t2_r_manage}}"],
+            ["z-run sdk init [name] [--local]", "{{t2_r0}}"],
             ["z-run sdk check [--dry-run]", "{{t2_r_check}}"],
             ["z-run sdk check build [run]", "{{t2_r_chkbuild}}"],
             ["z-run sdk build [run]", "{{t2_r1}}"],
@@ -1048,8 +1051,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.39/zrun-sdk-v0.1.39.tar.gz
-mkdir -p zrun-sdk && tar -xzf zrun-sdk-v0.1.39.tar.gz -C zrun-sdk`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.40/zrun-sdk-v0.1.40.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.40 && tar -xzf zrun-sdk-v0.1.40.tar.gz -C ~/.z-run/sdk/v0.1.40`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1266,14 +1269,14 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.39", "31 MB (all 10 targets)", "{{tp_r0}}"],
-            ["libzyaml.a / .so", "v0.3.4", "904 KB (all 10 targets)", "{{tp_r1}}"],
-            ["libztoml.a / .so", "v0.3.4", "652 KB (all 10 targets)", "{{tp_r2}}"],
-            ["libzvoca.a / .so", "v0.3.0", "4.8 MB (all 10 targets)", "{{tp_r3}}"],
-            ["libzargs.a / .so", "v0.3.0", "764 KB (all 10 targets)", "{{tp_r4}}"],
-            ["libzcrypto.a / .so", "v0.2.0", "1.2 MB (all 10 targets)", "{{tp_r5}}"],
-            ["libzregex.a / .so", "v1.0.1", "4.4 MB (all 10 targets)", "{{tp_r6}}"],
-            ["libzqr_t{1,2,3}.a / .so", "v1.6.4", "1 unified archive (all 10 targets)", "{{tp_r7}}"],
+            ["zrun-sdk (core + all)", "v0.1.40", "43 MB (9 static incl. Windows + 3 .so)", "{{tp_r0}}"],
+            ["libzyaml.a / .lib / .so", "v0.3.4", "1.1 MB (12 targets)", "{{tp_r1}}"],
+            ["libztoml.a / .lib / .so", "v0.3.4", "772 KB (12 targets)", "{{tp_r2}}"],
+            ["libzvoca.a / .lib / .so", "v0.3.0", "5.8 MB (12 targets)", "{{tp_r3}}"],
+            ["libzargs.a / .lib / .so", "v0.3.0", "920 KB (12 targets)", "{{tp_r4}}"],
+            ["libzcrypto.a / .lib / .so", "v0.2.0", "1.5 MB (12 targets)", "{{tp_r5}}"],
+            ["libzregex.a / .lib / .so / .dll", "v1.0.1", "6.3 MB (14 targets)", "{{tp_r6}}"],
+            ["libzqr_t{1,2,3}.a / .lib / .so / .dll", "v1.7.0", "4.6 MB (14 targets, pure-Zig PNG)", "{{tp_r7}}"],
           ],
         },
         {
