@@ -584,6 +584,128 @@ const out = Voca.chain("{{s_chain_in}}")
       ],
     },
 
+    // 11b. QR CODE (z-libqr, optional plugin)
+    {
+      id: "qr",
+      group: "stdlib",
+      badge: "Tiers 1–3 · SVG",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
+        { type: "heading", text: "{{h_tiers}}" },
+        { type: "prose", text: "{{p_tiers}}" },
+        {
+          type: "table",
+          headers: ["{{tt_h0}}", "{{tt_h1}}", "{{tt_h2}}", "{{tt_h3}}", "{{tt_h4}}"],
+          rows: [
+            ["Qr.t1 / tier: 1", "v1–v6", "21×21 → 41×41", "maxVersion = 6", "{{tt_r1}}"],
+            ["Qr.t2 / tier: 2", "v1–v10", "21×21 → 57×57", "maxVersion = 10", "{{tt_r2}}"],
+            ["Qr.t3 / tier: 3 (default)", "v1–v40", "21×21 → 177×177", "maxVersion = 40", "{{tt_r3}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_encode}}" },
+        { type: "prose", text: "{{p_encode}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_enc_basic}}
+const m = Qr.encode("https://carlos-sweb.github.io/z-run/");
+console.log(m.version, m.size, m.ecc, m.mask, m.mode, m.modules.length);
+
+// {{c_enc_tier}}
+const m1 = Qr.t1.encode("HOLA-123", { ecc: "H" });
+const m2 = Qr.encode("ABC123日本語", {
+  tier: 2,          // 1 | 2 | 3 (default 3)
+  ecc: "Q",         // "L" | "M" | "Q" | "H"
+  version: 0,       // 0 = auto, 1..40 = forced
+  mask: -1,         // -1 = auto, 0..7 = forced
+  kanji: true,      // JIS X 0208 Kanji mode
+  optimize: true,   // DP multi-mode optimizer
+  fnc1: "none",     // "none" | "first" (GS1) | "second" (AIM)
+  eci: null,        // 0..999999
+});`,
+        },
+        { type: "heading", text: "{{h_render}}" },
+        { type: "prose", text: "{{p_render}}" },
+        {
+          type: "table",
+          headers: ["{{tr_h0}}", "{{tr_h1}}", "{{tr_h2}}", "{{tr_h3}}"],
+          rows: [
+            ["quietZone", "0..255", "4", "{{tr_r0}}"],
+            ["scale", "1..255", "8", "{{tr_r1}}"],
+            ["dotShape", "\"square\" | \"rounded\"", "\"square\"", "{{tr_r2}}"],
+            ["eyeShape", "\"square\" | \"rounded\"", "\"square\"", "{{tr_r3}}"],
+            ["foreground", "\"#RRGGBB[AA]\" | u32", "\"#000000FF\"", "{{tr_r4}}"],
+            ["background", "\"#RRGGBB[AA]\" | u32", "\"#FFFFFFFF\"", "{{tr_r5}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_svg_direct}}
+const svg = Qr.toSvg("https://z-run.dev", {
+  ecc: "M",
+  quietZone: 4,
+  scale: 10,
+  dotShape: "rounded",
+  eyeShape: "rounded",
+  foreground: "#111827FF",
+  background: "#FFFFFFFF",
+});
+os.writeFile("qr.svg", svg);
+
+// {{c_ascii}}
+console.log(Qr.t1.toAscii("z-run", { quietZone: 2, invert: false }));`,
+        },
+        { type: "callout", kind: "warning", title: "{{w_png_title}}", text: "{{w_png_text}}" },
+        { type: "heading", text: "{{h_seq}}" },
+        { type: "prose", text: "{{p_seq}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_seq}}
+const seq = Qr.t2.encodeSequence("LONG PAYLOAD ".repeat(40), {
+  ecc: "L",
+  symbolCount: 0, // 0 = auto (1..16), or forced 1..16
+});
+console.log(seq.count, seq.parity);
+seq.symbols.forEach((sym, i) => {
+  os.writeFile(\`part-\${i + 1}.svg\`, Qr.t2.toSvg(sym, { scale: 6 }));
+});`,
+        },
+        { type: "heading", text: "{{h_decode}}" },
+        { type: "prose", text: "{{p_decode}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_dec_a}}
+const encoded = Qr.t1.encode("HELLO WORLD", { ecc: "H" });
+const decoded = Qr.t1.decode(encoded.modules, encoded.size);
+console.log(decoded.text);            // "HELLO WORLD"
+console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
+
+// {{c_dec_b}}
+// const res = Qr.decodeImage(grayUint8Array, width, height);
+// console.log(res.text, res.structuredAppend, res.eci, res.fnc1);`,
+        },
+        { type: "heading", text: "{{h_api}}" },
+        {
+          type: "table",
+          headers: ["{{ta_h0}}", "{{ta_h1}}"],
+          rows: [
+            ["Qr.encode(data, opts?)", "{{ta_r0}}"],
+            ["Qr.encodeSequence(data, opts?)", "{{ta_r1}}"],
+            ["Qr.toSvg(dataOrMatrix, opts?)", "{{ta_r2}}"],
+            ["Qr.toPng(dataOrMatrix, opts?)", "{{ta_r3}}"],
+            ["Qr.toAscii(dataOrMatrix, opts?)", "{{ta_r4}}"],
+            ["Qr.decode(modules, size)", "{{ta_r5}}"],
+            ["Qr.decodeImage(pixels, w, h)", "{{ta_r6}}"],
+            ["Qr.t1 / Qr.t2 / Qr.t3", "{{ta_r7}}"],
+          ],
+        },
+      ],
+    },
+
     // 12. ECMASCRIPT 2025 & TEMPORAL
     {
       id: "ecmascript",
@@ -1151,6 +1273,7 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
             ["libzargs.a / .so", "v0.3.0", "764 KB (all 10 targets)", "{{tp_r4}}"],
             ["libzcrypto.a / .so", "v0.2.0", "1.2 MB (all 10 targets)", "{{tp_r5}}"],
             ["libzregex.a / .so", "v1.0.1", "4.4 MB (all 10 targets)", "{{tp_r6}}"],
+            ["libzqr_t{1,2,3}.a / .so", "v1.6.4", "1 unified archive (all 10 targets)", "{{tp_r7}}"],
           ],
         },
         {

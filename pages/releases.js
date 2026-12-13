@@ -130,6 +130,7 @@
                 { name: "libzvoca", tag: "v0.3.0", repo: "z-voca", size: "4.8 MB (all 10 targets)", desc: "Voca.* (all 67 methods + chain)" },
                 { name: "libzargs", tag: "v0.3.0", repo: "z-args", size: "764 KB (all 10 targets)", desc: "ParseArgs (all 4 tiers: simple/Builder/Schema/Commands)" },
                 { name: "libzcrypto", tag: "v0.2.0", repo: "z-crypto", size: "1.2 MB (all 10 targets)", desc: "Crypto (all 9 namespaces + os.crypto)" },
+                { name: "libzqr", tag: "v1.6.4", repo: "z-libqr", size: "all 3 tiers · 10 targets", desc: "Qr.* (Tiers 1–3, encode/decode/SVG)" },
               ].map((lib) =>
                 m(
                   "a",
