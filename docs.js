@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.41",
+      badge: "v0.1.42",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -732,6 +732,59 @@ console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
     },
 
     // 12. ECMASCRIPT 2025 & TEMPORAL
+    // 11c. FETCH API (z-fetch, optional plugin)
+    {
+      id: "fetch",
+      group: "stdlib",
+      badge: "WHATWG Fetch · TLS 1.3",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
+        { type: "heading", text: "{{h_basic}}" },
+        { type: "prose", text: "{{p_basic}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_get}}
+const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch");
+if (res.ok) {
+  const data = await res.json();
+  console.log(res.status, data.full_name, data.stargazers_count);
+}
+
+// {{c_post}}
+const h = new Headers({ "Content-Type": "application/json" });
+h.set("X-Client", "z-run");
+
+const created = await fetch("https://httpbin.org/post", {
+  method: "POST",
+  headers: h,
+  body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
+  redirect: "follow", // "follow" | "manual" | "error"
+});
+console.log(created.status, created.headers.get("content-type"));
+console.log(await created.text());`,
+        },
+        { type: "heading", text: "{{h_api}}" },
+        {
+          type: "table",
+          headers: ["{{ta_h0}}", "{{ta_h1}}"],
+          rows: [
+            ["fetch(url, init?)", "{{ta_r0}}"],
+            ["res.status / ok / redirected / url", "{{ta_r1}}"],
+            ["res.text() / json() / bytes()", "{{ta_r2}}"],
+            ["res.headers.get() / has() / getSetCookie()", "{{ta_r3}}"],
+            ["new Headers(init?)", "{{ta_r4}}"],
+            ["integrity: \"sha256-...\"", "{{ta_r5}}"],
+            ["data:[mime][;base64],...", "{{ta_r6}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_repo}}" },
+        { type: "prose", text: "{{p_repo}}" },
+      ],
+    },
+
+    // 12. ECMASCRIPT ENGINE
     {
       id: "ecmascript",
       group: "engine",
@@ -1023,8 +1076,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.41"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.41 (or $ZRUN_SDK_ROOT)
+version = "0.1.42"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.42 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
@@ -1038,6 +1091,7 @@ crypto = false           # {{c_toml_crypto}}
 args = false             # {{c_toml_args}}
 voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
 qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
+fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -1078,8 +1132,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.41/zrun-sdk-v0.1.41.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.41 && tar -xzf zrun-sdk-v0.1.41.tar.gz -C ~/.z-run/sdk/v0.1.41`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.42/zrun-sdk-v0.1.42.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.42 && tar -xzf zrun-sdk-v0.1.42.tar.gz -C ~/.z-run/sdk/v0.1.42`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1296,7 +1350,8 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.41", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["zrun-sdk (core + all)", "v0.1.42", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["libzfetch.a / .lib / .so / .dll", "v0.1.0", "30 MB (14 targets, 0 C deps)", "{{tp_r9}}"],
             ["libztemporal.a / .lib / .so / .dll", "v0.3.0", "560 KB (14 targets)", "{{tp_r8}}"],
             ["libzyaml.a / .lib / .so", "v0.3.4", "1.1 MB (12 targets)", "{{tp_r1}}"],
             ["libztoml.a / .lib / .so", "v0.3.4", "772 KB (12 targets)", "{{tp_r2}}"],

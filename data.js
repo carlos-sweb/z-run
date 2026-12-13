@@ -1,6 +1,6 @@
 window.ZRUN_DATA = {
-  version: "0.1.41",
-  tag: "v0.1.41",
+  version: "0.1.42",
+  tag: "v0.1.42",
   repo: "https://github.com/carlos-sweb/z-run",
   pagesUrl: "https://carlos-sweb.github.io/z-run",
   installCmd: "curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash",
@@ -16,7 +16,7 @@ window.ZRUN_DATA = {
         h1Pre: "Ejecuta ",
         h1Mid: " y ",
         h1Post: " en un solo binario nativo.",
-        sub: "z-run es un runtime ligero escrito desde cero en Zig 0.17. Sin dependencias externas, con Crypto, YAML, TOML, QR (SVG/PNG), Temporal y compilación a ejecutables standalone o microservicios dinámicos de ~184 KB.",
+        sub: "z-run es un runtime ligero escrito desde cero en Zig 0.17. Sin dependencias externas, con Fetch (HTTP/TLS), Crypto, YAML, TOML, QR (SVG/PNG), Temporal y compilación a ejecutables standalone o microservicios dinámicos de ~184 KB.",
         ctaDocs: "Leer documentación",
         ctaBinaries: "Descargar binarios (9 targets)",
       },
