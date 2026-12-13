@@ -222,19 +222,49 @@ test "resolveTargets expands all, aliases, commas, deduplicates, and guards dyna
 
     var all_stat = try sdk_cmd.resolveTargets(gpa, &.{"all"}, false);
     defer all_stat.deinit(gpa);
-    try testing.expectEqual(@as(usize, 7), all_stat.items.len);
+    try testing.expectEqual(@as(usize, 9), all_stat.items.len);
 
     var all_dyn = try sdk_cmd.resolveTargets(gpa, &.{"all"}, true);
     defer all_dyn.deinit(gpa);
     try testing.expectEqual(@as(usize, 3), all_dyn.items.len);
 
-    var mixed = try sdk_cmd.resolveTargets(gpa, &.{ "arm64,macos", "aarch64-linux-musl", "freebsd-arm64" }, false);
+    var mixed = try sdk_cmd.resolveTargets(gpa, &.{ "arm64,macos,windows", "aarch64-linux-musl", "win-arm64" }, false);
     defer mixed.deinit(gpa);
-    try testing.expectEqual(@as(usize, 3), mixed.items.len);
+    try testing.expectEqual(@as(usize, 4), mixed.items.len);
     try testing.expectEqualStrings("aarch64-linux-musl", mixed.items[0]);
     try testing.expectEqualStrings("aarch64-macos", mixed.items[1]);
-    try testing.expectEqualStrings("aarch64-freebsd", mixed.items[2]);
+    try testing.expectEqualStrings("x86_64-windows-gnu", mixed.items[2]);
+    try testing.expectEqualStrings("aarch64-windows-gnu", mixed.items[3]);
 
     try testing.expectError(error.UnsupportedDynamicTarget, sdk_cmd.resolveTargets(gpa, &.{"macos"}, true));
+    try testing.expectError(error.UnsupportedDynamicTarget, sdk_cmd.resolveTargets(gpa, &.{"windows"}, true));
     try testing.expectError(error.UnknownTarget, sdk_cmd.resolveTargets(gpa, &.{"wasm32-bogus"}, false));
+}
+
+test "resolveSdkDir precedence: cli > ZRUN_SDK_ROOT > zrun.toml dir > global ~/.z-run/sdk/v<ver>" {
+    const gpa = testing.allocator;
+    var env: std.process.Environ.Map = .init(gpa);
+    defer env.deinit();
+    try env.put("HOME", "/home/demo");
+
+    // 4. Default global cache
+    const d_global = try sdk_cmd.resolveSdkDir(gpa, testing.io, &env, null, "", "0.1.40");
+    defer gpa.free(d_global);
+    try testing.expectEqualStrings("/home/demo/.z-run/sdk/v0.1.40", d_global);
+
+    // 3. Explicit zrun.toml dir (backwards-compatible)
+    const d_local = try sdk_cmd.resolveSdkDir(gpa, testing.io, &env, null, "zrun-sdk", "0.1.40");
+    defer gpa.free(d_local);
+    try testing.expectEqualStrings("zrun-sdk", d_local);
+
+    // 2. ZRUN_SDK_ROOT env var overrides zrun.toml dir
+    try env.put("ZRUN_SDK_ROOT", "/opt/zrun-cache");
+    const d_env = try sdk_cmd.resolveSdkDir(gpa, testing.io, &env, null, "zrun-sdk", "0.1.40");
+    defer gpa.free(d_env);
+    try testing.expectEqualStrings("/opt/zrun-cache/v0.1.40", d_env);
+
+    // 1. CLI --sdk-dir overrides everything
+    const d_cli = try sdk_cmd.resolveSdkDir(gpa, testing.io, &env, "/tmp/custom-sdk", "zrun-sdk", "0.1.40");
+    defer gpa.free(d_cli);
+    try testing.expectEqualStrings("/tmp/custom-sdk", d_cli);
 }

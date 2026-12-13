@@ -40,6 +40,8 @@ TARGETS=(
   "x86_64-macos"
   "x86_64-freebsd"
   "aarch64-freebsd"
+  "x86_64-windows-gnu"
+  "aarch64-windows-gnu"
 )
 
 DYNAMIC_TARGETS=(
@@ -119,10 +121,16 @@ BUILT_DYN=()
 FAILED_DYN=()
 
 echo ""
-echo "=== Step 2: Building libzrun-core.a (1x per target) + linking modular z-run CLI ==="
+echo "=== Step 2: Building libzrun-core (9 static targets incl. Windows) + linking modular z-run CLI ==="
 for target in "${TARGETS[@]}"; do
   echo ""
-  cp -f "${SDK_STAGE}/lib/${target}/libzregex.a" "${REGEX_PREFIX}/lib/libzregex.a"
+  is_win=0
+  [[ "${target}" == *windows* ]] && is_win=1
+  if [ "${is_win}" = "1" ]; then
+    cp -f "${SDK_STAGE}/lib/${target}/zregex.lib" "${REGEX_PREFIX}/lib/libzregex.a"
+  else
+    cp -f "${SDK_STAGE}/lib/${target}/libzregex.a" "${REGEX_PREFIX}/lib/libzregex.a"
+  fi
 
   CORE_PREFIX="${DIST_DIR}/stage-core-${target}"
   CLI_PREFIX="${DIST_DIR}/stage-cli-${target}"
@@ -132,7 +140,7 @@ for target in "${TARGETS[@]}"; do
     BUILT_CORE+=("${target}")
     core_ok=1
   else
-    echo "--> [${target}] Building libzrun-core.a + libzregex-stub.a..."
+    echo "--> [${target}] Building core + regex-stub + qr-plugin..."
     t0=$SECONDS
     if zig build lib-core \
         -Dlinkage=static \
@@ -140,11 +148,11 @@ for target in "${TARGETS[@]}"; do
         -Doptimize=ReleaseFast \
         -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
         --prefix "${CORE_PREFIX}"; then
-      echo "    OK core.a ($(fmt_dur $((SECONDS - t0))))"
+      echo "    OK core ($(fmt_dur $((SECONDS - t0))))"
       mkdir -p "${SDK_STAGE}/lib/${target}"
-      cp -a "${CORE_PREFIX}/lib/libzrun-core.a" "${SDK_STAGE}/lib/${target}/"
-      cp -a "${CORE_PREFIX}/lib/libzregex-stub.a" "${SDK_STAGE}/lib/${target}/"
-      cp -a "${CORE_PREFIX}/lib/libzqr_plugin.a" "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zrun-core* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zregex-stub* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
       cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
       BUILT_CORE+=("${target}")
@@ -166,7 +174,11 @@ for target in "${TARGETS[@]}"; do
         -Dplugins-dir="$(pwd)/${SDK_STAGE}/lib/${target}" \
         --prefix "${CLI_PREFIX}"; then
       ARCHIVE="${DIST_DIR}/z-run-${target}.tar.gz"
-      tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run
+      if [ "${is_win}" = "1" ]; then
+        tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run.exe
+      else
+        tar -czf "${ARCHIVE}" -C "${CLI_PREFIX}/bin" z-run
+      fi
       echo "    OK: ${ARCHIVE} ($(du -h "${ARCHIVE}" | awk '{print $1}'), $(fmt_dur $((SECONDS - t1))))"
       BUILT_CLI+=("${target}")
     else

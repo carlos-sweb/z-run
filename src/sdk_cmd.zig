@@ -11,26 +11,32 @@ pub const usage_text =
     \\usage: z-run sdk <command> [options]
     \\
     \\commands:
-    \\  init [name]           Scaffold zrun.toml, main.zig, app.js and download zrun-sdk
+    \\  install [version]     Download & cache SDK in ~/.z-run/sdk/v<ver>/ (or $ZRUN_SDK_ROOT)
+    \\  list                  List installed SDK versions in the global cache
+    \\  uninstall <version>   Remove a cached SDK version from ~/.z-run/sdk/
+    \\  path [version]        Print the resolved SDK directory path
+    \\  init [name]           Scaffold zrun.toml, main.zig, app.js (reuses global SDK cache)
     \\  check [build|run]     Scan JS/TS files, update zrun.toml (also check build-static/dynamic)
     \\  build [run]           Build using zrun.toml as-is (~3s in ReleaseFast)
     \\  build-static [run]    Set linkage = "static" in zrun.toml and build (and run)
     \\  build-dynamic [run]   Set linkage = "dynamic" in zrun.toml and build (and run)
     \\  build-check [run]     Alias for `z-run sdk check build [run]`
     \\  run                   Alias for `z-run sdk build run`
-    \\  update                Update zrun-sdk/ to the latest (or --version <tag>) release
+    \\  update                Update the resolved SDK to latest (or --version <tag>)
     \\
     \\init options:
     \\  --ts            Create app.ts instead of app.js
     \\  --full          Use monolithic libzrun.a instead of modular libzrun-core.a + plugins
+    \\  --local         Vendor SDK into ./zrun-sdk/ instead of ~/.z-run/sdk/v<ver>/
     \\  --version <ver> Pin a specific SDK version (default: current z-run version)
     \\  --no-download   Skip downloading SDK archive (offline / local build)
     \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, app.js)
     \\
     \\build / run options:
+    \\  --sdk-dir <dir> Override SDK directory (also respects $ZRUN_SDK_ROOT)
     \\  --target=<list> Target(s) to build: all, host, arm64, macos, macos-x64,
-    \\                  freebsd, freebsd-arm64, riscv64, or any Zig triple
-    \\                  (comma-separated, e.g. --target=arm64,macos; also target=...)
+    \\                  freebsd, freebsd-arm64, riscv64, windows, win-arm64, or any
+    \\                  Zig triple (comma-separated, e.g. --target=arm64,windows)
     \\  --run           Execute the compiled binary immediately after building
     \\  -h, --help      Print this help and exit
     \\
@@ -50,7 +56,7 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.3.0", .lib_name = "libzvoca", .init_symbol = "zrun_plugin_voca_init" },
     .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.3.0", .lib_name = "libzargs", .init_symbol = "zrun_plugin_args_init" },
     .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
-    .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.6.4", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
+    .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
 };
 
 pub const SdkConfig = struct {
@@ -63,7 +69,8 @@ pub const SdkConfig = struct {
     out_dir: []const u8 = "bin",
 
     sdk_version: []const u8 = zrun_version,
-    sdk_dir: []const u8 = "zrun-sdk",
+    /// Empty string means resolve via `--sdk-dir` > `$ZRUN_SDK_ROOT` > `~/.z-run/sdk/v<version>`.
+    sdk_dir: []const u8 = "",
     mode: []const u8 = "modular",
     linkage: []const u8 = "static",
 
@@ -112,6 +119,11 @@ pub fn detectTarget() ?[]const u8 {
         .freebsd => switch (builtin.cpu.arch) {
             .x86_64 => "x86_64-freebsd",
             .aarch64 => "aarch64-freebsd",
+            else => null,
+        },
+        .windows => switch (builtin.cpu.arch) {
+            .x86_64 => "x86_64-windows-gnu",
+            .aarch64 => "aarch64-windows-gnu",
             else => null,
         },
         else => null,
@@ -243,8 +255,16 @@ fn parseBool(raw: []const u8) !bool {
 }
 
 pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8, full_mode: bool) ![]u8 {
+    return renderTomlEx(gpa, app_name, script, sdk_ver, full_mode, false);
+}
+
+pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8, full_mode: bool, local_sdk: bool) ![]u8 {
     const mode_str = if (full_mode) "full" else "modular";
     const plugin_default = if (full_mode) "true" else "false";
+    const dir_line = if (local_sdk)
+        "dir = \"zrun-sdk\"\n"
+    else
+        "# dir = \"zrun-sdk\"       # optional: omit to use global ~/.z-run/sdk/v<version> (or $ZRUN_SDK_ROOT)\n";
     return std.fmt.allocPrint(gpa,
         \\# z-run SDK project configuration
         \\# Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
@@ -259,9 +279,8 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
         \\
         \\[sdk]
         \\version = "{s}"
-        \\dir = "zrun-sdk"
-        \\mode = "{s}"             # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
-        \\linkage = "static"       # static (.a, default) | dynamic (.so on Linux)
+        \\{s}mode = "{s}"             # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
+        \\linkage = "static"       # static (.a/.lib, default) | dynamic (.so on Linux)
         \\
         \\[features]
         \\# In modular mode, only enabled plugins are linked into your binary.
@@ -272,10 +291,10 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
         \\crypto = {s}             # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
         \\args = {s}               # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
         \\voca = {s}               # Plugin libzvoca (all 67 Voca.* methods + chain)
-        \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG, Tiers 1-3)
+        \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG/PNG, Tiers 1-3)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
-    , .{ app_name, script, sdk_ver, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
+    , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
 }
 
 pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
@@ -415,8 +434,23 @@ pub fn scaffoldProject(
     force: bool,
     stdout: *std.Io.Writer,
 ) !void {
+    return scaffoldProjectEx(gpa, io, dir, app_name, use_ts, full_mode, sdk_ver, false, force, stdout);
+}
+
+pub fn scaffoldProjectEx(
+    gpa: Allocator,
+    io: Io,
+    dir: std.Io.Dir,
+    app_name: []const u8,
+    use_ts: bool,
+    full_mode: bool,
+    sdk_ver: []const u8,
+    local_sdk: bool,
+    force: bool,
+    stdout: *std.Io.Writer,
+) !void {
     const script_name = if (use_ts) "app.ts" else "app.js";
-    const toml_content = try renderToml(gpa, app_name, script_name, sdk_ver, full_mode);
+    const toml_content = try renderTomlEx(gpa, app_name, script_name, sdk_ver, full_mode, local_sdk);
     defer gpa.free(toml_content);
 
     const gitignore_content = try std.fmt.allocPrint(gpa,
@@ -588,6 +622,239 @@ fn downloadPluginArchive(
     return downloadReleaseArchive(gpa, io, env, stdout, stderr, plugin.repo, plugin.tag, archive, sdk_dir);
 }
 
+fn formatVersionTag(gpa: Allocator, version: []const u8) ![]u8 {
+    if (version.len == 0 or std.mem.eql(u8, version, "latest")) {
+        return std.fmt.allocPrint(gpa, "v{s}", .{zrun_version});
+    }
+    if (version[0] == 'v') return gpa.dupe(u8, version);
+    return std.fmt.allocPrint(gpa, "v{s}", .{version});
+}
+
+/// Returns the global SDK root directory:
+/// `$ZRUN_SDK_ROOT` if set, else `$ZRUN_HOME/sdk`, else `$HOME/.z-run/sdk` (or `%USERPROFILE%/.z-run/sdk`).
+pub fn defaultSdkRoot(gpa: Allocator, env: *const std.process.Environ.Map) ![]u8 {
+    if (env.get("ZRUN_SDK_ROOT")) |r| {
+        if (r.len > 0) return gpa.dupe(u8, std.mem.trimEnd(u8, r, "/\\"));
+    }
+    if (env.get("ZRUN_HOME")) |h| {
+        if (h.len > 0) return std.fmt.allocPrint(gpa, "{s}/sdk", .{std.mem.trimEnd(u8, h, "/\\")});
+    }
+    if (env.get("HOME")) |h| {
+        if (h.len > 0) return std.fmt.allocPrint(gpa, "{s}/.z-run/sdk", .{std.mem.trimEnd(u8, h, "/\\")});
+    }
+    if (env.get("USERPROFILE")) |h| {
+        if (h.len > 0) return std.fmt.allocPrint(gpa, "{s}/.z-run/sdk", .{std.mem.trimEnd(u8, h, "/\\")});
+    }
+    return gpa.dupe(u8, "zrun-sdk");
+}
+
+fn sdkDirInstalled(io: Io, gpa: Allocator, sdk_dir: []const u8) bool {
+    const marker = std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{sdk_dir}) catch return false;
+    defer gpa.free(marker);
+    std.Io.Dir.cwd().access(io, marker, .{}) catch return false;
+    return true;
+}
+
+/// Resolves the effective SDK directory with strict precedence:
+/// 1. CLI `--sdk-dir` override
+/// 2. `ZRUN_SDK_ROOT` env var (`$ZRUN_SDK_ROOT/v<ver>` or `$ZRUN_SDK_ROOT` if it directly has `lib/`)
+/// 3. Explicit `[sdk] dir = "..."` in `zrun.toml` (backwards-compatible with local `./zrun-sdk`)
+/// 4. Global toolchain cache `~/.z-run/sdk/v<ver>` (respecting `ZRUN_HOME`).
+pub fn resolveSdkDir(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    cli_sdk_dir: ?[]const u8,
+    cfg_sdk_dir: []const u8,
+    version: []const u8,
+) ![]u8 {
+    if (cli_sdk_dir) |d| {
+        if (d.len > 0) return gpa.dupe(u8, std.mem.trimEnd(u8, d, "/\\"));
+    }
+
+    const ver_tag = try formatVersionTag(gpa, version);
+    defer gpa.free(ver_tag);
+
+    if (env.get("ZRUN_SDK_ROOT")) |env_root| {
+        if (env_root.len > 0) {
+            const trimmed = std.mem.trimEnd(u8, env_root, "/\\");
+            const ver_sub = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ trimmed, ver_tag });
+            if (sdkDirInstalled(io, gpa, ver_sub)) return ver_sub;
+            if (sdkDirInstalled(io, gpa, trimmed)) {
+                gpa.free(ver_sub);
+                return gpa.dupe(u8, trimmed);
+            }
+            return ver_sub;
+        }
+    }
+
+    if (cfg_sdk_dir.len > 0) {
+        return gpa.dupe(u8, std.mem.trimEnd(u8, cfg_sdk_dir, "/\\"));
+    }
+
+    const root = try defaultSdkRoot(gpa, env);
+    defer gpa.free(root);
+    return std.fmt.allocPrint(gpa, "{s}/{s}", .{ root, ver_tag });
+}
+
+fn runSdkInstall(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var version: []const u8 = zrun_version;
+    var force = false;
+
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = args[i];
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll(usage_text);
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
+            force = true;
+        } else if (std.mem.eql(u8, a, "--version")) {
+            if (i + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk install: --version requires a value\n");
+                try stderr.flush();
+                return 1;
+            }
+            i += 1;
+            version = args[i];
+        } else if (a.len > 0 and a[0] == '-') {
+            try stderr.print("z-run sdk install: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        } else {
+            version = a;
+        }
+    }
+
+    const dest = try resolveSdkDir(gpa, io, env, null, "", version);
+    defer gpa.free(dest);
+
+    if (!force and sdkDirInstalled(io, gpa, dest)) {
+        try stdout.print("✓ z-run SDK already installed at {s} (use --force to reinstall)\n", .{dest});
+        try stdout.flush();
+        return 0;
+    }
+
+    return downloadSdkBundle(gpa, io, env, stdout, stderr, dest, version);
+}
+
+fn runSdkList(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+) !u8 {
+    const root = try defaultSdkRoot(gpa, env);
+    defer gpa.free(root);
+
+    var active_tag: ?[]u8 = null;
+    defer if (active_tag) |t| gpa.free(t);
+    if (std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024))) |toml_text| {
+        defer gpa.free(toml_text);
+        if (parseToml(toml_text)) |cfg| {
+            active_tag = try formatVersionTag(gpa, cfg.sdk_version);
+        } else |_| {}
+    } else |_| {}
+    if (active_tag == null) active_tag = try formatVersionTag(gpa, zrun_version);
+
+    try stdout.print("SDK cache root: {s}\n", .{root});
+    var dir = std.Io.Dir.cwd().openDir(io, root, .{ .iterate = true }) catch {
+        try stdout.writeAll("  (no SDK versions installed yet; run `z-run sdk install`)\n");
+        try stdout.flush();
+        return 0;
+    };
+    defer dir.close(io);
+
+    var count: usize = 0;
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .directory) continue;
+        const is_active = if (active_tag) |t| std.mem.eql(u8, entry.name, t) else false;
+        const mark: []const u8 = if (is_active) "*" else " ";
+        try stdout.print("  {s} {s}  ({s}/{s})\n", .{ mark, entry.name, root, entry.name });
+        count += 1;
+    }
+    if (count == 0) {
+        try stdout.writeAll("  (no SDK versions installed yet; run `z-run sdk install`)\n");
+    }
+    try stdout.flush();
+    return 0;
+}
+
+fn runSdkUninstall(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    if (args.len == 0 or std.mem.eql(u8, args[0], "-h") or std.mem.eql(u8, args[0], "--help")) {
+        try stderr.writeAll("usage: z-run sdk uninstall <version>\n");
+        try stderr.flush();
+        return if (args.len == 0) 1 else 0;
+    }
+
+    const root = try defaultSdkRoot(gpa, env);
+    defer gpa.free(root);
+    const ver_tag = try formatVersionTag(gpa, args[0]);
+    defer gpa.free(ver_tag);
+    const target_dir = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ root, ver_tag });
+    defer gpa.free(target_dir);
+
+    std.Io.Dir.cwd().access(io, target_dir, .{}) catch {
+        try stderr.print("z-run sdk uninstall: {s} is not installed\n", .{target_dir});
+        try stderr.flush();
+        return 1;
+    };
+
+    std.Io.Dir.cwd().deleteTree(io, target_dir) catch |err| {
+        try stderr.print("z-run sdk uninstall: failed to remove {s}: {t}\n", .{ target_dir, err });
+        try stderr.flush();
+        return 1;
+    };
+    try stdout.print("✓ Removed {s}\n", .{target_dir});
+    try stdout.flush();
+    return 0;
+}
+
+fn runSdkPath(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var version: []const u8 = zrun_version;
+    var cfg_sdk_dir: []const u8 = "";
+    var toml_owned: ?[]u8 = null;
+    defer if (toml_owned) |t| gpa.free(t);
+
+    if (args.len > 0) {
+        version = args[0];
+    } else if (std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024))) |toml_text| {
+        toml_owned = toml_text;
+        if (parseToml(toml_text)) |cfg| {
+            version = cfg.sdk_version;
+            cfg_sdk_dir = cfg.sdk_dir;
+        } else |_| {}
+    } else |_| {}
+
+    const resolved = try resolveSdkDir(gpa, io, env, null, cfg_sdk_dir, version);
+    defer gpa.free(resolved);
+    try stdout.print("{s}\n", .{resolved});
+    try stdout.flush();
+    return 0;
+}
+
 pub fn runSdk(
     gpa: Allocator,
     io: Io,
@@ -605,7 +872,15 @@ pub fn runSdk(
     const sub = args[0];
     const rest = args[1..];
 
-    if (std.mem.eql(u8, sub, "init")) {
+    if (std.mem.eql(u8, sub, "install")) {
+        return runSdkInstall(gpa, io, env, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "list")) {
+        return runSdkList(gpa, io, env, stdout);
+    } else if (std.mem.eql(u8, sub, "uninstall")) {
+        return runSdkUninstall(gpa, io, env, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "path")) {
+        return runSdkPath(gpa, io, env, stdout, rest);
+    } else if (std.mem.eql(u8, sub, "init")) {
         return runInit(gpa, io, env, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "check")) {
         if (rest.len > 0 and std.mem.eql(u8, rest[0], "build")) {
@@ -667,6 +942,7 @@ fn runInit(
     var sdk_ver: []const u8 = zrun_version;
     var use_ts = false;
     var full_mode = false;
+    var local_sdk = false;
     var force = false;
     var no_download = false;
 
@@ -681,6 +957,8 @@ fn runInit(
             use_ts = true;
         } else if (std.mem.eql(u8, a, "--full")) {
             full_mode = true;
+        } else if (std.mem.eql(u8, a, "--local")) {
+            local_sdk = true;
         } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
             force = true;
         } else if (std.mem.eql(u8, a, "--no-download")) {
@@ -703,12 +981,19 @@ fn runInit(
     }
 
     try stdout.print("==> Initializing z-run SDK project '{s}' ({s})...\n", .{ app_name, if (full_mode) "full" else "modular" });
-    try scaffoldProject(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, full_mode, sdk_ver, force, stdout);
+    try scaffoldProjectEx(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, full_mode, sdk_ver, local_sdk, force, stdout);
     try stdout.flush();
 
     if (!no_download) {
-        const rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, "zrun-sdk", sdk_ver);
-        if (rc != 0) return rc;
+        const dest = try resolveSdkDir(gpa, io, env, null, if (local_sdk) "zrun-sdk" else "", sdk_ver);
+        defer gpa.free(dest);
+        if (!force and sdkDirInstalled(io, gpa, dest)) {
+            try stdout.print("✓ Reusing cached SDK at {s}\n", .{dest});
+            try stdout.flush();
+        } else {
+            const rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, dest, sdk_ver);
+            if (rc != 0) return rc;
+        }
     }
 
     try stdout.writeAll("\nDone! Next steps:\n  z-run sdk build run\n");
@@ -724,6 +1009,8 @@ pub const all_static_targets = [_][]const u8{
     "x86_64-macos",
     "x86_64-freebsd",
     "aarch64-freebsd",
+    "x86_64-windows-gnu",
+    "aarch64-windows-gnu",
 };
 
 pub const all_dynamic_targets = [_][]const u8{
@@ -785,6 +1072,12 @@ pub fn resolveTargets(
             } else if (std.mem.eql(u8, p, "freebsd-arm64")) {
                 if (is_dynamic) return error.UnsupportedDynamicTarget;
                 try appendUniqueTarget(gpa, &out, "aarch64-freebsd");
+            } else if (std.mem.eql(u8, p, "windows") or std.mem.eql(u8, p, "win") or std.mem.eql(u8, p, "windows-x64") or std.mem.eql(u8, p, "win-x64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "x86_64-windows-gnu");
+            } else if (std.mem.eql(u8, p, "windows-arm64") or std.mem.eql(u8, p, "win-arm64")) {
+                if (is_dynamic) return error.UnsupportedDynamicTarget;
+                try appendUniqueTarget(gpa, &out, "aarch64-windows-gnu");
             } else {
                 // Check exact Zig target triples.
                 var matched = false;
@@ -870,6 +1163,7 @@ fn runBuild(
 ) !u8 {
     var should_run = always_run;
     var run_args_start: usize = args.len;
+    var cli_sdk_dir: ?[]const u8 = null;
     var target_specs: std.ArrayList([]const u8) = .empty;
     defer target_specs.deinit(gpa);
 
@@ -880,6 +1174,16 @@ fn runBuild(
             try stdout.writeAll(usage_text);
             try stdout.flush();
             return 0;
+        } else if (std.mem.startsWith(u8, a, "--sdk-dir=")) {
+            cli_sdk_dir = a["--sdk-dir=".len..];
+        } else if (std.mem.eql(u8, a, "--sdk-dir")) {
+            if (idx + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk build: --sdk-dir requires a path\n");
+                try stderr.flush();
+                return 1;
+            }
+            idx += 1;
+            cli_sdk_dir = args[idx];
         } else if (std.mem.startsWith(u8, a, "--target=")) {
             try target_specs.append(gpa, a["--target=".len..]);
         } else if (std.mem.startsWith(u8, a, "target=")) {
@@ -962,15 +1266,18 @@ fn runBuild(
 
     const host_match_target: ?[]const u8 = if (is_dynamic) detectDynamicTarget() else detectTarget();
     const engine_base = if (is_modular) "libzrun-core" else "libzrun";
-    const sdk_zig_path = try std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{cfg.sdk_dir});
-    defer gpa.free(sdk_zig_path);
-    const config_zig_path = try std.fmt.allocPrint(gpa, "{s}/config.zig", .{cfg.sdk_dir});
-    defer gpa.free(config_zig_path);
 
-    // Emit auto-generated config.zig once from zrun.toml so [app], [sdk], & [features] stay in sync.
+    const resolved_sdk_dir = try resolveSdkDir(gpa, io, env, cli_sdk_dir, cfg.sdk_dir, cfg.sdk_version);
+    defer gpa.free(resolved_sdk_dir);
+
+    const sdk_zig_path = try std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{resolved_sdk_dir});
+    defer gpa.free(sdk_zig_path);
+    const config_zig_path = ".zig-cache/zrun_config.zig";
+
+    // Emit per-project config.zig inside .zig-cache/ so global ~/.z-run/sdk/ stays read-only & shareable.
     const config_src = try renderConfigZig(gpa, cfg);
     defer gpa.free(config_src);
-    try std.Io.Dir.cwd().createDirPath(io, cfg.sdk_dir);
+    try std.Io.Dir.cwd().createDirPath(io, ".zig-cache");
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = config_zig_path, .data = config_src });
 
     const opt_flag = try std.fmt.allocPrint(gpa, "-O{s}", .{cfg.optimize});
@@ -988,21 +1295,25 @@ fn runBuild(
     defer if (host_exe_path) |p| gpa.free(p);
 
     for (targets.items) |resolved_target| {
+        const is_windows = std.mem.indexOf(u8, resolved_target, "windows") != null;
         const ext = if (is_dynamic)
             (if (std.mem.indexOf(u8, resolved_target, "macos") != null) "dylib" else "so")
+        else if (is_windows)
+            "lib"
         else
             "a";
 
-        const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ cfg.sdk_dir, resolved_target });
+        const lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ resolved_sdk_dir, resolved_target });
         defer gpa.free(lib_dir);
-        const lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, engine_base, ext });
+        const engine_file = if (is_windows) std.mem.trimStart(u8, engine_base, "lib") else engine_base;
+        const lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, engine_file, ext });
         defer gpa.free(lib_path);
 
-        // Auto-fetch unified all-targets SDK bundle if missing.
+        // Auto-fetch unified all-targets SDK bundle into resolved_sdk_dir if missing.
         std.Io.Dir.cwd().access(io, lib_path, .{}) catch {
             try stdout.print("==> {s} not found; fetching unified SDK bundle ({s})...\n", .{ lib_path, cfg.sdk_version });
             try stdout.flush();
-            const dl_rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, cfg.sdk_dir, cfg.sdk_version);
+            const dl_rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, resolved_sdk_dir, cfg.sdk_version);
             if (dl_rc != 0) return dl_rc;
         };
 
@@ -1036,15 +1347,18 @@ fn runBuild(
                     }
                 }
             } else {
-                const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
+                const regex_file = if (is_windows) std.mem.trimStart(u8, regex_base, "lib") else regex_base;
+                const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_file, ext });
                 try plugin_args.append(gpa, regex_path);
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
-                    const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
+                    const p_file = if (is_windows) std.mem.trimStart(u8, p.lib_name, "lib") else p.lib_name;
+                    const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p_file, ext });
                     try plugin_args.append(gpa, p_path);
                     if (std.mem.eql(u8, p.feature, "qr")) {
                         for ([_][]const u8{ "libzqr_t1", "libzqr_t2", "libzqr_t3" }) |qb| {
-                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, qb, ext }));
+                            const q_file = if (is_windows) std.mem.trimStart(u8, qb, "lib") else qb;
+                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, q_file, ext }));
                         }
                     }
                 }
@@ -1058,7 +1372,10 @@ fn runBuild(
         defer gpa.free(out_subdir);
         try std.Io.Dir.cwd().createDirPath(io, out_subdir);
 
-        const bin_rel = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ out_subdir, cfg.app_name });
+        const bin_rel = if (is_windows and !std.mem.endsWith(u8, cfg.app_name, ".exe"))
+            try std.fmt.allocPrint(gpa, "{s}/{s}.exe", .{ out_subdir, cfg.app_name })
+        else
+            try std.fmt.allocPrint(gpa, "{s}/{s}", .{ out_subdir, cfg.app_name });
         defer gpa.free(bin_rel);
         const emit_flag = try std.fmt.allocPrint(gpa, "-femit-bin={s}", .{bin_rel});
         defer gpa.free(emit_flag);
@@ -1206,17 +1523,19 @@ fn runSdkUpdate(
         }
     }
 
-    var sdk_dir_owned: ?[]u8 = null;
-    defer if (sdk_dir_owned) |d| gpa.free(d);
+    var cfg_sdk_dir: []const u8 = "";
+    var toml_owned: ?[]u8 = null;
+    defer if (toml_owned) |t| gpa.free(t);
 
     if (std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024))) |toml_text| {
-        defer gpa.free(toml_text);
+        toml_owned = toml_text;
         if (parseToml(toml_text)) |cfg| {
-            sdk_dir_owned = try gpa.dupe(u8, cfg.sdk_dir);
+            cfg_sdk_dir = cfg.sdk_dir;
         } else |_| {}
     } else |_| {}
 
-    const sdk_dir = sdk_dir_owned orelse "zrun-sdk";
+    const sdk_dir = try resolveSdkDir(gpa, io, env, null, cfg_sdk_dir, target_ver);
+    defer gpa.free(sdk_dir);
     return downloadSdkBundle(gpa, io, env, stdout, stderr, sdk_dir, target_ver);
 }
 

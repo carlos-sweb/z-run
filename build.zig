@@ -213,17 +213,20 @@ pub fn build(b: *std.Build) void {
             if (enable_crypto) exe_module.linkSystemLibrary("zcrypto", .{});
             exe_module.addRPathSpecial("$ORIGIN/../lib");
         } else {
-            exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzrun-core.{s}", .{ core_dir, ext }) });
+            const is_win = target.result.os.tag == .windows;
+            const pfx: []const u8 = if (is_win) "" else "lib";
+            const sext: []const u8 = if (is_win) "lib" else ext;
+            exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zrun-core.{s}", .{ core_dir, pfx, sext }) });
             if (enable_regex) {
-                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzregex.{s}", .{ pdir, ext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zregex.{s}", .{ pdir, pfx, sext }) });
             } else {
-                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzregex-stub.{s}", .{ core_dir, ext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zregex-stub.{s}", .{ core_dir, pfx, sext }) });
             }
-            if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzyaml.{s}", .{ pdir, ext }) });
-            if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libztoml.{s}", .{ pdir, ext }) });
-            if (enable_voca) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzvoca.{s}", .{ pdir, ext }) });
-            if (enable_args) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzargs.{s}", .{ pdir, ext }) });
-            if (enable_crypto) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/libzcrypto.{s}", .{ pdir, ext }) });
+            if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml.{s}", .{ pdir, pfx, sext }) });
+            if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml.{s}", .{ pdir, pfx, sext }) });
+            if (enable_voca) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zvoca.{s}", .{ pdir, pfx, sext }) });
+            if (enable_args) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zargs.{s}", .{ pdir, pfx, sext }) });
+            if (enable_crypto) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zcrypto.{s}", .{ pdir, pfx, sext }) });
         }
 
         const exe = b.addExecutable(.{
