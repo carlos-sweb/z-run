@@ -67,6 +67,25 @@
             m("p", { class: "text-xs sm:text-sm text-[#D1D5DB] mt-1.5 leading-relaxed" }, renderRichText(block.text)),
           ]);
         }
+        case "image":
+          return m("figure", { class: "card-surface rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-5" }, [
+            m("div", { class: "bg-white p-3 rounded-xl shadow-md shrink-0" }, [
+              m("img", {
+                src: block.src,
+                alt: block.alt || "",
+                width: block.width || 220,
+                height: block.height || 220,
+                class: "block rounded-lg",
+                loading: "lazy",
+              }),
+            ]),
+            m("figcaption", { class: "space-y-2 text-center sm:text-left" }, [
+              block.title ? m("div", { class: "font-display font-bold text-base text-[#F5A623]" }, block.title) : null,
+              block.caption
+                ? m("p", { class: "text-xs sm:text-sm text-[#D1D5DB] leading-relaxed" }, renderRichText(block.caption))
+                : null,
+            ]),
+          ]);
         default:
           return null;
       }
