@@ -1,0 +1,8 @@
+{
+  "name": "z-run — Runtime JS/TS en Zig",
+  "description": "Sitio oficial y portal de documentación bilingüe (ES/EN) de z-run, runtime nativo de JavaScript y TypeScript escrito desde cero en Zig 0.17.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

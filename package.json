@@ -1,0 +1,15 @@
+{
+  "name": "z-run-site",
+  "private": true,
+  "version": "0.1.36",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','app.js','core.js','data.js','docs.js','datadoc-es.json','datadoc-en.json','styles.css']){fs.copyFileSync(f,'dist/'+f);}for(const d of ['components','pages']){fs.cpSync(d,'dist/'+d,{recursive:true});}\"",
+    "clean": "rm -rf dist",
+    "lint": "node --check app.js && node --check core.js && node --check data.js && node --check docs.js && node --check server.mjs && for f in components/*.js pages/*.js; do node --check \"$f\" || exit 1; done && node -e \"JSON.parse(require('fs').readFileSync('datadoc-es.json','utf8'));JSON.parse(require('fs').readFileSync('datadoc-en.json','utf8'));\""
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

@@ -1,0 +1,1314 @@
+/* global ZRUN_DATA */
+(function () {
+  "use strict";
+
+  const GROUP_IDS = ["start", "runtime", "stdlib", "engine"];
+
+  // Single source of truth for all 14 documentation sections, shared tables,
+  // benchmarks, and code blocks. Only translatable strings & inline comments
+  // use {{key}} placeholders resolved from ./datadoc-{lang}.json.
+  const SECTIONS_SCHEMA = [
+    // 1. INTRO
+    {
+      id: "intro",
+      group: "start",
+      badge: "v0.1.38",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "cards",
+          items: [
+            { title: "Test262 100.00%", desc: "{{card1_desc}}" },
+            { title: "Bytecode VM + Tree-Walker", desc: "{{card2_desc}}" },
+            { title: "Zero-dependency static binary", desc: "{{card3_desc}}" },
+            { title: "{{card4_title}}", desc: "{{card4_desc}}" },
+          ],
+        },
+        { type: "heading", text: "{{h_eco}}" },
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["z-interpreter", "v0.4.48", "{{t_r0}}"],
+            ["z-regex", "v1.0.1", "{{t_r1}}"],
+            ["z-temporal", "v0.2.9", "{{t_r2}}"],
+            ["z-ts", "v0.5.0", "{{t_r3}}"],
+            ["z-crypto + z-uuid", "v0.1.1 / v1.0.0", "{{t_r4}}"],
+            ["z-yaml / z-toml / z-json", "v0.3.4 / v0.2.3", "{{t_r5}}"],
+            ["z-args / z-voca", "v0.2.1 / v0.2.4", "{{t_r6}}"],
+          ],
+        },
+      ],
+    },
+
+    // 2. CLI & REPL
+    {
+      id: "cli",
+      group: "start",
+      badge: "CLI",
+      blocks: [
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}"],
+          rows: [
+            ["{{t_f0}}", "{{t_r0}}"],
+            ["{{t_f1}}", "{{t_r1}}"],
+            ["-p, --print", "{{t_r2}}"],
+            ["--ts", "{{t_r3}}"],
+            ["--ts-strip-only", "{{t_r4}}"],
+            ["--module / --script", "{{t_r5}}"],
+            ["{{t_f6}}", "{{t_r6}}"],
+            ["--engine=bytecode|ast|tree", "{{t_r7}}"],
+            ["--disasm", "{{t_r8}}"],
+            ["--", "{{t_r9}}"],
+            ["z-run compile <in> -o <out>", "{{t_r10}}"],
+            ["z-run update [--version <tag>] [-f]", "{{t_r11}}"],
+            ["z-run uninstall [-y] [--keep-path]", "{{t_r12}}"],
+            ["-v, --version / -h, --help", "{{t_r13}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_eval}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_eval}}
+z-run -e "console.log('{{s_hello}}')"
+
+# {{c_print}}
+z-run -e "[1, 2, 3].map(x => x * 10)" -p
+
+# {{c_ts}}
+z-run --ts -e "const n: number = 21; n * 2" -p
+
+# {{c_sep}}
+z-run my_cli.js -- -v --port 3000
+
+# {{c_repl}}
+z-run`,
+        },
+        { type: "callout", kind: "note", title: "{{n_title}}", text: "{{n_text}}" },
+      ],
+    },
+
+    // 3. ES MODULES
+    {
+      id: "modules",
+      group: "start",
+      badge: "ESM",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_rel}}
+import { add } from "./utils/math.js";
+
+// {{c_attr}}
+import pkg from "./package.json" with { type: "json" };
+import template from "./email.txt" with { type: "text" };
+import sig from "./key.bin" with { type: "bytes" };
+
+// {{c_dyn}}
+const mod = await import("./plugin.js");
+
+// {{c_tla}}
+const value = await Promise.resolve(add(20, 22));
+console.log(pkg.name, value, sig.byteLength);`,
+        },
+        { type: "callout", kind: "warning", title: "{{w_title}}", text: "{{w_text}}" },
+      ],
+    },
+
+    // 4. TYPESCRIPT
+    {
+      id: "typescript",
+      group: "start",
+      badge: "-Dts=true",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "heading", text: "{{h_works}}" },
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}"],
+          rows: [
+            ["{{t_k0}}", "{{t_v0}}"],
+            ["{{t_k1}}", "{{t_v1}}"],
+            ["{{t_k2}}", "{{t_v2}}"],
+            ["{{t_k3}}", "{{t_v3}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "ts",
+          code: `interface Config {
+  host: string;
+  port: number;
+}
+
+enum Perm {
+  Read = 1 << 0,
+  Write = 1 << 1,
+  RW = Read | Write,
+}
+
+class Server {
+  constructor(public readonly cfg: Config, private retries = 3) {}
+  label(): string {
+    return \`\${this.cfg.host}:\${this.cfg.port} (perm=\${Perm[Perm.RW]})\`;
+  }
+}
+
+console.log(new Server({ host: "127.0.0.1", port: 8080 }).label());`,
+        },
+        { type: "heading", text: "{{h_strict}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_norm}}
+z-run app.ts
+
+# {{c_strip}}
+z-run --ts-strip-only app.ts`,
+        },
+        { type: "callout", kind: "warning", title: "{{w_title}}", text: "{{w_text}}" },
+      ],
+    },
+
+    // 5. OS GLOBAL
+    {
+      id: "os",
+      group: "runtime",
+      badge: "Core",
+      blocks: [
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["os.readFile", "(path: string) => string", "{{t_r0}}"],
+            ["os.writeFile", "(path: string, contents: string) => void", "{{t_r1}}"],
+            ["os.args", "string[]", "{{t_r2}}"],
+            ["os.exit", "(code?: number) => never", "{{t_r3}}"],
+            ["os.crypto", "typeof Crypto", "{{t_r4}}"],
+            ["os.argsParser", "{ simple }", "{{t_r5}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// count-words.js
+const inputPath = os.args[0];
+if (!inputPath) {
+  console.error("{{s_usage}}");
+  os.exit(1);
+}
+
+try {
+  const text = os.readFile(inputPath);
+  const words = text.trim().split(/\\s+/).filter(Boolean);
+  os.writeFile("out.txt", \`\${words.length} {{s_words_unit}}\\n\`);
+  console.log("{{s_words_label}}", words.length);
+} catch (err) {
+  console.error("{{s_err}}", err.message);
+  os.exit(1);
+}`,
+        },
+      ],
+    },
+
+    // 6. CONSOLE
+    {
+      id: "console",
+      group: "runtime",
+      badge: "{{badge}}",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["log / info / debug", "stdout", "{{t_r0}}"],
+            ["warn / error", "stderr", "{{t_r1}}"],
+            ["dir(obj, opts?)", "stdout", "{{t_r2}}"],
+            ["table(data, cols?)", "stdout", "{{t_r3}}"],
+            ["assert(cond, ...args)", "stderr", "{{t_r4}}"],
+            ["time / timeLog / timeEnd", "stdout", "{{t_r5}}"],
+            ["count / countReset", "stdout", "{{t_r6}}"],
+            ["group / groupCollapsed / groupEnd", "stdout", "{{t_r7}}"],
+            ["clear()", "stdout", "{{t_r8}}"],
+            ["trace(...args)", "stderr", "{{t_r9}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_obj}}
+const a = { ok: true, count: 42n };
+a.self = a;
+console.log(a);
+console.log(new Map([["k", 1]]), new Set(["a", "b"]), new Uint8Array([1, 2, 255]));
+
+// {{c_tbl}}
+console.table([
+  { lang: "Zig", speed: 100, mem: "manual" },
+  { lang: "JS",  speed: 85,  mem: "gc" },
+], ["lang", "speed"]);
+
+// {{c_tmr}}
+console.time("job");
+console.group("step 1");
+console.count("item");
+console.log("user=%s age=%d json=%j", "John", 30, { role: "dev" });
+console.groupEnd();
+console.timeEnd("job");`,
+        },
+      ],
+    },
+
+    // 7. COMPILE
+    {
+      id: "compile",
+      group: "runtime",
+      badge: "Standalone",
+      blocks: [
+        { type: "heading", text: "{{h_m1}}" },
+        { type: "prose", text: "{{p_m1}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `z-run compile app.ts -o ./my-cli        # {{c_fail}}
+z-run compile app.ts -o ./my-cli -f     # {{c_force}}
+./my-cli --port 8080                    # {{c_args}}`,
+        },
+        { type: "heading", text: "{{h_m2}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_embed}}
+zig build install -Dscript=app.js -Dname=my-app \\
+  -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast`,
+        },
+        { type: "heading", text: "{{h_flags}}" },
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["-Dts=false", "true", "{{t_r0}}"],
+            ["-Dcrypto=false", "true", "{{t_r1}}"],
+            ["-Dcrypto-<submod>=false", "true", "{{t_r2}}"],
+            ["-Dyaml=false", "true", "{{t_r3}}"],
+            ["-Dtoml=false", "true", "{{t_r4}}"],
+            ["-Dvoca=false", "true", "{{t_r5}}"],
+            ["-Dargs=false", "true", "{{t_r6}}"],
+          ],
+        },
+        { type: "callout", kind: "note", title: "{{n_title}}", text: "{{n_text}}" },
+      ],
+    },
+
+    // 8. CRYPTO
+    {
+      id: "crypto",
+      group: "stdlib",
+      badge: "-Dcrypto=true",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["Crypto.uuid", "v4(), v7()", "{{t_r0}}"],
+            ["Crypto.random", "bytes(n), int(min, max), string(len[, alphabet])", "{{t_r1}}"],
+            ["Crypto.hash", "sha256(data), sha512(data), blake3(data)", "{{t_r2}}"],
+            ["Crypto.hmac", "sha256(key, data), sha512(key, data)", "{{t_r3}}"],
+            ["Crypto.aead", "encrypt(key, plaintext[, aad]), decrypt(key, blob[, aad])", "{{t_r4}}"],
+            ["Crypto.password", "hash(password), verify(phcHash, password)", "{{t_r5}}"],
+            ["Crypto.base32", "encode(data), decode(encoded)", "{{t_r6}}"],
+            ["Crypto.totp", "hotp(secret, counter, digits), totp(secret, unixTime, step, digits), totpNow(secret, step, digits), verifyTotp(secret, code, unixTime, step, digits, window)", "{{t_r7}}"],
+            ["Crypto.jws", "sign(headerJson, payloadJson, key), verify(token, key)", "{{t_r8}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_uuid}}
+const id = Crypto.uuid.v7();
+const token = Crypto.random.string(16);
+
+// {{c_hash}}
+const digestHex = Crypto.hash.sha256("hello").toHex();
+const b3 = Crypto.base32.encode(Crypto.hash.blake3("hello"));
+
+// {{c_aead}}
+const key = Crypto.random.bytes(32);
+const blob = Crypto.aead.encrypt(key, "secret message", "optional-aad");
+const plainBytes = Crypto.aead.decrypt(key, blob, "optional-aad");
+
+// {{c_pw}}
+const phc = Crypto.password.hash("correct horse battery staple");
+const ok = Crypto.password.verify(phc, "correct horse battery staple"); // true
+
+// {{c_totp}}
+const code = Crypto.totp.totpNow("my-shared-secret", 30, 6);
+const valid = Crypto.totp.verifyTotp(
+  "my-shared-secret", code, Math.floor(Date.now() / 1000), 30, 6, 1
+);
+
+const header = JSON.stringify({ alg: "HS256", typ: "JWT" });
+const payload = JSON.stringify({ sub: "john", admin: true });
+const jws = Crypto.jws.sign(header, payload, "signing-key");
+const verified = Crypto.jws.verify(jws, "signing-key");
+console.log(JSON.parse(verified.payload).sub); // "john"`,
+        },
+      ],
+    },
+
+    // 9. FORMATS
+    {
+      id: "formats",
+      group: "stdlib",
+      badge: "-Dyaml / -Dtoml",
+      blocks: [
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val)", "{{t_r0}}"],
+            ["TOML", "TOML.parse(str), TOML.stringify(obj)", "{{t_r1}}"],
+            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "{{t_r2}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_yaml}}
+const cfg = YAML.parse(os.readFile("config.yaml"));
+cfg.features.push("crypto");
+os.writeFile("config.yaml", YAML.stringify(cfg));
+
+// {{c_toml}}
+const tomlStr = TOML.stringify({
+  name: "z-run",
+  server: { host: "0.0.0.0", port: 8080 },
+});
+const parsed = TOML.parse(tomlStr);
+console.log(parsed.server.port); // 8080`,
+        },
+      ],
+    },
+
+    // 10. PARSEARGS
+    {
+      id: "parseargs",
+      group: "stdlib",
+      badge: "-Dargs=true",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "table",
+          headers: ["{{t1_h0}}", "{{t1_h1}}", "{{t1_h2}}"],
+          rows: [
+            ["Tier 1 — Simple", "ParseArgs.simple(argv, specs)", "{{t1_r0}}"],
+            ["Tier 2 — Builder", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "{{t1_r1}}"],
+            ["Tier 3 — Schema", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "{{t1_r2}}"],
+            ["Tier 4 — Commands", "ParseArgs.run(argv, tree) / resolve / commandUsage", "{{t1_r3}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_t1}}" },
+        { type: "prose", text: "{{p_t1}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tokens = ParseArgs.simple(
+  ["-vo", "out.txt", "--", "-not-a-flag"],
+  [
+    { short: "v", long: "verbose" },
+    { short: "o", long: "output", kind: "value" },
+  ]
+);
+// [
+//   { type: "flag", short: "v", long: "verbose" },
+//   { type: "option", short: "o", long: "output", value: "out.txt" },
+//   { type: "positional", value: "-not-a-flag" }
+// ]`,
+        },
+        { type: "heading", text: "{{h_t2}}" },
+        { type: "prose", text: "{{p_t2}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `const cli = new ParseArgs("Usage: deploy [options] <target>")
+  .flag("dryRun", { short: "n", help: "Preview without executing" })
+  .flag("force",  { short: "f", help: "Skip confirmation prompt" })
+  .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .requires("force", "env")
+  .conflicts("dryRun", "force");
+
+const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
+// parsed.flags       -> { dryRun: false, force: true }
+// parsed.options     -> { env: "staging" }
+// parsed.positionals -> ["web-01"]
+console.log(cli.usage());`,
+        },
+        { type: "heading", text: "{{h_t3}}" },
+        { type: "prose", text: "{{p_t3}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `const schema = {
+  banner: "Usage: build [options] <entry> [files...]",
+  flags: {
+    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    minify: { type: "boolean", default: true, help: "Minify output" },
+    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+  },
+  positionals: [
+    { name: "entry", type: "string", required: true, help: "Entry file" },
+    { name: "files", type: "string", rest: true, help: "Extra input files" },
+  ],
+};
+
+const { values, positionals, rest } = ParseArgs.parse(
+  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
+  schema
+);
+// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
+// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
+// rest        -> ["a.js", "b.js"]`,
+        },
+        { type: "heading", text: "{{h_t4}}" },
+        { type: "prose", text: "{{p_t4}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `const tree = {
+  name: "git",
+  commands: [
+    {
+      name: "remote",
+      help: "Manage tracked repositories",
+      commands: [
+        {
+          name: "add",
+          alias: "a",
+          help: "Add a new remote",
+          flags: {
+            fetch: { type: "boolean", short: "f", default: false },
+          },
+          positionals: [
+            { name: "name", type: "string", required: true },
+            { name: "url",  type: "string", required: true },
+          ],
+          action(ctx) {
+            return {
+              path: ctx.path,
+              fetch: ctx.values.fetch,
+              name: ctx.positionals.name,
+              url: ctx.positionals.url,
+            };
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const result = ParseArgs.run(
+  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
+  tree
+);
+// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
+console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
+        },
+        { type: "heading", text: "{{h_err}}" },
+        {
+          type: "table",
+          headers: ["e.code", "Tiers", "{{t2_h2}}"],
+          rows: [
+            ["UNKNOWN_OPTION", "2, 3, 4", "{{t2_r0}}"],
+            ["MISSING_VALUE", "2, 3, 4", "{{t2_r1}}"],
+            ["UNEXPECTED_VALUE", "2, 3, 4", "{{t2_r2}}"],
+            ["INVALID_VALUE", "3, 4", "{{t2_r3}}"],
+            ["MISSING_REQUIRED_FLAG", "3, 4", "{{t2_r4}}"],
+            ["MISSING_REQUIRED_POSITIONAL", "3, 4", "{{t2_r5}}"],
+            ["TOO_MANY_POSITIONALS", "3, 4", "{{t2_r6}}"],
+            ["MISSING_REQUIREMENT", "2, 3, 4", "{{t2_r7}}"],
+            ["CONFLICTING_OPTIONS", "2, 3, 4", "{{t2_r8}}"],
+            ["MISSING_SUBCOMMAND", "4", "{{t2_r9}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `try {
+  const { values, positionals } = ParseArgs.parse(os.args, schema);
+  console.log(values, positionals);
+} catch (e) {
+  if (e.code) {
+    console.error(\`Error [\${e.code}]: \${e.message}\\n\`);
+    console.log(ParseArgs.usage(schema));
+    os.exit(1);
+  }
+  throw e;
+}`,
+        },
+        { type: "callout", kind: "tip", title: "{{tip_title}}", text: "{{tip_text}}" },
+      ],
+    },
+
+    // 11. VOCA
+    {
+      id: "voca",
+      group: "stdlib",
+      badge: "-Dvoca=true",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `Voca.slugify("Café del Mar!");                           // "cafe-del-mar"
+Voca.camelCase("bird flight");                           // "birdFlight"
+Voca.kebabCase("HelloWorldJS");                          // "hello-world-js"
+Voca.sprintf("{{s_fmt}}", "Ana", 3, 0.5);
+// "{{s_fmt_out}}"
+
+Voca.countWhere("{{s_count_in}}", (c) => Voca.isAlpha(c));    // {{s_count_out}}
+Voca.escapeHtml("{{s_html_in}}");                         // "{{s_html_out}}"
+
+// {{c_chain}}
+const out = Voca.chain("{{s_chain_in}}")
+  .trim()
+  .slugify()
+  .value(); // "{{s_chain_out}}"`,
+        },
+      ],
+    },
+
+    // 12. ECMASCRIPT 2025 & TEMPORAL
+    {
+      id: "ecmascript",
+      group: "engine",
+      badge: "100% Test262",
+      blocks: [
+        {
+          type: "table",
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          rows: [
+            ["{{t_k0}}", "100.0%", "{{t_r0}}"],
+            ["Temporal (4,611 / 4,611)", "100.0%", "`PlainDate`, `PlainTime`, `PlainDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Instant`, `Duration`, `ZonedDateTime`."],
+            ["RegExp (1,878 / 1,878)", "100.0%", "{{t_r2}}"],
+            ["ES2025 Built-ins", "100.0%", "Iterator helpers (`.map`, `.filter`, `.take`, `.toArray`), `DisposableStack`, `Uint8Array` Base64/Hex, `ResizableArrayBuffer`, `ImmutableArrayBuffer`, `ShadowRealm`, `Proxy`, `Atomics.waitAsync`."],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_temp}}
+const today = Temporal.PlainDate.from("2026-12-10");
+const due = today.add({ days: 14 });
+console.log(due.toString()); // 2026-12-24
+
+// {{c_re}}
+const lowerOnly = /^[\\p{L}--\\p{Lu}]+$/v;
+console.log(lowerOnly.test("hello"), lowerOnly.test("Hello")); // true false
+
+// {{c_iter}}
+const evens = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
+const bytes = Uint8Array.fromHex("deadbeef");
+console.log(evens, bytes.toBase64());`,
+        },
+      ],
+    },
+
+    // 13. NATIVE ZIG EXTENSIONS
+    {
+      id: "native-zig",
+      group: "engine",
+      badge: "Zero-FFI",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        {
+          type: "cards",
+          items: [
+            { title: "{{card1_title}}", desc: "{{card1_desc}}" },
+            { title: "{{card2_title}}", desc: "{{card2_desc}}" },
+            { title: "{{card3_title}}", desc: "{{card3_desc}}" },
+            { title: "{{card4_title}}", desc: "{{card4_desc}}" },
+          ],
+        },
+        { type: "heading", text: "{{h_sig}}" },
+        { type: "prose", text: "{{p_sig}}" },
+        {
+          type: "table",
+          headers: ["{{t1_h0}}", "{{t1_h1}}", "{{t1_h2}}"],
+          rows: [
+            ["JSValue.fromNumber(f64)", "number", "{{t1_r0}}"],
+            ["JSValue.fromBool(bool)", "boolean", "{{t1_r1}}"],
+            ["interp.gcNewString(slice)", "string", "{{t1_r2}}"],
+            ["interp.gcNewObject() / gcNewArray()", "Object / Array", "{{t1_r3}}"],
+            ["interp.gcNewArrayBuffer(len)", "ArrayBuffer", "{{t1_r4}}"],
+            ["interp.gcNewTypedArray(ab, off, len, .u8)", "Uint8Array", "{{t1_r5}}"],
+            ["interp.throwError(.type_error, fmt, args)", "throw TypeError", "{{t1_r6}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_ex1}}" },
+        { type: "prose", text: "{{p_ex1}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+const Allocator = std.mem.Allocator;
+const zinterpreter = @import("zinterpreter");
+const zvalue = @import("zvalue");
+const Interpreter = zinterpreter.Interpreter;
+const JSValue = zvalue.JSValue;
+
+fn helloNative(
+    ctx: *anyopaque,
+    allocator: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isString()) {
+        return interp.throwError(.type_error, "hello(name): expected string", .{});
+    }
+
+    const name = v.asString().value.data;
+    const out = try std.fmt.allocPrint(allocator, "hello:{s}", .{name});
+    defer allocator.free(out);
+
+    // {{c_gcstr}}
+    return interp.gcNewString(out);
+}
+
+pub fn installExtensions(interp: *Interpreter) !void {
+    const arena = interp.arena_state.allocator();
+    const fn_val = try JSValue.newFunction(arena, .{
+        .ctx = interp,
+        .name = "hello",
+        .arity = 1,
+        .call = helloNative,
+    });
+    try interp.defineGlobal("hello", fn_val);
+}`,
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_jsbuiltin}}
+const parts = hello("john").split(":"); // ["hello", "john"]
+console.log(parts[0].toUpperCase(), parts[1]);`,
+        },
+        { type: "heading", text: "{{h_ex2}}" },
+        { type: "prose", text: "{{p_ex2}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `fn sumSquaresImpl(n: u64) u64 {
+    var sum: u64 = 0;
+    var i: u64 = 1;
+    while (i <= n) : (i += 1) {
+        sum +%= i * i;
+    }
+    return sum;
+}
+
+fn sumSquaresNative(
+    ctx: *anyopaque,
+    _: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isNumber()) {
+        return interp.throwError(.type_error, "sumSquares(n): expected number", .{});
+    }
+    const f = v.asNumber();
+    if (f < 0 or !std.math.isFinite(f) or f > 100_000_000) {
+        return interp.throwError(.range_error, "sumSquares(n): n must be in [0, 1e8]", .{});
+    }
+    return JSValue.fromNumber(@floatFromInt(sumSquaresImpl(@intFromFloat(f))));
+}`,
+        },
+        { type: "heading", text: "{{h_ex3}}" },
+        { type: "prose", text: "{{p_ex3}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `/// {{c_u8extract}}
+fn bytesFromUint8Array(interp: *Interpreter, v: JSValue) anyerror![]const u8 {
+    return switch (v.unpack()) {
+        .typed_array => |box| blk: {
+            const ta = &box.value;
+            if (ta.kind != .u8 and ta.kind != .u8_clamped) {
+                return interp.throwError(.type_error, "expected Uint8Array", .{});
+            }
+            const buf = &ta.owner.asArrayBuffer().value;
+            if (buf.isDetached()) {
+                return interp.throwError(.type_error, "TypedArray buffer is detached", .{});
+            }
+            if (ta.isOutOfBounds()) {
+                return interp.throwError(.type_error, "TypedArray view is out of bounds", .{});
+            }
+            break :blk buf.bytes[ta.byte_offset..][0..ta.byteLength()];
+        },
+        else => interp.throwError(.type_error, "expected Uint8Array", .{}),
+    };
+}
+
+/// {{c_u8alloc}}
+fn bytesToUint8Array(interp: *Interpreter, bytes: []const u8) !JSValue {
+    const buf_val = try interp.gcNewArrayBuffer(bytes.len);
+    errdefer buf_val.deinit();
+    @memcpy(buf_val.asArrayBuffer().value.bytes, bytes);
+    return interp.gcNewTypedArray(buf_val, 0, bytes.len, .u8);
+}
+
+/// {{c_xor}}
+fn xorChecksumNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return JSValue.fromNumber(@floatFromInt(acc));
+}
+
+/// {{c_rev}}
+fn reverseBytesNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    const buf_val = try interp.gcNewArrayBuffer(input.len);
+    errdefer buf_val.deinit();
+    const out = buf_val.asArrayBuffer().value.bytes;
+    for (input, 0..) |b, i| out[input.len - 1 - i] = b;
+    return interp.gcNewTypedArray(buf_val, 0, input.len, .u8);
+}`,
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_jsu8}}
+const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+const sum = xorChecksum(payload);        // {{c_jsu8_xor}}
+const rev = reverseBytes(payload);       // {{c_jsu8_rev}}
+console.log(sum, rev.toHex());           // 206 "efbeadde"`,
+        },
+        { type: "heading", text: "{{h_bench}}" },
+        { type: "prose", text: "{{p_bench1}}" },
+        {
+          type: "table",
+          headers: ["Runtime", "sumSq(10M)", "xor(10MB)", "rev(1MB)"],
+          rows: [
+            ["pure-zig (ReleaseFast)", "0.000 ms*", "2.750 ms", "0.277 ms"],
+            ["z-run + native (Zig)", "0.000 ms*", "2.580 ms", "0.754 ms"],
+            ["{{b1_bun}}", "11.415 ms", "3.244 ms", "0.793 ms"],
+            ["{{b1_node}}", "19.027 ms", "6.422 ms", "1.212 ms"],
+          ],
+        },
+        { type: "prose", text: "{{p_bench2}}" },
+        {
+          type: "table",
+          headers: ["{{b2_h0}}", "5 × fib(30)", "fib(35)", "Vs pure-zig"],
+          rows: [
+            ["{{b2_r0_k}}", "10.795 ms", "24.074 ms", "{{b2_r0_v}}"],
+            ["{{b2_r1_k}}", "10.554 ms", "24.004 ms", "{{b2_r1_v}}"],
+            ["{{b1_bun}}", "28.196 ms", "63.630 ms", "{{b2_r2_v}}"],
+            ["{{b2_r3_k}}", "29.000 ms", "65.000 ms", "{{b2_r3_v}}"],
+            ["{{b2_r4_k}}", "43.884 ms", "96.948 ms", "{{b2_r4_v}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_repro}}
+cd ~/z-run
+zig build example-advanced -Doptimize=ReleaseFast && bash examples/native_advanced/run.sh
+zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh`,
+        },
+        { type: "callout", kind: "tip", title: "{{tip_title}}", text: "{{tip_text}}" },
+        { type: "callout", kind: "info", title: "{{info_title}}", text: "{{info_text}}" },
+      ],
+    },
+
+    // 14. PRECOMPILED SDK (libzrun)
+    {
+      id: "sdk",
+      group: "engine",
+      badge: "C-ABI · 3 s",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "heading", text: "{{h_modes}}" },
+        {
+          type: "table",
+          headers: ["{{t1_h0}}", "{{t1_h1}}", "{{t1_h2}}", "{{t1_h3}}", "{{t1_h4}}"],
+          rows: [
+            ["static (default)", "libzrun.a (7.6 MB)", "3.01 s", "{{t1_r0_d}}", "{{t1_r0_u}}"],
+            ["dynamic", "libzrun.so / .dylib (6.3 MB)", "2.41 s", "libc + rpath", "{{t1_r1_u}}"],
+            ["source", "zig build example-*", "~45 s", "{{t1_r2_d}}", "{{t1_r2_u}}"],
+          ],
+        },
+        { type: "callout", kind: "info", title: "{{i1_title}}", text: "{{i1_text}}" },
+        { type: "heading", text: "{{h_quick}}" },
+        { type: "prose", text: "{{p_quick1}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `mkdir my-zrun-app && cd my-zrun-app
+z-run sdk init my-app       # {{c_init_ts}}
+z-run sdk build run         # {{c_build_run}}`,
+        },
+        { type: "prose", text: "{{p_quick2}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `[app]
+name = "my-app"
+entry = "main.zig"
+script = "app.js"
+optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
+strip = true
+
+[sdk]
+version = "0.1.38"
+dir = "zrun-sdk"
+mode = "modular"         # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
+linkage = "static"       # static (.a, default) | dynamic (.so on Linux)
+
+[features]
+ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
+yaml = false             # {{c_toml_yaml}}
+toml = false             # Plugin libztoml (TOML.parse / stringify / validate)
+crypto = false           # {{c_toml_crypto}}
+args = false             # {{c_toml_args}}
+voca = false             # Plugin libzvoca (Voca.* string utilities)
+os = true                # Global os (readFile, writeFile, args, exit)`,
+        },
+        { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
+        {
+          type: "table",
+          headers: ["{{t2_h0}}", "{{t2_h1}}"],
+          rows: [
+            ["z-run sdk init [name]", "{{t2_r0}}"],
+            ["z-run sdk build", "{{t2_r1}}"],
+            ["z-run sdk build run", "{{t2_r2}}"],
+            ["z-run sdk update", "{{t2_r3}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_manual}}" },
+        { type: "prose", text: "{{p_manual}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `my-zrun-app/
+├── main.zig          # {{c_tree_main}}
+├── app.js            # {{c_tree_app}}
+├── build.zig         # {{c_tree_build}}
+└── zrun-sdk/         # {{c_tree_sdk}}
+    ├── lib/libzrun.a
+    ├── sdk/zrun_sdk.zig
+    └── include/zrun.h`,
+        },
+        { type: "prose", text: "{{p_step1}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `mkdir my-zrun-app && cd my-zrun-app
+
+# {{c_pick_pkg}}
+#   Linux x86_64:        libzrun-x86_64-linux-musl.tar.gz
+#   Linux ARM64:         libzrun-aarch64-linux-musl.tar.gz
+#   macOS Apple Silicon: libzrun-aarch64-macos.tar.gz
+#   macOS Intel:         libzrun-x86_64-macos.tar.gz
+#   FreeBSD x86_64:      libzrun-x86_64-freebsd.tar.gz
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/latest/download/libzrun-x86_64-linux-musl.tar.gz
+mkdir -p zrun-sdk && tar -xzf libzrun-x86_64-linux-musl.tar.gz -C zrun-sdk`,
+        },
+        { type: "prose", text: "{{p_step2}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `cat << 'EOF' > app.js
+const start = Date.now();
+const result = fibZig(35);
+const elapsedMs = Date.now() - start;
+
+console.log({ result, elapsedMs });
+EOF`,
+        },
+        { type: "prose", text: "{{p_step3}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `cat << 'EOF' > main.zig
+const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn fibImpl(n: u64) u64 {
+    if (n <= 1) return n;
+    return fibImpl(n - 1) + fibImpl(n - 2);
+}
+
+// {{c_callconv}}
+fn fibNative(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("fibZig(n): expected number");
+    const f = args[0].asNumber() orelse return engine.throwTypeError("fibZig(n): expected number");
+    if (f < 0 or !std.math.isFinite(f) or f > 45) {
+        return engine.throwRangeError("fibZig(n): n must be in [0, 45]");
+    }
+    return zrun.Value.fromNumber(@floatFromInt(fibImpl(@intFromFloat(f))));
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("fibZig", 1, fibNative, null);
+    try engine.evalFile("app.js");
+}
+EOF`,
+        },
+        { type: "prose", text: "{{p_step4}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_opt_a}}
+zig build-exe -OReleaseFast -fstrip \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+./my-app
+# {{c_expected}}
+# {
+#   result: 9227465,
+#   elapsedMs: 24,
+# }`,
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// {{c_opt_b}}
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const sdk_mod = b.createModule(.{
+        .root_source_file = b.path("zrun-sdk/sdk/zrun_sdk.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const root_mod = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root_mod.addImport("zrun_sdk", sdk_mod);
+    root_mod.addObjectFile(b.path("zrun-sdk/lib/libzrun.a"));
+
+    const exe = b.addExecutable(.{
+        .name = "my-app",
+        .root_module = root_mod,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    const run_step = b.step("run", "Run the app");
+    run_step.dependOn(&run_cmd.step);
+}`,
+        },
+        { type: "callout", kind: "tip", title: "{{tip_title}}", text: "{{tip_text}}" },
+        { type: "heading", text: "{{h_local}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `cd ~/z-run
+zig build lib -Doptimize=ReleaseFast                 # {{c_lib_a}}
+zig build lib -Dlinkage=dynamic -Doptimize=ReleaseFast # {{c_lib_so}}
+zig build lib -Dlinkage=both -Doptimize=ReleaseFast    # {{c_lib_both}}`,
+        },
+        { type: "heading", text: "{{h_zigex}}" },
+        { type: "prose", text: "{{p_zigex}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn xorChecksumFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("xorChecksum: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return zrun.Value.fromNumber(@floatFromInt(acc));
+}
+
+fn reverseBytesFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("reverseBytes: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    const out = engine.allocUint8Array(input.len) orelse return zrun.Value.undefinedVal();
+    for (input, 0..) |b, i| out.bytes[input.len - 1 - i] = b;
+    return out.value;
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("xorChecksum", 1, xorChecksumFn, null);
+    try engine.defineFn("reverseBytes", 1, reverseBytesFn, null);
+
+    try engine.eval(
+        \\\\const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+        \\\\console.log(xorChecksum(payload), reverseBytes(payload).toHex());
+    );
+}`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_link1}}
+zig build-exe -OReleaseFast -fstrip \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+# {{c_link2}}
+zig build-exe -OReleaseFast -fstrip -lc \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zig-out/sdk/zrun_sdk.zig \\
+  zig-out/lib/libzrun.so -rpath zig-out/lib -femit-bin=./my-app-dyn
+
+# {{c_link3}}
+bash examples/sdk_fast_build/bench_build.sh both`,
+        },
+        { type: "heading", text: "{{h_cabi}}" },
+        { type: "prose", text: "{{p_cabi}}" },
+        {
+          type: "table",
+          headers: ["{{t3_h0}}", "{{t3_h1}}"],
+          rows: [
+            ["{{t3_k0}}", "`zrun_abi_version`, `zrun_create`, `zrun_create_ex`, `zrun_destroy`, `zrun_eval`, `zrun_eval_file`"],
+            ["{{t3_k1}}", "`zrun_define_fn`, `zrun_new_function`, `zrun_define_global`"],
+            ["{{t3_k2}}", "`zrun_val_undefined`, `zrun_val_null`, `zrun_val_bool`, `zrun_val_number`, `zrun_val_is_*`, `zrun_val_as_*`"],
+            ["{{t3_k3}}", "`zrun_string_slice`, `zrun_new_string`, `zrun_uint8array_slice` (zero-copy), `zrun_new_uint8array`"],
+            ["{{t3_k5}}", "`zrun_new_object`, `zrun_set_prop`, `zrun_get_prop`, `zrun_object_keys`, `zrun_new_array`, `zrun_array_push`, `zrun_array_len`, `zrun_array_get`"],
+            ["{{t3_k6}}", "`zrun_new_external(engine, ptr, type_tag, finalizer)`, `zrun_external_ptr`, `zrun_external_tag`"],
+            ["{{t3_k4}}", "`zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_demo_c}}
+cat << 'EOF' > demo.c
+#include "zrun.h"
+#include <string.h>
+
+int main(void) {
+    ZRunEngine *engine = zrun_create();
+    const char *code = "const x: number = 21 * 2; console.log({ answer: x });";
+    int rc = zrun_eval(engine, (const uint8_t *)code, strlen(code), true);
+    zrun_destroy(engine);
+    return rc;
+}
+EOF
+cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
+        },
+        { type: "heading", text: "{{h_plugins}}" },
+        { type: "prose", text: "{{p_plugins}}" },
+        {
+          type: "table",
+          headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
+          rows: [
+            ["libzrun-core.a", "v0.1.38", "2.0–2.4 MB (.tar.gz)", "{{tp_r0}}"],
+            ["libzyaml.a / .so", "v0.3.4", "88 KB (.tar.gz)", "{{tp_r1}}"],
+            ["libztoml.a / .so", "v0.3.4", "60 KB (.tar.gz)", "{{tp_r2}}"],
+            ["libzvoca.a / .so", "v0.2.4", "388 KB (.tar.gz)", "{{tp_r3}}"],
+            ["libzargs.a / .so", "v0.2.1", "8 KB (.tar.gz)", "{{tp_r4}}"],
+            ["libzcrypto.a / .so", "v0.1.1", "24 KB (.tar.gz)", "{{tp_r5}}"],
+            ["libzregex.a / .so", "v1.0.1", "488 KB (.tar.gz)", "{{tp_r6}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_plugins_link}}
+zig build-exe -OReleaseFast -fstrip \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
+  libzrun-core.a libzyaml.a libztoml.a libzvoca.a libzargs.a libzcrypto.a \\
+  -femit-bin=./my-modular-app
+
+# {{c_regex_opts}}
+zig build install -Doptimize=ReleaseFast -Dregex-sdk-dir=/path/to/libzregex
+zig build install -Doptimize=ReleaseFast -Dregex=false`,
+        },
+        { type: "callout", kind: "info", title: "{{i2_title}}", text: "{{i2_text}}" },
+        { type: "heading", text: "{{h_bench}}" },
+        {
+          type: "table",
+          headers: ["{{b_h0}}", "{{b_h1}}", "sumSq(10M)", "xor(10MB)", "rev(1MB)"],
+          rows: [
+            ["{{b_r0}}", "—", "0.000 ms", "2.750 ms", "0.277 ms"],
+            ["{{b_r1}}", "3.01 s", "0.000 ms", "2.776 ms", "0.534 ms"],
+            ["{{b_r2}}", "2.41 s", "0.001 ms", "2.760 ms", "0.550 ms"],
+            ["{{b_r3}}", "~45 s", "0.000 ms", "2.580 ms", "0.754 ms"],
+            ["{{b_r4}}", "—", "11.415 ms", "3.244 ms", "0.793 ms"],
+            ["{{b_r5}}", "—", "19.027 ms", "6.422 ms", "1.212 ms"],
+          ],
+        },
+      ],
+    },
+  ];
+
+  function interpolate(str, secDict, fallbackDict) {
+    if (typeof str !== "string") return str;
+    return str.replace(/\{\{([\w.-]+)\}\}/g, (_, key) => {
+      if (secDict && Object.prototype.hasOwnProperty.call(secDict, key)) {
+        return secDict[key];
+      }
+      if (fallbackDict && Object.prototype.hasOwnProperty.call(fallbackDict, key)) {
+        return fallbackDict[key];
+      }
+      return `{{${key}}}`;
+    });
+  }
+
+  function resolveBlock(block, secDict, fallbackDict) {
+    const tr = (s) => interpolate(s, secDict, fallbackDict);
+    switch (block.type) {
+      case "heading":
+      case "prose":
+        return { type: block.type, text: tr(block.text) };
+      case "code":
+        return { type: "code", lang: block.lang, code: tr(block.code) };
+      case "cards":
+        return {
+          type: "cards",
+          items: block.items.map((it) => ({
+            title: tr(it.title),
+            desc: tr(it.desc),
+          })),
+        };
+      case "table":
+        return {
+          type: "table",
+          headers: block.headers.map(tr),
+          rows: block.rows.map((row) => row.map(tr)),
+        };
+      case "callout":
+        return {
+          type: "callout",
+          kind: block.kind,
+          title: tr(block.title),
+          text: tr(block.text),
+        };
+      default:
+        return block;
+    }
+  }
+
+  function compileBundle(dict, fallbackDict) {
+    const fbSections = (fallbackDict && fallbackDict.sections) || {};
+    return {
+      ui: dict.ui,
+      groups: GROUP_IDS.map((id) => ({
+        id,
+        label: (dict.groups && dict.groups[id]) || id,
+      })),
+      sections: SECTIONS_SCHEMA.map((schema) => {
+        const secDict = (dict.sections && dict.sections[schema.id]) || {};
+        const fbSecDict = fbSections[schema.id] || {};
+        return {
+          id: schema.id,
+          group: schema.group,
+          title: secDict.title || fbSecDict.title || schema.id,
+          short: secDict.short || fbSecDict.short || secDict.title || schema.id,
+          badge: interpolate(schema.badge, secDict, fbSecDict),
+          keywords: secDict.keywords || fbSecDict.keywords || "",
+          summary: secDict.summary || fbSecDict.summary || "",
+          blocks: schema.blocks.map((b) => resolveBlock(b, secDict, fbSecDict)),
+        };
+      }),
+    };
+  }
+
+  const cache = {};
+  const inflight = {};
+  const rawDicts = {};
+
+  function fetchDict(lang) {
+    if (rawDicts[lang]) return Promise.resolve(rawDicts[lang]);
+    const ver = (window.ZRUN_DATA && window.ZRUN_DATA.version) || "1";
+    const url = `./datadoc-${lang}.json?v=${encodeURIComponent(ver)}`;
+    return fetch(url).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+      return res.json().then((json) => {
+        rawDicts[lang] = json;
+        return json;
+      });
+    });
+  }
+
+  function load(lang) {
+    const code = lang === "en" ? "en" : "es";
+    if (cache[code]) return Promise.resolve(cache[code]);
+    if (inflight[code]) return inflight[code];
+
+    const other = code === "es" ? "en" : "es";
+    inflight[code] = fetchDict(code)
+      .then((dict) => {
+        const bundle = compileBundle(dict, rawDicts[other]);
+        cache[code] = bundle;
+        window.ZRUN_DOCS = window.ZRUN_DOCS || {};
+        window.ZRUN_DOCS[code] = bundle;
+        return bundle;
+      })
+      .catch((err) => {
+        delete inflight[code];
+        // Fallback to the other language if primary JSON fails
+        if (!rawDicts[other]) {
+          return fetchDict(other).then((fb) => {
+            const bundle = compileBundle(fb, null);
+            cache[code] = bundle;
+            window.ZRUN_DOCS = window.ZRUN_DOCS || {};
+            window.ZRUN_DOCS[code] = bundle;
+            return bundle;
+          });
+        }
+        throw err;
+      });
+
+    return inflight[code];
+  }
+
+  window.ZRUN_DOCS = window.ZRUN_DOCS || {};
+  window.ZRUN_DOCS_LOADER = {
+    schema: SECTIONS_SCHEMA,
+    compileBundle,
+    load,
+    get(lang) {
+      return cache[lang === "en" ? "en" : "es"] || null;
+    },
+  };
+})();

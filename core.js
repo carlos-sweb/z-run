@@ -1,0 +1,107 @@
+/* global m, ZRUN_DATA */
+(function () {
+  "use strict";
+
+  const D = window.ZRUN_DATA;
+
+  // --- Theme State (dark / light, persisted in localStorage) ---
+  const Theme = {
+    isLight() {
+      return document.documentElement.classList.contains("light");
+    },
+    toggle() {
+      const nextLight = !Theme.isLight();
+      document.documentElement.classList.toggle("light", nextLight);
+      document.documentElement.classList.toggle("dark", !nextLight);
+      try {
+        localStorage.setItem("zrun-theme", nextLight ? "light" : "dark");
+      } catch (_) {}
+    },
+  };
+
+  // --- Language Helpers (URL-driven: #!/es/... and #!/en/...) ---
+  const Lang = {
+    detectDefault() {
+      try {
+        const saved = localStorage.getItem("zrun-lang");
+        if (saved === "es" || saved === "en") return saved;
+      } catch (_) {}
+      const nav = (navigator.language || "es").toLowerCase();
+      return nav.startsWith("es") ? "es" : "en";
+    },
+    current() {
+      const p = m.route.param("lang");
+      const lang = p === "en" || p === "es" ? p : Lang.detectDefault();
+      document.documentElement.lang = lang;
+      document.title = D.i18n[lang].pageTitle;
+      return lang;
+    },
+    t() {
+      return D.i18n[Lang.current()];
+    },
+    path(subpath) {
+      const lang = Lang.current();
+      if (!subpath || subpath === "/") return `/${lang}`;
+      return `/${lang}${subpath.startsWith("/") ? subpath : "/" + subpath}`;
+    },
+    switchTo(nextLang) {
+      if (nextLang !== "es" && nextLang !== "en") return;
+      try {
+        localStorage.setItem("zrun-lang", nextLang);
+      } catch (_) {}
+      const cur = m.route.get() || "/";
+      const rest = cur.replace(/^\/(es|en)(?=\/|$)/, "");
+      m.route.set(`/${nextLang}${rest}`);
+    },
+  };
+
+  // --- Inline markdown formatter (`code` and **bold**) for docs prose/callouts ---
+  function renderInlineCode(text) {
+    const parts = String(text).split(/(`[^`]+`)/g);
+    return parts.map((part) => {
+      if (part.startsWith("`") && part.endsWith("`") && part.length >= 2) {
+        return m(
+          "code",
+          { class: "px-1.5 py-0.5 rounded bg-[#1B1E27] border border-[#262A36] text-[#F5A623] font-mono text-[0.85em]" },
+          part.slice(1, -1)
+        );
+      }
+      return part;
+    });
+  }
+
+  function renderRichText(text) {
+    const parts = String(text).split(/(\*\*[^*]+\*\*)/g);
+    return parts.map((part) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
+        return m("strong", { class: "font-semibold text-[#F4F5F7]" }, renderInlineCode(part.slice(2, -2)));
+      }
+      return renderInlineCode(part);
+    });
+  }
+
+  // --- Prism.js syntax highlighter helper ---
+  function highlightCode(code, lang) {
+    if (!window.Prism || !window.Prism.languages) return null;
+    const map = { js: "javascript", ts: "typescript", sh: "bash", bash: "bash", zig: "zig" };
+    const key = map[lang] || lang;
+    const grammar = window.Prism.languages[key];
+    if (!grammar) return null;
+    try {
+      return window.Prism.highlight(code, grammar, key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const prev = window.ZRUN || {};
+  window.ZRUN = Object.assign(prev, {
+    Theme,
+    Lang,
+    renderInlineCode,
+    renderRichText,
+    highlightCode,
+    components: prev.components || {},
+    pages: prev.pages || {},
+  });
+})();
