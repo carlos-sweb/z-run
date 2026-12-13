@@ -30,6 +30,7 @@ PLUGIN_SPECS=(
   "z-args:v0.3.0:libzargs"
   "z-crypto:v0.2.0:libzcrypto"
   "z-libqr:v1.7.0:libzqr"
+  "z-fetch:v0.1.0:libzfetch"
 )
 
 TARGETS=(
@@ -75,8 +76,11 @@ fetch_unified_lib() {
 }
 
 CLI_ONLY=0
+PLUGINS_ONLY=0
 if [ "${1:-}" = "--cli-only" ]; then
   CLI_ONLY=1
+elif [ "${1:-}" = "--plugins-only" ]; then
+  PLUGINS_ONLY=1
 fi
 
 TOTAL_START=$SECONDS
@@ -92,13 +96,21 @@ mkdir -p "${SDK_STAGE}/lib" "${SDK_STAGE}/sdk" "${SDK_STAGE}/include"
 if [ "${CLI_ONLY}" = "1" ] && [ -f "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" ]; then
   echo "=== --cli-only: Reusing existing ${DIST_DIR}/zrun-sdk-${TAG}.tar.gz (0 core recompiles!) ==="
   tar -xzf "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" -C "${SDK_STAGE}"
+elif [ "${PLUGINS_ONLY}" = "1" ] && [ -f "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" ]; then
+  echo "=== --plugins-only: Reusing libzrun-core from ${DIST_DIR}/zrun-sdk-${TAG}.tar.gz + refreshing plugins ==="
+  tar -xzf "${DIST_DIR}/zrun-sdk-${TAG}.tar.gz" -C "${SDK_STAGE}"
+  for spec in "${PLUGIN_SPECS[@]}"; do
+    IFS=':' read -r repo tag libbase <<< "${spec}"
+    fetch_unified_lib "${repo}" "${tag}" "${libbase}" "${SDK_STAGE}"
+  done
 else
   CLI_ONLY=0
+  PLUGINS_ONLY=0
   rm -rf "$DIST_DIR"
   mkdir -p "$DIST_DIR"
   mkdir -p "${SDK_STAGE}/lib" "${SDK_STAGE}/sdk" "${SDK_STAGE}/include"
 
-  echo "=== Step 1: Collecting all 6 precompiled unified libraries (.a + .so, all targets) ==="
+  echo "=== Step 1: Collecting all precompiled unified libraries (.a + .so, all targets) ==="
   t0=$SECONDS
   for spec in "${PLUGIN_SPECS[@]}"; do
     IFS=':' read -r repo tag libbase <<< "${spec}"
@@ -139,8 +151,26 @@ for target in "${TARGETS[@]}"; do
   if [ "${CLI_ONLY}" = "1" ]; then
     BUILT_CORE+=("${target}")
     core_ok=1
+  elif [ "${PLUGINS_ONLY}" = "1" ]; then
+    echo "--> [${target}] Building qr + fetch plugins (reusing core)..."
+    t0=$SECONDS
+    if zig build lib-qr lib-fetch \
+        -Dlinkage=static \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
+        --prefix "${CORE_PREFIX}"; then
+      echo "    OK plugins ($(fmt_dur $((SECONDS - t0))))"
+      mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
+      BUILT_CORE+=("${target}")
+      core_ok=1
+    else
+      core_ok=0
+    fi
   else
-    echo "--> [${target}] Building core + regex-stub + qr-plugin..."
+    echo "--> [${target}] Building core + regex-stub + qr/fetch plugins..."
     t0=$SECONDS
     if zig build lib-core \
         -Dlinkage=static \
@@ -153,6 +183,7 @@ for target in "${TARGETS[@]}"; do
       cp -a "${CORE_PREFIX}/lib/"*zrun-core* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zregex-stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_builtin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
@@ -210,6 +241,24 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
   if [ "${CLI_ONLY}" = "1" ]; then
     BUILT_DYN+=("core:${target}")
     dyn_core_ok=1
+  elif [ "${PLUGINS_ONLY}" = "1" ]; then
+    echo "--> [${target}] Building qr + fetch .so plugins (reusing core.so)..."
+    t0=$SECONDS
+    if zig build lib-qr lib-fetch \
+        -Dlinkage=dynamic \
+        -Dtarget="${target}" \
+        -Doptimize=ReleaseFast \
+        -Dregex-sdk-dir="$(pwd)/${REGEX_PREFIX}" \
+        --prefix "${DYN_CORE_PREFIX}"; then
+      echo "    OK plugins.so ($(fmt_dur $((SECONDS - t0))))"
+      mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      BUILT_DYN+=("core:${target}")
+      dyn_core_ok=1
+    else
+      dyn_core_ok=0
+    fi
   else
     echo "--> [${target}] Building libzrun-core.so + libzregex-stub.so..."
     t0=$SECONDS
@@ -224,6 +273,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_builtin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_stub.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
