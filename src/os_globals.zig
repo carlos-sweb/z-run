@@ -89,7 +89,28 @@ fn osWriteFile(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args:
     _ = this_value;
     const rc = runCtx(ctx);
     const path = try requireString(rc, arg(args, 0), "path");
-    const contents = try requireString(rc, arg(args, 1), "contents");
+    const contents: []const u8 = switch (arg(args, 1).unpack()) {
+        .string => |s| s.value,
+        .typed_array => |box| blk: {
+            const ta = &box.value;
+            const buf = &ta.owner.asArrayBuffer().value;
+            if (buf.isDetached()) {
+                return rc.interp.throwError(.type_error, "contents TypedArray buffer is detached", .{});
+            }
+            if (ta.isOutOfBounds()) {
+                return rc.interp.throwError(.type_error, "contents TypedArray view is out of bounds", .{});
+            }
+            break :blk buf.bytes[ta.byte_offset..][0..ta.byteLength()];
+        },
+        .array_buffer => |box| blk: {
+            const buf = &box.value;
+            if (buf.isDetached()) {
+                return rc.interp.throwError(.type_error, "contents ArrayBuffer is detached", .{});
+            }
+            break :blk buf.bytes;
+        },
+        else => return rc.interp.throwError(.type_error, "contents must be a string, TypedArray, or ArrayBuffer", .{}),
+    };
     std.Io.Dir.cwd().writeFile(rc.io, .{ .sub_path = path, .data = contents }) catch |err| {
         return rc.interp.throwError(.generic, "{s}: cannot write file, open '{s}'", .{ @errorName(err), path });
     };
