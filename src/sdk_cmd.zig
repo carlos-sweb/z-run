@@ -12,9 +12,9 @@ pub const usage_text =
     \\
     \\commands:
     \\  init [name]        Scaffold zrun.toml, main.zig, app.js and download zrun-sdk
-    \\  check [--dry-run]  Scan JS/TS files, report used plugins, and update zrun.toml
+    \\  check [build|run]  Scan JS/TS files, update zrun.toml (and optionally build/run)
     \\  build [run]        Build the native binary from zrun.toml (~3s in ReleaseFast)
-    \\  build-check [run]  Run `check` (update zrun.toml) then build (and optionally run)
+    \\  build-check [run]  Alias for `z-run sdk check build [run]`
     \\  run                Alias for `z-run sdk build run`
     \\  update             Update zrun-sdk/ to the latest (or --version <tag>) release
     \\
@@ -592,6 +592,15 @@ pub fn runSdk(
     if (std.mem.eql(u8, sub, "init")) {
         return runInit(gpa, io, env, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "check")) {
+        if (rest.len > 0 and std.mem.eql(u8, rest[0], "build")) {
+            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            if (chk_rc != 0) return chk_rc;
+            return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
+        } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "run")) {
+            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            if (chk_rc != 0) return chk_rc;
+            return runBuild(gpa, io, env, stdout, stderr, rest[1..], true);
+        }
         return runCheck(gpa, io, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "build-check")) {
         const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
