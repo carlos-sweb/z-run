@@ -90,7 +90,7 @@ fn osWriteFile(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args:
     const rc = runCtx(ctx);
     const path = try requireString(rc, arg(args, 0), "path");
     const contents: []const u8 = switch (arg(args, 1).unpack()) {
-        .string => |s| s.value,
+        .string => |s| s.value.data,
         .typed_array => |box| blk: {
             const ta = &box.value;
             const buf = &ta.owner.asArrayBuffer().value;
