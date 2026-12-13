@@ -76,6 +76,7 @@ pub const SdkConfig = struct {
 
     feat_ts: bool = true,
     feat_regex: bool = true,
+    feat_temporal: bool = false,
     feat_yaml: bool = false,
     feat_toml: bool = false,
     feat_crypto: bool = false,
@@ -205,6 +206,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_ts = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "regex")) {
                     cfg.feat_regex = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "temporal")) {
+                    cfg.feat_temporal = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "yaml")) {
                     cfg.feat_yaml = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "toml")) {
@@ -286,6 +289,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\# In modular mode, only enabled plugins are linked into your binary.
         \\ts = true                # TypeScript support (.ts/.mts/.cts via z-ts)
         \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
+        \\temporal = false         # TC39 Temporal + IANA TZDB (false links ~2 KB stub saving ~1.8 MB)
         \\yaml = {s}               # Plugin libzyaml (YAML.parse / parseAll / stringify / validate)
         \\toml = {s}               # Plugin libztoml (TOML.parse / stringify / validate)
         \\crypto = {s}             # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
@@ -1329,11 +1333,15 @@ fn runBuild(
 
         if (is_modular) {
             const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
+            const temporal_base = if (cfg.feat_temporal) "libztemporal_builtin" else "libztemporal_stub";
             try needed_so_bases.append(gpa, regex_base);
+            try needed_so_bases.append(gpa, temporal_base);
 
             if (is_dynamic) {
                 const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
+                const temporal_flag = if (cfg.feat_temporal) "-needed-lztemporal_builtin" else "-needed-lztemporal_stub";
                 try plugin_args.append(gpa, try gpa.dupe(u8, regex_flag));
+                try plugin_args.append(gpa, try gpa.dupe(u8, temporal_flag));
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
                     try needed_so_bases.append(gpa, p.lib_name);
@@ -1350,6 +1358,9 @@ fn runBuild(
                 const regex_file = if (is_windows) std.mem.trimStart(u8, regex_base, "lib") else regex_base;
                 const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_file, ext });
                 try plugin_args.append(gpa, regex_path);
+                const temporal_file = if (is_windows) std.mem.trimStart(u8, temporal_base, "lib") else temporal_base;
+                const temporal_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, temporal_file, ext });
+                try plugin_args.append(gpa, temporal_path);
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
                     const p_file = if (is_windows) std.mem.trimStart(u8, p.lib_name, "lib") else p.lib_name;
@@ -1545,6 +1556,7 @@ fn runSdkUpdate(
 
 pub const DetectedFeatures = struct {
     regex: bool = false,
+    temporal: bool = false,
     yaml: bool = false,
     toml: bool = false,
     voca: bool = false,
@@ -1681,6 +1693,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+                if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
             } else {
                 if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
                 if (std.mem.eql(u8, ident, "TOML")) out.toml = true;
@@ -1689,6 +1702,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+                if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
             }
 
             if (!prev_dot and (std.mem.eql(u8, ident, "from") or std.mem.eql(u8, ident, "import"))) {
@@ -1790,6 +1804,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     var in_features = false;
     var seen_regex = false;
+    var seen_temporal = false;
     var seen_yaml = false;
     var seen_toml = false;
     var seen_crypto = false;
@@ -1806,8 +1821,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
+                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
                 seen_regex = true;
+                seen_temporal = true;
                 seen_yaml = true;
                 seen_toml = true;
                 seen_crypto = true;
@@ -1828,6 +1844,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     if (std.mem.eql(u8, key, "regex")) {
                         seen_regex = true;
                         break :blk det.regex;
+                    } else if (std.mem.eql(u8, key, "temporal")) {
+                        seen_temporal = true;
+                        break :blk det.temporal;
                     } else if (std.mem.eql(u8, key, "yaml")) {
                         seen_yaml = true;
                         break :blk det.yaml;
@@ -1868,7 +1887,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
+        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
     }
 
     return out.toOwnedSlice();
@@ -1878,6 +1897,7 @@ fn writeMissingFeatures(
     w: *std.Io.Writer,
     det: DetectedFeatures,
     seen_regex: bool,
+    seen_temporal: bool,
     seen_yaml: bool,
     seen_toml: bool,
     seen_crypto: bool,
@@ -1886,6 +1906,7 @@ fn writeMissingFeatures(
     seen_qr: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
+    if (!seen_temporal) try w.print("temporal = {s}\n", .{if (det.temporal) "true" else "false"});
     if (!seen_yaml) try w.print("yaml = {s}\n", .{if (det.yaml) "true" else "false"});
     if (!seen_toml) try w.print("toml = {s}\n", .{if (det.toml) "true" else "false"});
     if (!seen_crypto) try w.print("crypto = {s}\n", .{if (det.crypto) "true" else "false"});
@@ -1934,6 +1955,7 @@ fn runCheck(
 
     const rows = .{
         .{ "regex", cfg.feat_regex, det.regex },
+        .{ "temporal", cfg.feat_temporal, det.temporal },
         .{ "yaml", cfg.feat_yaml, det.yaml },
         .{ "toml", cfg.feat_toml, det.toml },
         .{ "crypto", cfg.feat_crypto, det.crypto },

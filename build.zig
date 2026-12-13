@@ -42,6 +42,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const enable_regex = b.option(bool, "regex", "Enable RegExp engine via z-regex (default true; false uses lightweight stub saving ~1.6 MB)") orelse true;
+    const enable_temporal = b.option(bool, "temporal", "Enable TC39 Temporal global (default true; false links ~2 KB stub saving ~1.8 MB)") orelse true;
     const regex_sdk_dir = b.option([]const u8, "regex-sdk-dir", "Path to precompiled z-regex prefix containing lib/libzregex.a and sdk/zregex_sdk.zig");
     const core_lib_dir = b.option([]const u8, "core-lib-dir", "Link z-run CLI against precompiled libzrun-core (.a/.so) in this directory (~3s build)");
     const plugins_dir = b.option([]const u8, "plugins-dir", "Directory containing precompiled plugin libraries (libzyaml/libztoml/libzvoca/libzargs/libzcrypto); defaults to core-lib-dir") orelse core_lib_dir;
@@ -206,6 +207,11 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.linkSystemLibrary("zregex-stub", .{ .needed = true });
             }
+            if (enable_temporal) {
+                exe_module.linkSystemLibrary("ztemporal_builtin", .{ .needed = true });
+            } else {
+                exe_module.linkSystemLibrary("ztemporal_stub", .{ .needed = true });
+            }
             if (enable_yaml) exe_module.linkSystemLibrary("zyaml", .{});
             if (enable_toml) exe_module.linkSystemLibrary("ztoml", .{});
             if (enable_voca) exe_module.linkSystemLibrary("zvoca", .{});
@@ -221,6 +227,11 @@ pub fn build(b: *std.Build) void {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zregex.{s}", .{ pdir, pfx, sext }) });
             } else {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zregex-stub.{s}", .{ core_dir, pfx, sext }) });
+            }
+            if (enable_temporal) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztemporal_builtin.{s}", .{ core_dir, pfx, sext }) });
+            } else {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztemporal_stub.{s}", .{ core_dir, pfx, sext }) });
             }
             if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml.{s}", .{ pdir, pfx, sext }) });
             if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml.{s}", .{ pdir, pfx, sext }) });
@@ -413,6 +424,7 @@ pub fn build(b: *std.Build) void {
         const core_interp_dep = b.dependency("zinterpreter", .{
             .target = target,
             .optimize = optimize,
+            .@"temporal-external" = true,
             .toml = false,
             .yaml = false,
             .args = false,
@@ -429,6 +441,11 @@ pub fn build(b: *std.Build) void {
             .@"crypto-jws" = false,
         });
         const core_interp_mod = core_interp_dep.module("zinterpreter");
+        const temporal_builtin_abi_mod = core_interp_dep.module("temporal_builtin_abi");
+        const temporal_stub_abi_mod = core_interp_dep.module("temporal_stub_abi");
+        if (zregex_sdk_mod) |sdk_mod| {
+            overrideImportGraph(b.allocator, temporal_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
+        }
 
         const core_zrun_mod = b.createModule(.{
             .root_source_file = b.path("src/zrun.zig"),
@@ -503,6 +520,36 @@ pub fn build(b: *std.Build) void {
             const install_qr_static = b.addInstallArtifact(qr_plugin_static, .{});
             lib_core_step.dependOn(&install_qr_static.step);
             lib_qr_step.dependOn(&install_qr_static.step);
+
+            const tb_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            tb_static_mod.addImport("temporal_builtin_abi", temporal_builtin_abi_mod);
+            const tb_static = b.addLibrary(.{
+                .name = "ztemporal_builtin",
+                .root_module = tb_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(tb_static, .{}).step);
+
+            const ts_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztemporal_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            ts_static_mod.addImport("temporal_stub_abi", temporal_stub_abi_mod);
+            const ts_static = b.addLibrary(.{
+                .name = "ztemporal_stub",
+                .root_module = ts_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(ts_static, .{}).step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -558,6 +605,38 @@ pub fn build(b: *std.Build) void {
             const install_qr_shared = b.addInstallArtifact(qr_plugin_shared, .{});
             lib_core_step.dependOn(&install_qr_shared.step);
             lib_qr_step.dependOn(&install_qr_shared.step);
+
+            const tb_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            tb_shared_mod.addImport("temporal_builtin_abi", temporal_builtin_abi_mod);
+            const tb_shared = b.addLibrary(.{
+                .name = "ztemporal_builtin",
+                .root_module = tb_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(tb_shared, .{}).step);
+
+            const ts_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztemporal_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            ts_shared_mod.addImport("temporal_stub_abi", temporal_stub_abi_mod);
+            const ts_shared = b.addLibrary(.{
+                .name = "ztemporal_stub",
+                .root_module = ts_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(ts_shared, .{}).step);
         }
     }
 
