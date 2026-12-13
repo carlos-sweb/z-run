@@ -150,10 +150,12 @@ test "scanJsSource detects identifiers, ignores comments/strings, distinguishes 
         \\import { helper } from "./helper.js";
         \\const v = Voca;
         \\const c = os.crypto;
+        \\const svg = Qr.t1.toSvg("hi");
         \\const ok = /^hola/.test(v.camelCase("a b"));
     , &used, &imports);
     try testing.expect(used.voca);
     try testing.expect(used.crypto);
+    try testing.expect(used.qr);
     try testing.expect(used.regex);
     try testing.expect(!used.yaml);
     try testing.expect(!used.toml);

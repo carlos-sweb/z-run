@@ -50,6 +50,7 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.3.0", .lib_name = "libzvoca", .init_symbol = "zrun_plugin_voca_init" },
     .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.3.0", .lib_name = "libzargs", .init_symbol = "zrun_plugin_args_init" },
     .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
+    .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.6.4", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
 };
 
 pub const SdkConfig = struct {
@@ -73,6 +74,7 @@ pub const SdkConfig = struct {
     feat_crypto: bool = false,
     feat_args: bool = false,
     feat_voca: bool = false,
+    feat_qr: bool = false,
     feat_os: bool = true,
 
     pub fn isModular(self: SdkConfig) bool {
@@ -89,6 +91,7 @@ pub const SdkConfig = struct {
         if (std.mem.eql(u8, feature, "voca")) return self.feat_voca;
         if (std.mem.eql(u8, feature, "args")) return self.feat_args;
         if (std.mem.eql(u8, feature, "crypto")) return self.feat_crypto;
+        if (std.mem.eql(u8, feature, "qr")) return self.feat_qr;
         return false;
     }
 };
@@ -200,6 +203,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_args = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "voca")) {
                     cfg.feat_voca = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "qr")) {
+                    cfg.feat_qr = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "os")) {
                     cfg.feat_os = try parseBool(val_raw);
                 }
@@ -267,6 +272,7 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
         \\crypto = {s}             # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
         \\args = {s}               # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
         \\voca = {s}               # Plugin libzvoca (all 67 Voca.* methods + chain)
+        \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG, Tiers 1-3)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
     , .{ app_name, script, sdk_ver, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
@@ -1022,6 +1028,12 @@ fn runBuild(
                     try needed_so_bases.append(gpa, p.lib_name);
                     const short_name = std.mem.trimStart(u8, p.lib_name, "lib");
                     try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-l{s}", .{short_name}));
+                    if (std.mem.eql(u8, p.feature, "qr")) {
+                        for ([_][]const u8{ "libzqr_t1", "libzqr_t2", "libzqr_t3" }) |qb| {
+                            try needed_so_bases.append(gpa, qb);
+                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-needed-l{s}", .{std.mem.trimStart(u8, qb, "lib")}));
+                        }
+                    }
                 }
             } else {
                 const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_base, ext });
@@ -1030,6 +1042,11 @@ fn runBuild(
                     if (!cfg.isPluginEnabled(p.feature)) continue;
                     const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p.lib_name, ext });
                     try plugin_args.append(gpa, p_path);
+                    if (std.mem.eql(u8, p.feature, "qr")) {
+                        for ([_][]const u8{ "libzqr_t1", "libzqr_t2", "libzqr_t3" }) |qb| {
+                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, qb, ext }));
+                        }
+                    }
                 }
             }
         }
@@ -1214,6 +1231,7 @@ pub const DetectedFeatures = struct {
     voca: bool = false,
     args: bool = false,
     crypto: bool = false,
+    qr: bool = false,
     files_scanned: usize = 0,
 };
 
@@ -1342,6 +1360,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Voca")) out.voca = true;
                 if (std.mem.eql(u8, ident, "ParseArgs")) out.args = true;
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
+                if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
             } else {
                 if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
@@ -1349,6 +1368,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Voca")) out.voca = true;
                 if (std.mem.eql(u8, ident, "ParseArgs")) out.args = true;
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
+                if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
             }
 
@@ -1456,6 +1476,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
     var seen_crypto = false;
     var seen_args = false;
     var seen_voca = false;
+    var seen_qr = false;
 
     var lines = std.mem.splitScalar(u8, toml_text, '\n');
     var first_line = true;
@@ -1466,13 +1487,14 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca);
+                try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
                 seen_regex = true;
                 seen_yaml = true;
                 seen_toml = true;
                 seen_crypto = true;
                 seen_args = true;
                 seen_voca = true;
+                seen_qr = true;
             }
             const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
             in_features = std.mem.eql(u8, sec, "features");
@@ -1502,6 +1524,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     } else if (std.mem.eql(u8, key, "voca")) {
                         seen_voca = true;
                         break :blk det.voca;
+                    } else if (std.mem.eql(u8, key, "qr")) {
+                        seen_qr = true;
+                        break :blk det.qr;
                     }
                     break :blk null;
                 };
@@ -1524,7 +1549,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca);
+        try writeMissingFeatures(w, det, seen_regex, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr);
     }
 
     return out.toOwnedSlice();
@@ -1539,6 +1564,7 @@ fn writeMissingFeatures(
     seen_crypto: bool,
     seen_args: bool,
     seen_voca: bool,
+    seen_qr: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
     if (!seen_yaml) try w.print("yaml = {s}\n", .{if (det.yaml) "true" else "false"});
@@ -1546,6 +1572,7 @@ fn writeMissingFeatures(
     if (!seen_crypto) try w.print("crypto = {s}\n", .{if (det.crypto) "true" else "false"});
     if (!seen_args) try w.print("args = {s}\n", .{if (det.args) "true" else "false"});
     if (!seen_voca) try w.print("voca = {s}\n", .{if (det.voca) "true" else "false"});
+    if (!seen_qr) try w.print("qr = {s}\n", .{if (det.qr) "true" else "false"});
 }
 
 fn runCheck(
@@ -1593,6 +1620,7 @@ fn runCheck(
         .{ "crypto", cfg.feat_crypto, det.crypto },
         .{ "args", cfg.feat_args, det.args },
         .{ "voca", cfg.feat_voca, det.voca },
+        .{ "qr", cfg.feat_qr, det.qr },
     };
     var changed: usize = 0;
     inline for (rows) |row| {

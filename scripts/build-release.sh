@@ -29,6 +29,7 @@ PLUGIN_SPECS=(
   "z-voca:v0.3.0:libzvoca"
   "z-args:v0.3.0:libzargs"
   "z-crypto:v0.2.0:libzcrypto"
+  "z-libqr:v1.6.4:libzqr"
 )
 
 TARGETS=(
@@ -143,6 +144,7 @@ for target in "${TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${CORE_PREFIX}/lib/libzrun-core.a" "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/libzregex-stub.a" "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/libzqr_plugin.a" "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
       cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
       BUILT_CORE+=("${target}")
@@ -207,6 +209,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
       dyn_core_ok=1
     else

@@ -484,6 +484,20 @@ pub fn build(b: *std.Build) void {
             });
             const install_stub_static = b.addInstallArtifact(stub_static, .{});
             lib_core_step.dependOn(&install_stub_static.step);
+
+            const qr_plugin_static = b.addLibrary(.{
+                .name = "zqr_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/qr_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_qr_static = b.addInstallArtifact(qr_plugin_static, .{});
+            lib_core_step.dependOn(&install_qr_static.step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -523,6 +537,21 @@ pub fn build(b: *std.Build) void {
             });
             const install_stub_shared = b.addInstallArtifact(stub_shared, .{});
             lib_core_step.dependOn(&install_stub_shared.step);
+
+            const qr_plugin_shared = b.addLibrary(.{
+                .name = "zqr_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/qr_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_qr_shared = b.addInstallArtifact(qr_plugin_shared, .{});
+            lib_core_step.dependOn(&install_qr_shared.step);
         }
     }
 
