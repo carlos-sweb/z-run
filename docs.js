@@ -827,17 +827,41 @@ document.getElementById("app").addEventListener("click", (e) => {
 });
 card.dispatchEvent(new CustomEvent("click", { bubbles: true, detail: { ok: true } }));`,
         },
+        { type: "heading", text: "{{h_sandbox}}" },
+        { type: "prose", text: "{{p_sandbox}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_sb_create}}
+const sb = DOM.createSandbox(html, {
+  url: "https://carlos-sweb.github.io/z-run/",
+  globals: { USER: "guest" },
+  runScripts: true,
+});
+
+// {{c_sb_check}}
+const info = sb.eval("({ hasOs: typeof os, hasFetch: typeof fetch, title: document.title })");
+console.log(info); // { hasOs: "undefined", hasFetch: "undefined", title: "..." }
+
+// {{c_sb_lib}}
+sb.exec(os.readFile("umbrella.js"));
+sb.exec('u("#msg").text("Mutado en sandbox aislado");');
+console.log(sb.getComputedStyle("#hero", "color")); // rgb(255, 99, 71)
+const outHtml = sb.html();
+sb.destroy();`,
+        },
         { type: "heading", text: "{{h_api}}" },
         {
           type: "table",
           headers: ["{{ta_h0}}", "{{ta_h1}}"],
           rows: [
             ["DOM.parse(html) / DOM.mount(html)", "{{ta_r0}}"],
+            ["DOM.createSandbox(html, opts)", "{{ta_r6}}"],
             ["querySelector / querySelectorAll / matches / closest", "{{ta_r1}}"],
             ["createElement / appendChild / innerHTML / classList", "{{ta_r2}}"],
             ["getComputedStyle(el)", "{{ta_r3}}"],
             ["addEventListener / dispatchEvent / CustomEvent", "{{ta_r4}}"],
-            ["UmbrellaJS / Zepto", "{{ta_r5}}"],
+            ["UmbrellaJS / Cash-DOM / Zepto", "{{ta_r5}}"],
           ],
         },
         { type: "heading", text: "{{h_repo}}" },
