@@ -684,7 +684,7 @@ const dom_bootstrap_js =
     \\      const run = (node, phase, filter) => {
     \\        if (!node._listeners) return;
     \\        const snap = node._listeners.slice();
-    \\        ev.currentTarget = node;
+    \\        try { ev.currentTarget = node; } catch (_) {}
     \\        ev.eventPhase = phase;
     \\        ev._stopImm = false;
     \\        for (let i = 0; i < snap.length; i++) {
@@ -701,7 +701,7 @@ const dom_bootstrap_js =
     \\      if (ev.bubbles) {
     \\        for (let i = 1; i < path.length && !ev._stop; i++) run(path[i], 3, 3);
     \\      }
-    \\      ev.currentTarget = null;
+    \\      try { ev.currentTarget = null; } catch (_) {}
     \\      ev.eventPhase = 0;
     \\      return !ev.defaultPrevented;
     \\    }
@@ -739,6 +739,11 @@ const dom_bootstrap_js =
     \\    closest(sel) { return this._doc._wrap(B.closest(this._doc._raw, this._id, String(sel))); }
     \\    querySelector(sel) { return this._doc._wrap(B.querySelector(this._doc._raw, this._id, String(sel))); }
     \\    querySelectorAll(sel) { return B.querySelectorAll(this._doc._raw, this._id, String(sel)).map((id) => this._doc._wrap(id)); }
+    \\    getElementsByTagName(tag) { return this.querySelectorAll(String(tag)); }
+    \\    getElementsByClassName(cls) {
+    \\      const parts = String(cls).trim().split(/\s+/).filter(Boolean);
+    \\      return parts.length ? this.querySelectorAll("." + parts.join(".")) : [];
+    \\    }
     \\    get innerHTML() { return B.getInnerHtml(this._doc._raw, this._id); }
     \\    set innerHTML(v) { B.setInnerHtml(this._doc._raw, this._id, v == null ? "" : String(v)); }
     \\    get outerHTML() { return B.getOuterHtml(this._doc._raw, this._id); }
@@ -791,12 +796,29 @@ const dom_bootstrap_js =
     \\    get documentElement() { return this._wrap(B.docHtml(this._raw)); }
     \\    get head() { return this._wrap(B.docHead(this._raw)); }
     \\    get body() { return this._wrap(B.docBody(this._raw)); }
+    \\    get defaultView() { return globalThis.window; }
+    \\    get readyState() { return "complete"; }
+    \\    get location() { return globalThis.location; }
     \\    getElementById(id) { return this._wrap(B.getById(this._raw, String(id))); }
     \\    querySelector(sel) { return this._wrap(B.querySelector(this._raw, this._id, String(sel))); }
     \\    querySelectorAll(sel) { return B.querySelectorAll(this._raw, this._id, String(sel)).map((id) => this._wrap(id)); }
+    \\    getElementsByTagName(tag) { return this.querySelectorAll(String(tag)); }
+    \\    getElementsByClassName(cls) {
+    \\      const parts = String(cls).trim().split(/\s+/).filter(Boolean);
+    \\      return parts.length ? this.querySelectorAll("." + parts.join(".")) : [];
+    \\    }
     \\    createElement(tag) { return this._wrap(B.createElement(this._raw, String(tag).toLowerCase())); }
     \\    createTextNode(txt) { return this._wrap(B.createText(this._raw, String(txt))); }
     \\    createDocumentFragment() { return new DocumentFragment(this); }
+    \\    createEvent() {
+    \\      const ev = new Event("");
+    \\      ev.initEvent = function (type, bubbles, cancelable) {
+    \\        this.type = String(type);
+    \\        this.bubbles = !!bubbles;
+    \\        this.cancelable = !!cancelable;
+    \\      };
+    \\      return ev;
+    \\    }
     \\    addStylesheet(css) { B.addStylesheet(this._raw, String(css)); }
     \\    toString() { return B.serializeDoc(this._raw); }
     \\  }
@@ -825,6 +847,12 @@ const dom_bootstrap_js =
     \\      const doc = new Document(B.parse(String(html)));
     \\      globalThis.document = doc;
     \\      globalThis.window = globalThis;
+    \\      if (!globalThis.location) {
+    \\        globalThis.location = { href: "about:blank", protocol: "about:", host: "", hostname: "", pathname: "blank", search: "", hash: "" };
+    \\      }
+    \\      if (!globalThis.navigator) {
+    \\        globalThis.navigator = { userAgent: "z-dom/0.1.0" };
+    \\      }
     \\      return doc;
     \\    },
     \\  };
