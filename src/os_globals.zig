@@ -139,20 +139,51 @@ fn isExecutableFile(io: std.Io, path: []const u8) bool {
     return true;
 }
 
-fn getPathEnvAlloc(io: std.Io, allocator: Allocator) ?[]u8 {
+fn readProcSelfEnvironAlloc(io: std.Io, allocator: Allocator) ?[]u8 {
+    // /proc/self/environ is a Linux procfs virtual file whose stat().st_size is 0,
+    // so readFileAlloc stops at 0 bytes; stream until EOF instead.
+    const file = std.Io.Dir.cwd().openFile(io, "/proc/self/environ", .{}) catch return null;
+    defer file.close(io);
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var buf: [4096]u8 = undefined;
+    const max_bytes: usize = 1024 * 1024;
+    while (out.items.len < max_bytes) {
+        const n = file.readStreaming(io, &.{&buf}) catch |err| switch (err) {
+            error.EndOfStream => break,
+            else => {
+                out.deinit(allocator);
+                return null;
+            },
+        };
+        if (n == 0) break;
+        out.appendSlice(allocator, buf[0..n]) catch {
+            out.deinit(allocator);
+            return null;
+        };
+    }
+    return out.toOwnedSlice(allocator) catch {
+        out.deinit(allocator);
+        return null;
+    };
+}
+
+fn getEnvAlloc(io: std.Io, allocator: Allocator, key: []const u8) ?[]u8 {
     if (builtin.os.tag == .linux and !builtin.link_libc) {
-        const raw = std.Io.Dir.cwd().readFileAlloc(io, "/proc/self/environ", allocator, .limited(1024 * 1024)) catch return null;
+        const raw = readProcSelfEnvironAlloc(io, allocator) orelse return null;
         defer allocator.free(raw);
         var it = std.mem.splitScalar(u8, raw, 0);
         while (it.next()) |entry| {
-            if (std.mem.startsWith(u8, entry, "PATH=")) {
-                return allocator.dupe(u8, entry[5..]) catch return null;
+            if (entry.len > key.len and std.mem.startsWith(u8, entry, key) and entry[key.len] == '=') {
+                return allocator.dupe(u8, entry[key.len + 1 ..]) catch return null;
             }
         }
         return null;
     }
     if (builtin.link_libc) {
-        const c_val = std.c.getenv("PATH") orelse return null;
+        const key_z = allocator.dupeZ(u8, key) catch return null;
+        defer allocator.free(key_z);
+        const c_val = std.c.getenv(key_z) orelse return null;
         return allocator.dupe(u8, std.mem.span(c_val)) catch return null;
     }
     return null;
@@ -176,10 +207,13 @@ fn osWhich(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []c
         return JSValue.NULL;
     }
 
-    const owned_path = getPathEnvAlloc(rc.io, allocator);
+    const owned_path = getEnvAlloc(rc.io, allocator, "PATH");
     defer if (owned_path) |p| allocator.free(p);
     const path_env: []const u8 = owned_path orelse if (is_windows) "" else "/usr/local/bin:/usr/bin:/bin";
     if (path_env.len == 0) return JSValue.NULL;
+
+    const owned_home = if (!is_windows) getEnvAlloc(rc.io, allocator, "HOME") else null;
+    defer if (owned_home) |h| allocator.free(h);
 
     const path_sep: u8 = if (is_windows) ';' else ':';
     const dir_sep: []const u8 = if (is_windows) "\\" else "/";
@@ -191,11 +225,19 @@ fn osWhich(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []c
     while (dirs.next()) |raw_dir| {
         const dir = if (raw_dir.len == 0) "." else raw_dir;
         const trimmed = std.mem.trimEnd(u8, dir, "/\\");
+        var expanded_tilde: ?[]u8 = null;
+        defer if (expanded_tilde) |et| allocator.free(et);
+        const resolved_dir: []const u8 = if (!is_windows and owned_home != null and (std.mem.eql(u8, trimmed, "~") or std.mem.startsWith(u8, trimmed, "~/"))) blk: {
+            const home = std.mem.trimEnd(u8, owned_home.?, "/");
+            const suffix = if (trimmed.len > 1) trimmed[1..] else "";
+            expanded_tilde = try std.mem.concat(allocator, u8, &.{ home, suffix });
+            break :blk expanded_tilde.?;
+        } else trimmed;
         for (exts) |ext| {
-            const candidate = if (trimmed.len == 0)
+            const candidate = if (resolved_dir.len == 0)
                 try std.mem.concat(allocator, u8, &.{ dir_sep, name, ext })
             else
-                try std.mem.concat(allocator, u8, &.{ trimmed, dir_sep, name, ext });
+                try std.mem.concat(allocator, u8, &.{ resolved_dir, dir_sep, name, ext });
             defer allocator.free(candidate);
             if (isExecutableFile(rc.io, candidate)) {
                 return rc.interp.gcNewString(candidate);
