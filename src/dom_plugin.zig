@@ -1052,8 +1052,8 @@ const dom_bootstrap_js =
     \\        else if (cur._shadowHost && ev.composed) { curTarget = cur._shadowHost; cur = cur._shadowHost; }
     \\        else { cur = null; }
     \\      }
-    \\      if (path.length > 0 && path[path.length - 1].node === globalThis.document && globalThis.window) {
-    \\        path.push({ node: globalThis.window, target: curTarget });
+    \\      if (path.length > 0 && path[path.length - 1].node === globalThis.document && globalThis._winTarget) {
+    \\        path.push({ node: globalThis._winTarget, target: curTarget });
     \\      }
     \\      const run = (entry, phase, filter) => {
     \\        const node = entry.node;
@@ -1417,12 +1417,11 @@ const dom_bootstrap_js =
     \\      const doc = new Document(B.parse(String(html)));
     \\      globalThis.document = doc;
     \\      globalThis.window = globalThis;
-    \\      if (!globalThis.addEventListener) {
-    \\        globalThis._listeners = [];
-    \\        globalThis.addEventListener = Node.prototype.addEventListener.bind(globalThis);
-    \\        globalThis.removeEventListener = Node.prototype.removeEventListener.bind(globalThis);
-    \\        globalThis.dispatchEvent = Node.prototype.dispatchEvent.bind(globalThis);
-    \\      }
+    \\      const winTarget = new Node(doc, 0);
+    \\      globalThis._winTarget = winTarget;
+    \\      globalThis.addEventListener = function(t, f, o) { winTarget.addEventListener(t, f, o); };
+    \\      globalThis.removeEventListener = function(t, f, o) { winTarget.removeEventListener(t, f, o); };
+    \\      globalThis.dispatchEvent = function(e) { return winTarget.dispatchEvent(e); };
     \\      if (!globalThis.location) {
     \\        globalThis.location = { href: "about:blank", protocol: "about:", host: "", hostname: "", pathname: "blank", search: "", hash: "" };
     \\      }
