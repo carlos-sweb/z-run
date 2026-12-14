@@ -23,7 +23,10 @@ pub const ZRunNativeFn = *const fn (
 
 // --- z-run C-ABI imports ---
 extern fn zrun_abi_version() callconv(.c) u32;
-extern fn zrun_eval(engine: *ZRunEngine, code_ptr: [*]const u8, code_len: usize) callconv(.c) c_int;
+extern fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine;
+extern fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void;
+extern fn zrun_eval(engine: *ZRunEngine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
+extern fn zrun_get_global(engine: *ZRunEngine, name_ptr: [*]const u8, name_len: usize) callconv(.c) ZRunValue;
 extern fn zrun_new_function(engine: *ZRunEngine, name_ptr: [*]const u8, name_len: usize, arity: u16, fn_ptr: ZRunNativeFn, user_ctx: ?*anyopaque) callconv(.c) ZRunValue;
 extern fn zrun_define_global(engine: *ZRunEngine, name_ptr: [*]const u8, name_len: usize, val: ZRunValue) callconv(.c) c_int;
 extern fn zrun_val_undefined() callconv(.c) ZRunValue;
@@ -113,6 +116,139 @@ extern fn zhtml_node_prev_sibling(node: ?*const ZDomNode) callconv(.c) ?*ZDomNod
 extern fn zhtml_node_next_sibling(node: ?*const ZDomNode) callconv(.c) ?*ZDomNode;
 
 const TAG_DOC: u32 = 0x5A444F4D; // "ZDOM"
+const TAG_SANDBOX: u32 = 0x5A534258; // "ZSBX"
+
+/// Isolated JS + DOM Sandbox backed by its own zero-capability `ZRunEngine`
+/// (`zrun_create_ex(0)` — no `os`, `fetch`, `Crypto`, `YAML`, `TOML`, etc.).
+const SandboxBox = struct {
+    engine: ?*ZRunEngine,
+
+    fn init() !*SandboxBox {
+        const eng = zrun_create_ex(0) orelse return error.OutOfMemory;
+        errdefer zrun_destroy(eng);
+        if (zrun_plugin_dom_init(eng) != 0) return error.InitFailed;
+        const b = try gpa.create(SandboxBox);
+        b.* = .{ .engine = eng };
+        return b;
+    }
+
+    fn close(self: *SandboxBox) void {
+        if (self.engine) |eng| {
+            self.engine = null;
+            zrun_destroy(eng);
+        }
+    }
+
+    fn deinit(self: *SandboxBox) void {
+        self.close();
+        gpa.destroy(self);
+    }
+};
+
+fn sandboxFinalizer(ptr: ?*anyopaque) callconv(.c) void {
+    if (ptr) |p| {
+        const box: *SandboxBox = @ptrCast(@alignCast(p));
+        box.deinit();
+    }
+}
+
+fn getSandboxBox(engine: *ZRunEngine, v: ZRunValue) ?*SandboxBox {
+    const p = zrun_get_external(engine, v, TAG_SANDBOX) orelse return null;
+    return @ptrCast(@alignCast(p));
+}
+
+fn fnSbCreate(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    const html = if (argc >= 1) getStr(engine, args[0]) else "";
+    const box = SandboxBox.init() catch
+        return zrun_throw_error(engine, "z-dom: failed to create isolated sandbox", 40);
+    errdefer box.deinit();
+
+    const sb_eng = box.engine.?;
+    const html_val = newStr(sb_eng, html);
+    _ = zrun_define_global(sb_eng, "__zsb_init_html", 15, html_val);
+    const mount_js = "DOM.mount(globalThis.__zsb_init_html); delete globalThis.__zsb_init_html; delete DOM.createSandbox;";
+    if (zrun_eval(sb_eng, mount_js.ptr, mount_js.len, false) != 0) {
+        box.deinit();
+        return zrun_throw_error(engine, "z-dom: failed to mount HTML in sandbox", 38);
+    }
+    return zrun_new_external(engine, box, TAG_SANDBOX, sandboxFinalizer);
+}
+
+fn fnSbExec(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_undefined();
+    const box = getSandboxBox(engine, args[0]) orelse
+        return zrun_throw_error(engine, "z-dom: invalid sandbox handle", 29);
+    const sb_eng = box.engine orelse
+        return zrun_throw_error(engine, "z-dom: sandbox has been destroyed", 33);
+    const code = getStr(engine, args[1]);
+    if (code.len == 0) return zrun_val_undefined();
+    if (zrun_eval(sb_eng, code.ptr, code.len, false) != 0) {
+        return zrun_throw_error(engine, "z-dom: sandbox execution failed", 31);
+    }
+    return zrun_val_undefined();
+}
+
+fn fnSbEvalJson(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_undefined();
+    const box = getSandboxBox(engine, args[0]) orelse
+        return zrun_throw_error(engine, "z-dom: invalid sandbox handle", 29);
+    const sb_eng = box.engine orelse
+        return zrun_throw_error(engine, "z-dom: sandbox has been destroyed", 33);
+    const expr = getStr(engine, args[1]);
+    if (expr.len == 0) return newStr(engine, "undefined");
+
+    const prefix = "globalThis.__zsb_err=\"\";globalThis.__zsb_out=\"undefined\";try{const __v=(";
+    const suffix = ");globalThis.__zsb_out=(__v===undefined)?\"undefined\":JSON.stringify(__v);}catch(__e){globalThis.__zsb_err=(__e&&__e.message)?String(__e.message):String(__e);}";
+    const wrapped = gpa.alloc(u8, prefix.len + expr.len + suffix.len) catch
+        return zrun_throw_error(engine, "z-dom: out of memory", 20);
+    defer gpa.free(wrapped);
+    @memcpy(wrapped[0..prefix.len], prefix);
+    @memcpy(wrapped[prefix.len..][0..expr.len], expr);
+    @memcpy(wrapped[prefix.len + expr.len ..], suffix);
+
+    if (zrun_eval(sb_eng, wrapped.ptr, wrapped.len, false) != 0) {
+        return zrun_throw_error(engine, "z-dom: sandbox eval syntax/runtime error", 40);
+    }
+
+    const err_val = zrun_get_global(sb_eng, "__zsb_err", 9);
+    var err_len: usize = 0;
+    if (zrun_string_slice(err_val, &err_len)) |err_ptr| {
+        if (err_len > 0) {
+            return zrun_throw_error(engine, err_ptr, err_len);
+        }
+    }
+
+    const out_val = zrun_get_global(sb_eng, "__zsb_out", 9);
+    var out_len: usize = 0;
+    if (zrun_string_slice(out_val, &out_len)) |out_ptr| {
+        return zrun_new_string(engine, out_ptr, out_len);
+    }
+    return newStr(engine, "undefined");
+}
+
+fn fnSbSetGlobalJson(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_undefined();
+    const box = getSandboxBox(engine, args[0]) orelse
+        return zrun_throw_error(engine, "z-dom: invalid sandbox handle", 29);
+    const sb_eng = box.engine orelse
+        return zrun_throw_error(engine, "z-dom: sandbox has been destroyed", 33);
+    const key = getStr(engine, args[1]);
+    const json = getStr(engine, args[2]);
+    _ = zrun_define_global(sb_eng, "__zsb_k", 7, newStr(sb_eng, key));
+    _ = zrun_define_global(sb_eng, "__zsb_v", 7, newStr(sb_eng, json));
+    const set_js = "globalThis[globalThis.__zsb_k] = JSON.parse(globalThis.__zsb_v); delete globalThis.__zsb_k; delete globalThis.__zsb_v;";
+    if (zrun_eval(sb_eng, set_js.ptr, set_js.len, false) != 0) {
+        return zrun_throw_error(engine, "z-dom: failed to set sandbox global", 35);
+    }
+    return zrun_val_undefined();
+}
+
+fn fnSbDestroy(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 1) return zrun_val_undefined();
+    const box = getSandboxBox(engine, args[0]) orelse return zrun_val_undefined();
+    box.close();
+    return zrun_val_undefined();
+}
 
 /// Per-Document wrapper holding the native `zdom_document*` and a portable
 /// `u32` handle table for `ZDomNode*` (index 1..N; 0 = null).
@@ -841,6 +977,64 @@ const dom_bootstrap_js =
     \\    parseFromString(html) { return new Document(B.parse(String(html))); }
     \\  }
     \\
+    \\  class DOMSandbox {
+    \\    constructor(html, opts) {
+    \\      this._raw = B.sbCreate(String(html || ""));
+    \\      this._destroyed = false;
+    \\      const o = opts || {};
+    \\      if (o.url) {
+    \\        B.sbSetGlobalJson(this._raw, "__zsb_url", JSON.stringify(String(o.url)));
+    \\        B.sbExec(this._raw, "(function(){ const u = globalThis.__zsb_url; delete globalThis.__zsb_url; globalThis.location.href = u; })();");
+    \\      }
+    \\      if (o.css) {
+    \\        B.sbSetGlobalJson(this._raw, "__zsb_css", JSON.stringify(String(o.css)));
+    \\        B.sbExec(this._raw, "(function(){ const c = globalThis.__zsb_css; delete globalThis.__zsb_css; document.addStylesheet(c); })();");
+    \\      }
+    \\      if (o.globals && typeof o.globals === "object") {
+    \\        const keys = Object.keys(o.globals);
+    \\        for (let i = 0; i < keys.length; i++) {
+    \\          B.sbSetGlobalJson(this._raw, keys[i], JSON.stringify(o.globals[keys[i]]));
+    \\        }
+    \\      }
+    \\      if (o.runScripts === true) {
+    \\        const scripts = this.eval("document.querySelectorAll('script').map((s) => s.textContent)");
+    \\        if (Array.isArray(scripts)) {
+    \\          for (let i = 0; i < scripts.length; i++) {
+    \\            if (scripts[i]) B.sbExec(this._raw, scripts[i]);
+    \\          }
+    \\        }
+    \\      }
+    \\    }
+    \\    exec(code) {
+    \\      if (this._destroyed) throw new Error("z-dom: sandbox has been destroyed");
+    \\      B.sbExec(this._raw, String(code));
+    \\    }
+    \\    eval(expr) {
+    \\      if (this._destroyed) throw new Error("z-dom: sandbox has been destroyed");
+    \\      const raw = B.sbEvalJson(this._raw, String(expr));
+    \\      if (raw === "undefined") return undefined;
+    \\      return JSON.parse(raw);
+    \\    }
+    \\    setGlobal(name, value) {
+    \\      if (this._destroyed) throw new Error("z-dom: sandbox has been destroyed");
+    \\      B.sbSetGlobalJson(this._raw, String(name), JSON.stringify(value));
+    \\    }
+    \\    html() {
+    \\      return this.eval("document.toString()");
+    \\    }
+    \\    getComputedStyle(selector, prop) {
+    \\      B.sbSetGlobalJson(this._raw, "__zsb_sel", JSON.stringify(String(selector)));
+    \\      B.sbSetGlobalJson(this._raw, "__zsb_prop", JSON.stringify(String(prop)));
+    \\      return this.eval("(function(){ const el = document.querySelector(globalThis.__zsb_sel); const p = globalThis.__zsb_prop; delete globalThis.__zsb_sel; delete globalThis.__zsb_prop; return el ? getComputedStyle(el).getPropertyValue(p) : ''; })()");
+    \\    }
+    \\    destroy() {
+    \\      if (!this._destroyed) {
+    \\        this._destroyed = true;
+    \\        B.sbDestroy(this._raw);
+    \\      }
+    \\    }
+    \\  }
+    \\
     \\  const DOM = {
     \\    parse(html) { return new Document(B.parse(String(html))); },
     \\    mount(html) {
@@ -855,6 +1049,7 @@ const dom_bootstrap_js =
     \\      }
     \\      return doc;
     \\    },
+    \\    createSandbox(html, opts) { return new DOMSandbox(html, opts); },
     \\  };
     \\
     \\  globalThis.Event = Event;
@@ -919,8 +1114,13 @@ pub export fn zrun_plugin_dom_init(engine: *ZRunEngine) callconv(.c) c_int {
     regFn(engine, bridge, "serializeDoc", 1, fnSerializeDoc);
     regFn(engine, bridge, "addStylesheet", 2, fnAddStylesheet);
     regFn(engine, bridge, "getComputedProp", 3, fnGetComputedProp);
+    regFn(engine, bridge, "sbCreate", 1, fnSbCreate);
+    regFn(engine, bridge, "sbExec", 2, fnSbExec);
+    regFn(engine, bridge, "sbEvalJson", 2, fnSbEvalJson);
+    regFn(engine, bridge, "sbSetGlobalJson", 3, fnSbSetGlobalJson);
+    regFn(engine, bridge, "sbDestroy", 1, fnSbDestroy);
 
     if (zrun_define_global(engine, "__zdom", 6, bridge) != 0) return 1;
-    if (zrun_eval(engine, dom_bootstrap_js.ptr, dom_bootstrap_js.len) != 0) return 1;
+    if (zrun_eval(engine, dom_bootstrap_js.ptr, dom_bootstrap_js.len, false) != 0) return 1;
     return 0;
 }
