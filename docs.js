@@ -1027,6 +1027,129 @@ sb.destroy();`,
       ],
     },
 
+    // 11e. WEB SCRAPING GUIDE (fetch + z-dom)
+    {
+      id: "scraping",
+      group: "stdlib",
+      badge: "fetch + z-dom",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "callout", kind: "info", title: "{{i_setup_title}}", text: "{{i_setup_text}}" },
+
+        { type: "heading", text: "{{h_step0}}" },
+        { type: "prose", text: "{{p_step0}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `mkdir my-scraper && cd my-scraper
+z-run sdk install
+z-run sdk init scraper
+# {{c_edit_app}}
+z-run sdk check build-static run`,
+        },
+
+        { type: "heading", text: "{{h_simple}}" },
+        { type: "prose", text: "{{p_simple}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `async function scrapeSite(url) {
+  // {{c_fetch}}
+  const res = await fetch(url, {
+    headers: { "User-Agent": "z-run-scraper/1.0 (+https://carlos-sweb.github.io/z-run/)" },
+    timeoutMs: 10000,
+    maxBodyBytes: 5 * 1024 * 1024,
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status + " en " + url);
+
+  const html = await res.text();
+
+  // {{c_sandbox}}
+  const sb = DOM.createSandbox(html, { url: res.url, runScripts: false });
+
+  // {{c_extract}}
+  const data = sb.eval(\`({
+    title: (document.querySelector("title")?.textContent || "").trim(),
+    description: document.querySelector('meta[name="description"]')?.getAttribute("content") || "",
+    headings: document.querySelectorAll("h1, h2").map((h) => h.textContent.trim()).filter(Boolean),
+    links: document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    })).filter((l) => l.text.length > 0),
+  })\`);
+
+  // {{c_cleanup}}
+  sb.destroy();
+  return data;
+}
+
+async function main() {
+  const result = await scrapeSite("https://example.com");
+  console.log("Título:", result.title);
+  console.log("Enlaces encontrados:", result.links.length);
+  os.writeFile("scraped.json", JSON.stringify(result, null, 2));
+}
+main();`,
+        },
+
+        { type: "heading", text: "{{h_cards}}" },
+        { type: "prose", text: "{{p_cards}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `function extractCatalog(html) {
+  const sb = DOM.createSandbox(html, { runScripts: false });
+  const items = sb.eval(\`
+    document.querySelectorAll("article.product").map((card) => ({
+      id: card.getAttribute("data-id") || "",
+      name: (card.querySelector("h2.name")?.textContent || "").trim(),
+      price: (card.querySelector(".price")?.textContent || "").trim(),
+      inStock: !card.classList.contains("out-of-stock"),
+      url: card.querySelector("a.buy")?.getAttribute("href") || "",
+    }))
+  \`);
+  sb.destroy();
+  return items;
+}`,
+        },
+
+        { type: "heading", text: "{{h_batch}}" },
+        { type: "prose", text: "{{p_batch}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `async function scrapeMany(urls) {
+  const results = [];
+  for (const url of urls) {
+    const res = await fetch(url, { timeoutMs: 10000 });
+    if (!res.ok) continue;
+    const sb = DOM.createSandbox(await res.text(), { url, runScripts: false });
+    results.push({
+      url,
+      title: sb.eval('(document.querySelector("title")?.textContent || "").trim()'),
+      links: sb.eval('document.querySelectorAll("a[href]").length'),
+    });
+    sb.destroy(); // {{c_batch_free}}
+  }
+  return results;
+}`,
+        },
+
+        { type: "heading", text: "{{h_tips}}" },
+        {
+          type: "table",
+          headers: ["{{tt_h0}}", "{{tt_h1}}"],
+          rows: [
+            ["runScripts: false", "{{tt_r0}}"],
+            ["sb.destroy()", "{{tt_r1}}"],
+            ["timeoutMs / maxBodyBytes", "{{tt_r2}}"],
+            ["User-Agent & robots.txt", "{{tt_r3}}"],
+            ["SPAs (CSR)", "{{tt_r4}}"],
+          ],
+        },
+      ],
+    },
+
     // 12. ECMASCRIPT ENGINE
     {
       id: "ecmascript",
