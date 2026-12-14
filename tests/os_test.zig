@@ -70,3 +70,22 @@ test "non-string path is a catchable TypeError" {
     _ = try ctx.interp.run("try { os.readFile(42); } catch (e) { console.log(e.name, e.message); }");
     try testing.expectEqualStrings("TypeError path must be a string\n", ctx.allocating.written());
 }
+
+test "os.which resolves existing binary and returns null for missing ones" {
+    var ctx = try Ctx.init(&.{});
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\const found = os.which('ls');
+        \\const missing = os.which('definitely_not_a_real_binary_xyz_999');
+        \\const empty = os.which('');
+        \\console.log(typeof found, found !== null && found.endsWith('/ls'), missing === null, empty === null);
+    );
+    try testing.expectEqualStrings("string true true true\n", ctx.allocating.written());
+}
+
+test "os.which non-string argument throws TypeError" {
+    var ctx = try Ctx.init(&.{});
+    defer ctx.deinit();
+    _ = try ctx.interp.run("try { os.which(123); } catch (e) { console.log(e.name, e.message); }");
+    try testing.expectEqualStrings("TypeError name must be a string\n", ctx.allocating.written());
+}
