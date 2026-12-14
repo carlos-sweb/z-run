@@ -58,6 +58,7 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
+    .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v0.1.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
 };
 
 pub const SdkConfig = struct {
@@ -85,6 +86,7 @@ pub const SdkConfig = struct {
     feat_voca: bool = false,
     feat_qr: bool = false,
     feat_fetch: bool = false,
+    feat_dom: bool = false,
     feat_os: bool = true,
 
     pub fn isModular(self: SdkConfig) bool {
@@ -103,6 +105,7 @@ pub const SdkConfig = struct {
         if (std.mem.eql(u8, feature, "crypto")) return self.feat_crypto;
         if (std.mem.eql(u8, feature, "qr")) return self.feat_qr;
         if (std.mem.eql(u8, feature, "fetch")) return self.feat_fetch;
+        if (std.mem.eql(u8, feature, "dom")) return self.feat_dom;
         return false;
     }
 };
@@ -225,6 +228,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_qr = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "fetch")) {
                     cfg.feat_fetch = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "dom")) {
+                    cfg.feat_dom = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "os")) {
                     cfg.feat_os = try parseBool(val_raw);
                 }
@@ -302,6 +307,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\voca = {s}               # Plugin libzvoca (all 67 Voca.* methods + chain)
         \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG/PNG, Tiers 1-3)
         \\fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
+        \\dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
     , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
@@ -1361,6 +1367,11 @@ fn runBuild(
                     } else if (std.mem.eql(u8, p.feature, "fetch")) {
                         try needed_so_bases.append(gpa, "libzfetch");
                         try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzfetch"));
+                    } else if (std.mem.eql(u8, p.feature, "dom")) {
+                        for ([_][]const u8{ "libzdom", "libzhtml", "libzcss" }) |db| {
+                            try needed_so_bases.append(gpa, db);
+                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-needed-l{s}", .{std.mem.trimStart(u8, db, "lib")}));
+                        }
                     }
                 }
             } else {
@@ -1383,6 +1394,11 @@ fn runBuild(
                     } else if (std.mem.eql(u8, p.feature, "fetch")) {
                         const f_file = if (is_windows) "zfetch" else "libzfetch";
                         try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, f_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "dom")) {
+                        for ([_][]const u8{ "libzdom", "libzhtml", "libzcss" }) |db| {
+                            const d_file = if (is_windows) std.mem.trimStart(u8, db, "lib") else db;
+                            try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, d_file, ext }));
+                        }
                     }
                 }
             }
@@ -1576,6 +1592,7 @@ pub const DetectedFeatures = struct {
     crypto: bool = false,
     qr: bool = false,
     fetch: bool = false,
+    dom: bool = false,
     files_scanned: usize = 0,
 };
 
@@ -1706,6 +1723,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "fetch") or std.mem.eql(u8, ident, "Headers")) out.fetch = true;
+                if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle")) out.dom = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
             } else {
@@ -1716,6 +1734,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Crypto")) out.crypto = true;
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "fetch") or std.mem.eql(u8, ident, "Headers")) out.fetch = true;
+                if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle") or std.mem.eql(u8, ident, "document")) out.dom = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
             }
@@ -1827,6 +1846,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
     var seen_voca = false;
     var seen_qr = false;
     var seen_fetch = false;
+    var seen_dom = false;
 
     var lines = std.mem.splitScalar(u8, toml_text, '\n');
     var first_line = true;
@@ -1837,7 +1857,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch);
+                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom);
                 seen_regex = true;
                 seen_temporal = true;
                 seen_yaml = true;
@@ -1847,6 +1867,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                 seen_voca = true;
                 seen_qr = true;
                 seen_fetch = true;
+                seen_dom = true;
             }
             const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
             in_features = std.mem.eql(u8, sec, "features");
@@ -1885,6 +1906,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     } else if (std.mem.eql(u8, key, "fetch")) {
                         seen_fetch = true;
                         break :blk det.fetch;
+                    } else if (std.mem.eql(u8, key, "dom")) {
+                        seen_dom = true;
+                        break :blk det.dom;
                     }
                     break :blk null;
                 };
@@ -1907,7 +1931,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch);
+        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom);
     }
 
     return out.toOwnedSlice();
@@ -1925,6 +1949,7 @@ fn writeMissingFeatures(
     seen_voca: bool,
     seen_qr: bool,
     seen_fetch: bool,
+    seen_dom: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
     if (!seen_temporal) try w.print("temporal = {s}\n", .{if (det.temporal) "true" else "false"});
@@ -1935,6 +1960,7 @@ fn writeMissingFeatures(
     if (!seen_voca) try w.print("voca = {s}\n", .{if (det.voca) "true" else "false"});
     if (!seen_qr) try w.print("qr = {s}\n", .{if (det.qr) "true" else "false"});
     if (!seen_fetch) try w.print("fetch = {s}\n", .{if (det.fetch) "true" else "false"});
+    if (!seen_dom) try w.print("dom = {s}\n", .{if (det.dom) "true" else "false"});
 }
 
 fn runCheck(
@@ -1985,6 +2011,7 @@ fn runCheck(
         .{ "voca", cfg.feat_voca, det.voca },
         .{ "qr", cfg.feat_qr, det.qr },
         .{ "fetch", cfg.feat_fetch, det.fetch },
+        .{ "dom", cfg.feat_dom, det.dom },
     };
     var changed: usize = 0;
     inline for (rows) |row| {

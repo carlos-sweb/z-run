@@ -403,6 +403,7 @@ pub fn build(b: *std.Build) void {
     const lib_core_step = b.step("lib-core", "Build minimal libzrun-core (.a default, no yaml/toml/crypto/args/voca) + SDK + C header");
     const lib_qr_step = b.step("lib-qr", "Build libzqr_plugin (.a/.so) only");
     const lib_fetch_step = b.step("lib-fetch", "Build libzfetch_plugin (.a/.so) only");
+    const lib_dom_step = b.step("lib-dom", "Build libzdom_plugin (.a/.so) only");
     {
         const core_options = b.addOptions();
         core_options.addOption(bool, "enable_yaml", false);
@@ -537,6 +538,21 @@ pub fn build(b: *std.Build) void {
             lib_core_step.dependOn(&install_fetch_static.step);
             lib_fetch_step.dependOn(&install_fetch_static.step);
 
+            const dom_plugin_static = b.addLibrary(.{
+                .name = "zdom_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/dom_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_dom_static = b.addInstallArtifact(dom_plugin_static, .{});
+            lib_core_step.dependOn(&install_dom_static.step);
+            lib_dom_step.dependOn(&install_dom_static.step);
+
             const tb_static_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
                 .target = target,
@@ -637,6 +653,22 @@ pub fn build(b: *std.Build) void {
             const install_fetch_shared = b.addInstallArtifact(fetch_plugin_shared, .{});
             lib_core_step.dependOn(&install_fetch_shared.step);
             lib_fetch_step.dependOn(&install_fetch_shared.step);
+
+            const dom_plugin_shared = b.addLibrary(.{
+                .name = "zdom_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/dom_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_dom_shared = b.addInstallArtifact(dom_plugin_shared, .{});
+            lib_core_step.dependOn(&install_dom_shared.step);
+            lib_dom_step.dependOn(&install_dom_shared.step);
 
             const tb_shared_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),

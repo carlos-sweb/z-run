@@ -31,6 +31,9 @@ PLUGIN_SPECS=(
   "z-crypto:v0.2.0:libzcrypto"
   "z-libqr:v1.7.0:libzqr"
   "z-fetch:v0.1.0:libzfetch"
+  "z-html:v0.1.1:libzhtml"
+  "z-css:v1.0.1:libzcss"
+  "z-dom:v0.1.0:libzdom"
 )
 
 TARGETS=(
@@ -154,7 +157,7 @@ for target in "${TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch plugins (reusing core)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch \
+    if zig build lib-qr lib-fetch lib-dom \
         -Dlinkage=static \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -164,6 +167,7 @@ for target in "${TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zdom_plugin* "${SDK_STAGE}/lib/${target}/"
       BUILT_CORE+=("${target}")
       core_ok=1
     else
@@ -184,6 +188,7 @@ for target in "${TARGETS[@]}"; do
       cp -a "${CORE_PREFIX}/lib/"*zregex-stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zdom_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_builtin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
@@ -244,7 +249,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch .so plugins (reusing core.so)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch \
+    if zig build lib-qr lib-fetch lib-dom \
         -Dlinkage=dynamic \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -254,6 +259,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzdom_plugin.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
       dyn_core_ok=1
     else
@@ -274,6 +280,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzdom_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_builtin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_stub.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
