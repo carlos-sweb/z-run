@@ -33,7 +33,7 @@ PLUGIN_SPECS=(
   "z-fetch:v0.1.0:libzfetch"
   "z-html:v0.1.2:libzhtml"
   "z-css:v1.0.1:libzcss"
-  "z-dom:v0.1.0:libzdom"
+  "z-dom:v1.0.0:libzdom"
 )
 
 TARGETS=(

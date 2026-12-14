@@ -58,7 +58,7 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
-    .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v0.1.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
+    .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v1.0.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
 };
 
 pub const SdkConfig = struct {

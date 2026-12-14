@@ -77,15 +77,35 @@ extern fn zdom_node_closest(node: ?*ZDomNode, sel: ?[*]const u8, sel_len: usize)
 
 extern fn zdom_create_element(doc: ?*ZDomDoc, tag: ?[*]const u8, tag_len: usize) callconv(.c) ?*ZDomNode;
 extern fn zdom_create_text(doc: ?*ZDomDoc, text: ?[*]const u8, text_len: usize) callconv(.c) ?*ZDomNode;
+extern fn zdom_create_comment(doc: ?*ZDomDoc, text: ?[*]const u8, text_len: usize) callconv(.c) ?*ZDomNode;
+extern fn zdom_create_document_fragment(doc: ?*ZDomDoc) callconv(.c) ?*ZDomNode;
 extern fn zdom_clone_node(doc: ?*ZDomDoc, node: ?*const ZDomNode, deep: c_int) callconv(.c) ?*ZDomNode;
 extern fn zdom_append_child(doc: ?*ZDomDoc, parent: ?*ZDomNode, child: ?*ZDomNode) callconv(.c) c_int;
 extern fn zdom_insert_before(doc: ?*ZDomDoc, parent: ?*ZDomNode, child: ?*ZDomNode, ref: ?*ZDomNode) callconv(.c) c_int;
 extern fn zdom_remove_child(doc: ?*ZDomDoc, parent: ?*ZDomNode, child: ?*ZDomNode) callconv(.c) c_int;
+extern fn zdom_replace_child(doc: ?*ZDomDoc, parent: ?*ZDomNode, new_child: ?*ZDomNode, old_child: ?*ZDomNode) callconv(.c) c_int;
+extern fn zdom_insert_adjacent_html(doc: ?*ZDomDoc, node: ?*ZDomNode, pos: c_int, html: ?[*]const u8, html_len: usize) callconv(.c) c_int;
+extern fn zdom_node_normalize(doc: ?*ZDomDoc, node: ?*ZDomNode) callconv(.c) c_int;
+extern fn zdom_node_is_connected(doc: ?*const ZDomDoc, node: ?*const ZDomNode) callconv(.c) c_int;
+extern fn zdom_node_compare_document_position(doc: ?*const ZDomDoc, a: ?*const ZDomNode, b: ?*const ZDomNode) callconv(.c) u16;
 extern fn zdom_set_attribute(doc: ?*ZDomDoc, node: ?*ZDomNode, name: ?[*]const u8, name_len: usize, val: ?[*]const u8, val_len: usize) callconv(.c) c_int;
 extern fn zdom_remove_attribute(node: ?*ZDomNode, name: ?[*]const u8, name_len: usize) callconv(.c) c_int;
 extern fn zdom_get_attribute(node: ?*const ZDomNode, name: ?[*]const u8, name_len: usize) callconv(.c) CStr;
 extern fn zdom_set_text_content(doc: ?*ZDomDoc, node: ?*ZDomNode, text: ?[*]const u8, text_len: usize) callconv(.c) c_int;
 extern fn zdom_set_inner_html(doc: ?*ZDomDoc, node: ?*ZDomNode, html: ?[*]const u8, html_len: usize) callconv(.c) c_int;
+extern fn zdom_node_set_state(doc: ?*ZDomDoc, node: ?*const ZDomNode, mask: u16, enabled: c_int) callconv(.c) c_int;
+extern fn zdom_node_has_state(doc: ?*const ZDomDoc, node: ?*const ZDomNode, mask: u16) callconv(.c) c_int;
+extern fn zdom_document_set_focus(doc: ?*ZDomDoc, node: ?*ZDomNode) callconv(.c) c_int;
+extern fn zdom_document_active_element(doc: ?*const ZDomDoc) callconv(.c) ?*ZDomNode;
+extern fn zdom_style_set_property(doc: ?*ZDomDoc, node: ?*ZDomNode, prop: ?[*]const u8, prop_len: usize, val: ?[*]const u8, val_len: usize, important: c_int) callconv(.c) c_int;
+extern fn zdom_style_remove_property(doc: ?*ZDomDoc, node: ?*ZDomNode, prop: ?[*]const u8, prop_len: usize) callconv(.c) c_int;
+extern fn zdom_style_get_property(node: ?*const ZDomNode, prop: ?[*]const u8, prop_len: usize, out_ptr: *?[*]u8, out_len: *usize) callconv(.c) c_int;
+extern fn zdom_form_set_value(doc: ?*ZDomDoc, node: ?*const ZDomNode, val: ?[*]const u8, val_len: usize) callconv(.c) c_int;
+extern fn zdom_form_get_value(doc: ?*const ZDomDoc, node: ?*const ZDomNode) callconv(.c) CStr;
+extern fn zdom_form_reset(doc: ?*ZDomDoc, form_node: ?*const ZDomNode) callconv(.c) void;
+extern fn zdom_attach_shadow(doc: ?*ZDomDoc, host: ?*ZDomNode, mode: u8) callconv(.c) ?*ZDomNode;
+extern fn zdom_get_shadow_root(doc: ?*const ZDomDoc, host: ?*const ZDomNode) callconv(.c) ?*ZDomNode;
+extern fn zdom_shadow_slot_assigned_nodes(doc: ?*const ZDomDoc, shadow_root: ?*const ZDomNode, slot_node: ?*const ZDomNode, out_nodes: *?[*]*ZDomNode, out_len: *usize) callconv(.c) c_int;
 
 extern fn zdom_classlist_contains(node: ?*const ZDomNode, cls: ?[*]const u8, cls_len: usize) callconv(.c) c_int;
 extern fn zdom_classlist_add(doc: ?*ZDomDoc, node: ?*ZDomNode, cls: ?[*]const u8, cls_len: usize) callconv(.c) c_int;
@@ -698,27 +718,227 @@ fn fnGetComputedProp(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*
     return newStr(engine, "");
 }
 
+// --- z-dom v1.0.0 Native Bridge Extensions ---
+fn fnCreateComment(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_null();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_null();
+    const s = getStr(engine, args[1]);
+    return retNodeId(box, zdom_create_comment(box.doc, if (s.len == 0) null else s.ptr, s.len));
+}
+
+fn fnCreateFragment(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 1) return zrun_val_null();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_null();
+    return retNodeId(box, zdom_create_document_fragment(box.doc));
+}
+
+fn fnReplaceChild(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 4) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const parent = box.resolve(args[1]) orelse return zrun_val_undefined();
+    const nc = box.resolve(args[2]) orelse return zrun_val_undefined();
+    const oc = box.resolve(args[3]) orelse return zrun_val_undefined();
+    const rc = zdom_replace_child(box.doc, parent, nc, oc);
+    if (rc == 5) return zrun_throw_error(engine, "HierarchyRequestError", 21);
+    if (rc == 4) return zrun_throw_error(engine, "NotFoundError", 13);
+    return zrun_val_undefined();
+}
+
+fn fnInsertAdjacentHtml(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 4) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    const pos_s = getStr(engine, args[2]);
+    const html = getStr(engine, args[3]);
+    const pos: c_int = if (std.ascii.eqlIgnoreCase(pos_s, "beforebegin")) 0 else if (std.ascii.eqlIgnoreCase(pos_s, "afterbegin")) 1 else if (std.ascii.eqlIgnoreCase(pos_s, "beforeend")) 2 else if (std.ascii.eqlIgnoreCase(pos_s, "afterend")) 3 else return zrun_throw_error(engine, "SyntaxError: invalid insertAdjacentHTML position", 48);
+    _ = zdom_insert_adjacent_html(box.doc, node, pos, if (html.len == 0) null else html.ptr, html.len);
+    return zrun_val_undefined();
+}
+
+fn fnNormalize(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    _ = zdom_node_normalize(box.doc, node);
+    return zrun_val_undefined();
+}
+
+fn fnIsConnected(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_bool(false);
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_bool(false);
+    const node = box.resolve(args[1]) orelse return zrun_val_bool(false);
+    return zrun_val_bool(zdom_node_is_connected(box.doc, node) != 0);
+}
+
+fn fnCompareDocPos(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_number(1);
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_number(1);
+    const a = box.resolve(args[1]) orelse return zrun_val_number(1);
+    const b = box.resolve(args[2]) orelse return zrun_val_number(1);
+    return zrun_val_number(@floatFromInt(zdom_node_compare_document_position(box.doc, a, b)));
+}
+
+fn fnSetState(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 4) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    const mask: u16 = if (zrun_val_is_number(args[2])) @intFromFloat(zrun_val_as_number(args[2])) else 0;
+    const on: c_int = if (zrun_to_bool(args[3])) 1 else 0;
+    _ = zdom_node_set_state(box.doc, node, mask, on);
+    return zrun_val_undefined();
+}
+
+fn fnHasState(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_bool(false);
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_bool(false);
+    const node = box.resolve(args[1]) orelse return zrun_val_bool(false);
+    const mask: u16 = if (zrun_val_is_number(args[2])) @intFromFloat(zrun_val_as_number(args[2])) else 0;
+    return zrun_val_bool(zdom_node_has_state(box.doc, node, mask) != 0);
+}
+
+fn fnSetFocus(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]);
+    _ = zdom_document_set_focus(box.doc, node);
+    return zrun_val_undefined();
+}
+
+fn fnActiveElement(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 1) return zrun_val_null();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_null();
+    return retNodeId(box, zdom_document_active_element(box.doc));
+}
+
+fn fnStyleSetProp(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 4) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    const prop = getStr(engine, args[2]);
+    const val = getStr(engine, args[3]);
+    const imp: c_int = if (argc >= 5 and zrun_to_bool(args[4])) 1 else 0;
+    _ = zdom_style_set_property(box.doc, node, prop.ptr, prop.len, if (val.len == 0) null else val.ptr, val.len, imp);
+    return zrun_val_undefined();
+}
+
+fn fnStyleRemoveProp(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_bool(false);
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_bool(false);
+    const node = box.resolve(args[1]) orelse return zrun_val_bool(false);
+    const prop = getStr(engine, args[2]);
+    return zrun_val_bool(zdom_style_remove_property(box.doc, node, prop.ptr, prop.len) != 0);
+}
+
+fn fnStyleGetProp(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return newStr(engine, "");
+    const box = getDocBox(engine, args[0]) orelse return newStr(engine, "");
+    const node = box.resolve(args[1]) orelse return newStr(engine, "");
+    const prop = getStr(engine, args[2]);
+    var ptr: ?[*]u8 = null;
+    var len: usize = 0;
+    if (zdom_style_get_property(node, prop.ptr, prop.len, &ptr, &len) != 0) return newStr(engine, "");
+    defer zdom_string_destroy(ptr, len);
+    return newStr(engine, if (ptr != null and len > 0) ptr.?[0..len] else "");
+}
+
+fn fnFormSetValue(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    const val = getStr(engine, args[2]);
+    _ = zdom_form_set_value(box.doc, node, if (val.len == 0) null else val.ptr, val.len);
+    return zrun_val_undefined();
+}
+
+fn fnFormGetValue(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return newStr(engine, "");
+    const box = getDocBox(engine, args[0]) orelse return newStr(engine, "");
+    const node = box.resolve(args[1]) orelse return newStr(engine, "");
+    return newStr(engine, zdom_form_get_value(box.doc, node).slice());
+}
+
+fn fnFormReset(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_undefined();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_undefined();
+    const node = box.resolve(args[1]) orelse return zrun_val_undefined();
+    zdom_form_reset(box.doc, node);
+    return zrun_val_undefined();
+}
+
+fn fnAttachShadow(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 3) return zrun_val_null();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_null();
+    const host = box.resolve(args[1]) orelse return zrun_val_null();
+    const mode_s = getStr(engine, args[2]);
+    const mode: u8 = if (std.mem.eql(u8, mode_s, "closed")) 1 else 0;
+    const sr = zdom_attach_shadow(box.doc, host, mode) orelse
+        return zrun_throw_error(engine, "NotSupportedError: cannot attach shadow root", 44);
+    return retNodeId(box, sr);
+}
+
+fn fnGetShadowRoot(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    if (argc < 2) return zrun_val_null();
+    const box = getDocBox(engine, args[0]) orelse return zrun_val_null();
+    const host = box.resolve(args[1]) orelse return zrun_val_null();
+    return retNodeId(box, zdom_get_shadow_root(box.doc, host));
+}
+
+fn fnSlotAssignedNodes(engine: *ZRunEngine, _: ?*anyopaque, _: ZRunValue, args: [*]const ZRunValue, argc: usize) callconv(.c) ZRunValue {
+    const arr = zrun_new_array(engine);
+    if (argc < 3) return arr;
+    const box = getDocBox(engine, args[0]) orelse return arr;
+    const sr = box.resolve(args[1]) orelse return arr;
+    const sl = box.resolve(args[2]) orelse return arr;
+    var nodes: ?[*]*ZDomNode = null;
+    var len: usize = 0;
+    if (zdom_shadow_slot_assigned_nodes(box.doc, sr, sl, &nodes, &len) != 0) return arr;
+    defer zdom_node_list_destroy(nodes, len);
+    if (nodes) |ptr| {
+        for (0..len) |i| {
+            _ = zrun_array_push(engine, arr, retNodeId(box, ptr[i]));
+        }
+    }
+    return arr;
+}
+
 // --- Embedded Web DOM JS Classes (runs once on plugin init) ---
 const dom_bootstrap_js =
     \\(function() {
     \\  const B = globalThis.__zdom;
     \\  delete globalThis.__zdom;
     \\
+    \\  class AbortSignal {
+    \\    constructor() { this.aborted = false; this._cbs = []; }
+    \\    addEventListener(type, fn) { if (type === "abort" && typeof fn === "function") this._cbs.push(fn); }
+    \\  }
+    \\  class AbortController {
+    \\    constructor() { this.signal = new AbortSignal(); }
+    \\    abort() {
+    \\      if (this.signal.aborted) return;
+    \\      this.signal.aborted = true;
+    \\      for (let i = 0; i < this.signal._cbs.length; i++) this.signal._cbs[i](new Event("abort"));
+    \\    }
+    \\  }
+    \\
     \\  class Event {
     \\    constructor(type, opts) {
     \\      this.type = String(type);
     \\      this.bubbles = opts && opts.bubbles !== undefined ? !!opts.bubbles : false;
     \\      this.cancelable = opts && opts.cancelable !== undefined ? !!opts.cancelable : false;
+    \\      this.composed = opts && opts.composed !== undefined ? !!opts.composed : false;
     \\      this.target = null;
     \\      this.currentTarget = null;
     \\      this.eventPhase = 0;
     \\      this.defaultPrevented = false;
+    \\      this.isTrusted = false;
+    \\      this.timeStamp = Date.now();
     \\      this._stop = false;
     \\      this._stopImm = false;
+    \\      this._passive = false;
     \\    }
     \\    stopPropagation() { this._stop = true; }
     \\    stopImmediatePropagation() { this._stop = true; this._stopImm = true; }
-    \\    preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
+    \\    preventDefault() { if (this.cancelable && !this._passive) this.defaultPrevented = true; }
     \\  }
     \\
     \\  class CustomEvent extends Event {
@@ -796,15 +1016,23 @@ const dom_bootstrap_js =
     \\      while (cur) { if (cur === this) return true; cur = cur.parentNode; }
     \\      return false;
     \\    }
+    \\    get isConnected() { return B.isConnected(this._doc._raw, this._id); }
+    \\    normalize() { B.normalize(this._doc._raw, this._id); }
+    \\    replaceChild(nc, oc) { B.replaceChild(this._doc._raw, this._id, nc._id, oc._id); this._doc._notify("childList", this, [nc], [oc]); return oc; }
+    \\    compareDocumentPosition(other) { return B.compareDocPos(this._doc._raw, this._id, other._id); }
     \\    addEventListener(type, fn, opts) {
     \\      if (typeof fn !== "function") return;
     \\      const cap = typeof opts === "boolean" ? opts : !!(opts && opts.capture);
+    \\      const once = typeof opts === "object" && opts ? !!opts.once : false;
+    \\      const passive = typeof opts === "object" && opts ? !!opts.passive : false;
+    \\      const signal = typeof opts === "object" && opts ? opts.signal : null;
+    \\      if (signal && signal.aborted) return;
     \\      if (!this._listeners) this._listeners = [];
     \\      for (let i = 0; i < this._listeners.length; i++) {
     \\        const l = this._listeners[i];
     \\        if (l.type === type && l.fn === fn && l.cap === cap) return;
     \\      }
-    \\      this._listeners.push({ type: String(type), fn, cap });
+    \\      this._listeners.push({ type: String(type), fn, cap, once, passive, signal });
     \\    }
     \\    removeEventListener(type, fn, opts) {
     \\      if (!this._listeners) return;
@@ -816,24 +1044,40 @@ const dom_bootstrap_js =
     \\      ev.target = this;
     \\      const path = [];
     \\      let cur = this;
-    \\      while (cur) { path.push(cur); cur = cur.parentNode; }
-    \\      const run = (node, phase, filter) => {
+    \\      let curTarget = this;
+    \\      while (cur) {
+    \\        path.push({ node: cur, target: curTarget });
+    \\        const p = cur.parentNode;
+    \\        if (p) { cur = p; }
+    \\        else if (cur._shadowHost && ev.composed) { curTarget = cur._shadowHost; cur = cur._shadowHost; }
+    \\        else { cur = null; }
+    \\      }
+    \\      if (path.length > 0 && path[path.length - 1].node === globalThis.document && globalThis.window) {
+    \\        path.push({ node: globalThis.window, target: curTarget });
+    \\      }
+    \\      const run = (entry, phase, filter) => {
+    \\        const node = entry.node;
     \\        if (!node._listeners) return;
     \\        const snap = node._listeners.slice();
-    \\        try { ev.currentTarget = node; } catch (_) {}
+    \\        try { ev.target = entry.target; ev.currentTarget = node; } catch (_) {}
     \\        ev.eventPhase = phase;
     \\        ev._stopImm = false;
     \\        for (let i = 0; i < snap.length; i++) {
     \\          if (ev._stopImm) break;
     \\          const l = snap[i];
+    \\          if (l.signal && l.signal.aborted) { node.removeEventListener(l.type, l.fn, l.cap); continue; }
     \\          if (l.type !== ev.type) continue;
     \\          if (filter === 1 && !l.cap) continue;
     \\          if (filter === 3 && l.cap) continue;
+    \\          if (l.once) node.removeEventListener(l.type, l.fn, l.cap);
+    \\          const prevP = ev._passive;
+    \\          ev._passive = !!l.passive;
     \\          l.fn.call(node, ev);
+    \\          ev._passive = prevP;
     \\        }
     \\      };
     \\      for (let i = path.length - 1; i >= 1 && !ev._stop; i--) run(path[i], 1, 1);
-    \\      if (!ev._stop) run(this, 2, 2);
+    \\      if (!ev._stop) run(path[0], 2, 2);
     \\      if (ev.bubbles) {
     \\        for (let i = 1; i < path.length && !ev._stop; i++) run(path[i], 3, 3);
     \\      }
@@ -868,9 +1112,64 @@ const dom_bootstrap_js =
     \\    get nextElementSibling() { let s = this.nextSibling; while (s && s.nodeType !== 1) s = s.nextSibling; return s; }
     \\    get previousElementSibling() { let s = this.previousSibling; while (s && s.nodeType !== 1) s = s.previousSibling; return s; }
     \\    getAttribute(n) { return B.getAttr(this._doc._raw, this._id, String(n)); }
-    \\    setAttribute(n, v) { B.setAttr(this._doc._raw, this._id, String(n), String(v)); }
-    \\    removeAttribute(n) { B.removeAttr(this._doc._raw, this._id, String(n)); }
+    \\    setAttribute(n, v) {
+    \\      const oldVal = B.getAttr(this._doc._raw, this._id, String(n));
+    \\      B.setAttr(this._doc._raw, this._id, String(n), String(v));
+    \\      this._doc._notify("attributes", this, [], [], String(n), oldVal);
+    \\    }
+    \\    removeAttribute(n) {
+    \\      const oldVal = B.getAttr(this._doc._raw, this._id, String(n));
+    \\      B.removeAttr(this._doc._raw, this._id, String(n));
+    \\      this._doc._notify("attributes", this, [], [], String(n), oldVal);
+    \\    }
     \\    hasAttribute(n) { return B.getAttr(this._doc._raw, this._id, String(n)) !== null; }
+    \\    get style() {
+    \\      const el = this;
+    \\      return {
+    \\        setProperty(p, v, prio) { B.styleSetProp(el._doc._raw, el._id, String(p), String(v), prio === "important"); el._doc._notify("attributes", el, [], [], "style", null); },
+    \\        removeProperty(p) { const ok = B.styleRemoveProp(el._doc._raw, el._id, String(p)); if (ok) el._doc._notify("attributes", el, [], [], "style", null); return ok ? "" : ""; },
+    \\        getPropertyValue(p) { return B.styleGetProp(el._doc._raw, el._id, String(p)); },
+    \\        get cssText() { return B.getAttr(el._doc._raw, el._id, "style") || ""; },
+    \\        set cssText(v) { el.setAttribute("style", String(v)); },
+    \\        get color() { return B.styleGetProp(el._doc._raw, el._id, "color"); },
+    \\        set color(v) { B.styleSetProp(el._doc._raw, el._id, "color", String(v), false); },
+    \\        get backgroundColor() { return B.styleGetProp(el._doc._raw, el._id, "background-color"); },
+    \\        set backgroundColor(v) { B.styleSetProp(el._doc._raw, el._id, "background-color", String(v), false); },
+    \\        get width() { return B.styleGetProp(el._doc._raw, el._id, "width"); },
+    \\        set width(v) { B.styleSetProp(el._doc._raw, el._id, "width", String(v), false); },
+    \\        get height() { return B.styleGetProp(el._doc._raw, el._id, "height"); },
+    \\        set height(v) { B.styleSetProp(el._doc._raw, el._id, "height", String(v), false); },
+    \\        get display() { return B.styleGetProp(el._doc._raw, el._id, "display"); },
+    \\        set display(v) { B.styleSetProp(el._doc._raw, el._id, "display", String(v), false); },
+    \\        get fontSize() { return B.styleGetProp(el._doc._raw, el._id, "font-size"); },
+    \\        set fontSize(v) { B.styleSetProp(el._doc._raw, el._id, "font-size", String(v), false); },
+    \\      };
+    \\    }
+    \\    focus() { B.setFocus(this._doc._raw, this._id); }
+    \\    blur() { B.setFocus(this._doc._raw, 0); }
+    \\    get value() { return B.formGetValue(this._doc._raw, this._id); }
+    \\    set value(v) { B.formSetValue(this._doc._raw, this._id, String(v)); }
+    \\    get checked() { return B.hasState(this._doc._raw, this._id, 8); }
+    \\    set checked(v) { B.setState(this._doc._raw, this._id, 8, !!v); }
+    \\    get disabled() { return B.hasState(this._doc._raw, this._id, 16) || this.hasAttribute("disabled"); }
+    \\    set disabled(v) { B.setState(this._doc._raw, this._id, 16, !!v); }
+    \\    reset() { B.formReset(this._doc._raw, this._id); }
+    \\    attachShadow(init) {
+    \\      const mode = init && init.mode === "closed" ? "closed" : "open";
+    \\      const id = B.attachShadow(this._doc._raw, this._id, mode);
+    \\      const sr = this._doc._wrap(id);
+    \\      sr._shadowHost = this;
+    \\      sr.mode = mode;
+    \\      sr.host = this;
+    \\      return sr;
+    \\    }
+    \\    get shadowRoot() { return this._doc._wrap(B.getShadowRoot(this._doc._raw, this._id)); }
+    \\    assignedNodes() {
+    \\      let r = this;
+    \\      while (r && !r._shadowHost) r = r.parentNode;
+    \\      if (!r) return [];
+    \\      return B.slotAssignedNodes(this._doc._raw, r._id, this._id).map((id) => this._doc._wrap(id));
+    \\    }
     \\    matches(sel) { return B.matches(this._doc._raw, this._id, String(sel)); }
     \\    closest(sel) { return this._doc._wrap(B.closest(this._doc._raw, this._id, String(sel))); }
     \\    querySelector(sel) { return this._doc._wrap(B.querySelector(this._doc._raw, this._id, String(sel))); }
@@ -881,34 +1180,79 @@ const dom_bootstrap_js =
     \\      return parts.length ? this.querySelectorAll("." + parts.join(".")) : [];
     \\    }
     \\    get innerHTML() { return B.getInnerHtml(this._doc._raw, this._id); }
-    \\    set innerHTML(v) { B.setInnerHtml(this._doc._raw, this._id, v == null ? "" : String(v)); }
+    \\    set innerHTML(v) { B.setInnerHtml(this._doc._raw, this._id, v == null ? "" : String(v)); this._doc._notify("childList", this, this.childNodes, []); }
     \\    get outerHTML() { return B.getOuterHtml(this._doc._raw, this._id); }
-    \\    insertAdjacentHTML(pos, html) {
-    \\      const tmp = this._doc.createElement("div");
-    \\      tmp.innerHTML = String(html);
-    \\      const kids = tmp.childNodes;
-    \\      if (pos === "beforeend") {
-    \\        for (let i = 0; i < kids.length; i++) this.appendChild(kids[i]);
-    \\      } else if (pos === "afterbegin") {
-    \\        const first = this.firstChild;
-    \\        for (let i = 0; i < kids.length; i++) this.insertBefore(kids[i], first);
-    \\      } else if (pos === "beforebegin" && this.parentNode) {
-    \\        for (let i = 0; i < kids.length; i++) this.parentNode.insertBefore(kids[i], this);
-    \\      } else if (pos === "afterend" && this.parentNode) {
-    \\        const next = this.nextSibling;
-    \\        for (let i = 0; i < kids.length; i++) this.parentNode.insertBefore(kids[i], next);
-    \\      }
-    \\    }
+    \\    insertAdjacentHTML(pos, html) { B.insertAdjacentHTML(this._doc._raw, this._id, String(pos), String(html)); }
     \\  }
     \\
     \\  class HTMLElement extends Element {}
     \\
     \\  class DocumentFragment extends Node {
     \\    constructor(doc) {
-    \\      super(doc, B.createElement(doc._raw, "div"));
+    \\      super(doc, B.createFragment(doc._raw));
     \\    }
     \\    get nodeType() { return 11; }
     \\    get nodeName() { return "#document-fragment"; }
+    \\  }
+    \\
+    \\  class MutationObserver {
+    \\    constructor(cb) { this._cb = cb; this._regs = []; this._queue = []; }
+    \\    observe(target, opts) {
+    \\      const o = Object.assign({ childList: false, attributes: false, characterData: false, subtree: false, attributeOldValue: false, attributeFilter: null }, opts || {});
+    \\      if (o.attributeOldValue || o.attributeFilter) o.attributes = true;
+    \\      const doc = target._doc || target;
+    \\      if (!doc._observers) doc._observers = [];
+    \\      if (doc._observers.indexOf(this) === -1) doc._observers.push(this);
+    \\      this._regs = this._regs.filter((r) => r.target !== target);
+    \\      this._regs.push({ target, opts: o, doc });
+    \\    }
+    \\    disconnect() {
+    \\      for (let i = 0; i < this._regs.length; i++) {
+    \\        const d = this._regs[i].doc;
+    \\        if (d && d._observers) d._observers = d._observers.filter((x) => x !== this);
+    \\      }
+    \\      this._regs = [];
+    \\      this._queue = [];
+    \\    }
+    \\    takeRecords() { const out = this._queue.slice(); this._queue = []; return out; }
+    \\    _deliver() {
+    \\      if (this._queue.length === 0) return;
+    \\      const recs = this.takeRecords();
+    \\      if (typeof this._cb === "function") this._cb(recs, this);
+    \\    }
+    \\  }
+    \\
+    \\  class Range {
+    \\    constructor(doc) { this._doc = doc; this.startContainer = doc; this.startOffset = 0; this.endContainer = doc; this.endOffset = 0; }
+    \\    get collapsed() { return this.startContainer === this.endContainer && this.startOffset === this.endOffset; }
+    \\    setStart(n, o) { this.startContainer = n; this.startOffset = o; }
+    \\    setEnd(n, o) { this.endContainer = n; this.endOffset = o; }
+    \\    collapse(toStart) { if (toStart) { this.endContainer = this.startContainer; this.endOffset = this.startOffset; } else { this.startContainer = this.endContainer; this.startOffset = this.endOffset; } }
+    \\    selectNodeContents(n) { this.startContainer = n; this.startOffset = 0; this.endContainer = n; this.endOffset = n.childNodes.length; }
+    \\    cloneContents() {
+    \\      const f = this._doc.createDocumentFragment();
+    \\      const kids = this.startContainer.childNodes;
+    \\      for (let i = this.startOffset; i < this.endOffset && i < kids.length; i++) f.appendChild(kids[i].cloneNode(true));
+    \\      return f;
+    \\    }
+    \\    extractContents() {
+    \\      const f = this._doc.createDocumentFragment();
+    \\      const kids = this.startContainer.childNodes;
+    \\      for (let i = this.startOffset; i < this.endOffset && i < kids.length; i++) f.appendChild(kids[i]);
+    \\      this.collapse(true);
+    \\      return f;
+    \\    }
+    \\    deleteContents() {
+    \\      const kids = this.startContainer.childNodes;
+    \\      for (let i = this.startOffset; i < this.endOffset && i < kids.length; i++) this.startContainer.removeChild(kids[i]);
+    \\      this.collapse(true);
+    \\    }
+    \\    toString() {
+    \\      const kids = this.startContainer.childNodes;
+    \\      let s = "";
+    \\      for (let i = this.startOffset; i < this.endOffset && i < kids.length; i++) s += kids[i].textContent;
+    \\      return s;
+    \\    }
     \\  }
     \\
     \\  class Document extends Node {
@@ -918,7 +1262,34 @@ const dom_bootstrap_js =
     \\      this._doc = this;
     \\      this._cache = new Map();
     \\      this._id = B.docRoot(raw);
+    \\      this._readyState = "complete";
+    \\      this._observers = [];
     \\      this._cache.set(this._id, this);
+    \\    }
+    \\    _notify(type, target, added, removed, attrName, oldValue) {
+    \\      if (!this._observers || this._observers.length === 0) return;
+    \\      for (let oi = 0; oi < this._observers.length; oi++) {
+    \\        const obs = this._observers[oi];
+    \\        let matched = false;
+    \\        let wantOld = false;
+    \\        for (let ri = 0; ri < obs._regs.length; ri++) {
+    \\          const r = obs._regs[ri];
+    \\          if (type === "childList" && !r.opts.childList) continue;
+    \\          if (type === "attributes") {
+    \\            if (!r.opts.attributes) continue;
+    \\            if (r.opts.attributeFilter && r.opts.attributeFilter.indexOf(attrName) === -1) continue;
+    \\          }
+    \\          if (type === "characterData" && !r.opts.characterData) continue;
+    \\          if (r.target === target || (r.opts.subtree && r.target.contains(target))) {
+    \\            matched = true;
+    \\            if (r.opts.attributeOldValue) wantOld = true;
+    \\          }
+    \\        }
+    \\        if (matched) {
+    \\          obs._queue.push({ type, target, addedNodes: added || [], removedNodes: removed || [], attributeName: attrName || null, oldValue: wantOld ? oldValue : null });
+    \\          obs._deliver();
+    \\        }
+    \\      }
     \\    }
     \\    _wrap(id) {
     \\      if (!id) return null;
@@ -932,8 +1303,9 @@ const dom_bootstrap_js =
     \\    get documentElement() { return this._wrap(B.docHtml(this._raw)); }
     \\    get head() { return this._wrap(B.docHead(this._raw)); }
     \\    get body() { return this._wrap(B.docBody(this._raw)); }
+    \\    get activeElement() { return this._wrap(B.activeElement(this._raw)); }
     \\    get defaultView() { return globalThis.window; }
-    \\    get readyState() { return "complete"; }
+    \\    get readyState() { return this._readyState; }
     \\    get location() { return globalThis.location; }
     \\    getElementById(id) { return this._wrap(B.getById(this._raw, String(id))); }
     \\    querySelector(sel) { return this._wrap(B.querySelector(this._raw, this._id, String(sel))); }
@@ -945,7 +1317,9 @@ const dom_bootstrap_js =
     \\    }
     \\    createElement(tag) { return this._wrap(B.createElement(this._raw, String(tag).toLowerCase())); }
     \\    createTextNode(txt) { return this._wrap(B.createText(this._raw, String(txt))); }
+    \\    createComment(txt) { return this._wrap(B.createComment(this._raw, String(txt))); }
     \\    createDocumentFragment() { return new DocumentFragment(this); }
+    \\    createRange() { return new Range(this); }
     \\    createEvent() {
     \\      const ev = new Event("");
     \\      ev.initEvent = function (type, bubbles, cancelable) {
@@ -997,12 +1371,14 @@ const dom_bootstrap_js =
     \\        }
     \\      }
     \\      if (o.runScripts === true) {
+    \\        B.sbExec(this._raw, "document._readyState = 'loading';");
     \\        const scripts = this.eval("document.querySelectorAll('script').map((s) => s.textContent)");
     \\        if (Array.isArray(scripts)) {
     \\          for (let i = 0; i < scripts.length; i++) {
     \\            if (scripts[i]) B.sbExec(this._raw, scripts[i]);
     \\          }
     \\        }
+    \\        B.sbExec(this._raw, "(function(){ document._readyState = 'interactive'; document.dispatchEvent(new Event('readystatechange')); document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })); document._readyState = 'complete'; document.dispatchEvent(new Event('readystatechange')); const le = new Event('load'); window.dispatchEvent(le); if (typeof window.onload === 'function') window.onload(le); })();");
     \\      }
     \\    }
     \\    exec(code) {
@@ -1041,19 +1417,29 @@ const dom_bootstrap_js =
     \\      const doc = new Document(B.parse(String(html)));
     \\      globalThis.document = doc;
     \\      globalThis.window = globalThis;
+    \\      if (!globalThis.addEventListener) {
+    \\        globalThis._listeners = [];
+    \\        globalThis.addEventListener = Node.prototype.addEventListener.bind(globalThis);
+    \\        globalThis.removeEventListener = Node.prototype.removeEventListener.bind(globalThis);
+    \\        globalThis.dispatchEvent = Node.prototype.dispatchEvent.bind(globalThis);
+    \\      }
     \\      if (!globalThis.location) {
     \\        globalThis.location = { href: "about:blank", protocol: "about:", host: "", hostname: "", pathname: "blank", search: "", hash: "" };
     \\      }
     \\      if (!globalThis.navigator) {
-    \\        globalThis.navigator = { userAgent: "z-dom/0.1.0" };
+    \\        globalThis.navigator = { userAgent: "z-dom/1.0.0" };
     \\      }
     \\      return doc;
     \\    },
     \\    createSandbox(html, opts) { return new DOMSandbox(html, opts); },
     \\  };
     \\
+    \\  globalThis.AbortSignal = AbortSignal;
+    \\  globalThis.AbortController = AbortController;
     \\  globalThis.Event = Event;
     \\  globalThis.CustomEvent = CustomEvent;
+    \\  globalThis.MutationObserver = MutationObserver;
+    \\  globalThis.Range = Range;
     \\  globalThis.Node = Node;
     \\  globalThis.Element = Element;
     \\  globalThis.HTMLElement = HTMLElement;
@@ -1119,6 +1505,26 @@ pub export fn zrun_plugin_dom_init(engine: *ZRunEngine) callconv(.c) c_int {
     regFn(engine, bridge, "sbEvalJson", 2, fnSbEvalJson);
     regFn(engine, bridge, "sbSetGlobalJson", 3, fnSbSetGlobalJson);
     regFn(engine, bridge, "sbDestroy", 1, fnSbDestroy);
+    regFn(engine, bridge, "createComment", 2, fnCreateComment);
+    regFn(engine, bridge, "createFragment", 1, fnCreateFragment);
+    regFn(engine, bridge, "replaceChild", 4, fnReplaceChild);
+    regFn(engine, bridge, "insertAdjacentHTML", 4, fnInsertAdjacentHtml);
+    regFn(engine, bridge, "normalize", 2, fnNormalize);
+    regFn(engine, bridge, "isConnected", 2, fnIsConnected);
+    regFn(engine, bridge, "compareDocPos", 3, fnCompareDocPos);
+    regFn(engine, bridge, "setState", 4, fnSetState);
+    regFn(engine, bridge, "hasState", 3, fnHasState);
+    regFn(engine, bridge, "setFocus", 2, fnSetFocus);
+    regFn(engine, bridge, "activeElement", 1, fnActiveElement);
+    regFn(engine, bridge, "styleSetProp", 5, fnStyleSetProp);
+    regFn(engine, bridge, "styleRemoveProp", 3, fnStyleRemoveProp);
+    regFn(engine, bridge, "styleGetProp", 3, fnStyleGetProp);
+    regFn(engine, bridge, "formSetValue", 3, fnFormSetValue);
+    regFn(engine, bridge, "formGetValue", 2, fnFormGetValue);
+    regFn(engine, bridge, "formReset", 2, fnFormReset);
+    regFn(engine, bridge, "attachShadow", 3, fnAttachShadow);
+    regFn(engine, bridge, "getShadowRoot", 2, fnGetShadowRoot);
+    regFn(engine, bridge, "slotAssignedNodes", 3, fnSlotAssignedNodes);
 
     if (zrun_define_global(engine, "__zdom", 6, bridge) != 0) return 1;
     if (zrun_eval(engine, dom_bootstrap_js.ptr, dom_bootstrap_js.len, false) != 0) return 1;

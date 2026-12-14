@@ -141,3 +141,72 @@ for (let i = 0; i < libs.length; i++) {
   lsb.destroy();
   console.log("[" + (i + 3) + ". " + L.label + "] PASS (sandboxed) | msg:", r.msg, "| clicks:", r.clicks, "| css:", c, w);
 }
+
+// 8. z-dom v1.0.0 Web APIs: window.load, DOMContentLoaded, MutationObserver, AbortController, el.style, focus, ShadowRoot, Range
+const v1Html = `<!DOCTYPE html>
+<html><body>
+  <div id="box"><span>A</span><span>B</span></div>
+  <my-widget id="host"><em slot="hdr">Title</em></my-widget>
+  <input id="inp" value="init">
+  <script>
+    globalThis.__events = [];
+    document.addEventListener("DOMContentLoaded", function() { globalThis.__events.push("dcl:" + document.readyState); });
+    window.addEventListener("load", function() { globalThis.__events.push("load:" + document.readyState); });
+  </script>
+</body></html>`;
+const sb1 = DOM.createSandbox(v1Html, { runScripts: true });
+sb1.exec(`
+  // MutationObserver + el.style
+  var muts = 0;
+  var obs = new MutationObserver(function(recs) { muts += recs.length; });
+  var box = document.getElementById("box");
+  obs.observe(box, { attributes: true, attributeFilter: ["style"] });
+  box.style.setProperty("color", "rgb(10, 20, 30)");
+  obs.disconnect();
+
+  // AbortController + once
+  var ac = new AbortController();
+  var hits = 0;
+  box.addEventListener("ping", function(){ hits++; }, { signal: ac.signal });
+  box.dispatchEvent(new Event("ping"));
+  ac.abort();
+  box.dispatchEvent(new Event("ping"));
+
+  // Focus + form value
+  var inp = document.getElementById("inp");
+  inp.focus();
+  inp.value = "typed";
+
+  // ShadowRoot + slot + composed
+  var host = document.getElementById("host");
+  var sr = host.attachShadow({ mode: "open" });
+  sr.innerHTML = '<slot name="hdr"></slot><button id="sb">Go</button>';
+  var slotCount = sr.querySelector("slot").assignedNodes().length;
+
+  // Range
+  var rng = document.createRange();
+  rng.setStart(box, 0);
+  rng.setEnd(box, 2);
+  var rngTxt = rng.toString();
+
+  globalThis.__v1 = {
+    events: globalThis.__events,
+    muts: muts,
+    hits: hits,
+    focusedId: document.activeElement ? document.activeElement.id : "",
+    val: inp.value,
+    slotCount: slotCount,
+    rngTxt: rngTxt,
+    styleColor: box.style.color,
+  };
+`);
+const v1 = sb1.eval("globalThis.__v1");
+assert(v1.events.length === 2 && v1.events[0] === "dcl:interactive" && v1.events[1] === "load:complete", "lifecycle events: " + JSON.stringify(v1.events));
+assert(v1.muts === 1, "MutationObserver expected 1");
+assert(v1.hits === 1, "AbortController expected 1");
+assert(v1.focusedId === "inp" && v1.val === "typed", "focus/form value");
+assert(v1.slotCount === 1, "ShadowRoot slot assignedNodes expected 1");
+assert(v1.rngTxt === "AB", "Range toString expected AB");
+assert(v1.styleColor === "rgb(10, 20, 30)", "el.style.color expected");
+sb1.destroy();
+console.log("[6. z-dom v1.0.0 APIs]   PASS | lifecycle=dcl+load | MutationObserver=OK | ShadowRoot=OK | Range=OK");
