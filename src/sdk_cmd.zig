@@ -1606,7 +1606,8 @@ fn isIdentPart(c: u8) bool {
 
 fn isKeywordBeforeRegex(word: []const u8) bool {
     const kws = [_][]const u8{
-        "return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "yield", "await", "else", "do",
+        "return",  "case",       "throw",   "in", "of", "typeof", "void", "delete", "new", "yield", "await", "else", "do",
+        "default", "instanceof", "extends",
     };
     for (kws) |kw| {
         if (std.mem.eql(u8, word, kw)) return true;
@@ -1614,8 +1615,22 @@ fn isKeywordBeforeRegex(word: []const u8) bool {
     return false;
 }
 
+fn isControlHeaderKw(word: []const u8) bool {
+    return std.mem.eql(u8, word, "if") or
+        std.mem.eql(u8, word, "while") or
+        std.mem.eql(u8, word, "for") or
+        std.mem.eql(u8, word, "with");
+}
+
+fn nextNonWsIsLParen(src: []const u8, start: usize) bool {
+    var j = start;
+    while (j < src.len and (src[j] == ' ' or src[j] == '\t' or src[j] == '\r' or src[j] == '\n')) : (j += 1) {}
+    return j < src.len and src[j] == '(';
+}
+
 /// Scans a single JS/TS source buffer for global plugin/regex references while
-/// skipping comments and string literals, and records relative import specifiers.
+/// skipping comments and string literals (descending into `${...}` template
+/// interpolations), and records relative import specifiers.
 pub fn scanJsSource(
     gpa: Allocator,
     src: []const u8,
@@ -1626,7 +1641,15 @@ pub fn scanJsSource(
     var prev_can_end_expr = false;
     var prev_dot = false;
     var prev_was_os = false;
+    var prev_was_ctrl_kw = false;
     var expect_import_str = false;
+
+    var brace_depth: usize = 0;
+    var tpl_brace_depths: [32]usize = @splat(0);
+    var tpl_depth: usize = 0;
+
+    var paren_is_ctrl: [64]bool = @splat(false);
+    var paren_depth: usize = 0;
 
     while (i < src.len) {
         const c = src[i];
@@ -1652,8 +1675,8 @@ pub fn scanJsSource(
             continue;
         }
 
-        // String literal ("...", '...', `...`)
-        if (c == '"' or c == '\'' or c == '`') {
+        // String literal ("..." or '...')
+        if (c == '"' or c == '\'') {
             const quote = c;
             const start = i + 1;
             i += 1;
@@ -1678,6 +1701,72 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_ctrl_kw = false;
+            continue;
+        }
+
+        // Template literal (`...`) — descends into `${ ... }` expressions!
+        if (c == '`') {
+            i += 1;
+            var entered_interp = false;
+            while (i < src.len) {
+                if (src[i] == '\\' and i + 1 < src.len) {
+                    i += 2;
+                    continue;
+                }
+                if (src[i] == '$' and i + 1 < src.len and src[i + 1] == '{') {
+                    if (tpl_depth < tpl_brace_depths.len) {
+                        tpl_brace_depths[tpl_depth] = brace_depth;
+                        tpl_depth += 1;
+                    }
+                    i += 2;
+                    entered_interp = true;
+                    break;
+                }
+                if (src[i] == '`') {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            prev_can_end_expr = !entered_interp;
+            prev_dot = false;
+            prev_was_os = false;
+            prev_was_ctrl_kw = false;
+            expect_import_str = false;
+            continue;
+        }
+
+        // Closing '}' of a `${ ... }` template interpolation: resume scanning template tail
+        if (c == '}' and tpl_depth > 0 and brace_depth == tpl_brace_depths[tpl_depth - 1]) {
+            tpl_depth -= 1;
+            i += 1;
+            var entered_interp = false;
+            while (i < src.len) {
+                if (src[i] == '\\' and i + 1 < src.len) {
+                    i += 2;
+                    continue;
+                }
+                if (src[i] == '$' and i + 1 < src.len and src[i + 1] == '{') {
+                    if (tpl_depth < tpl_brace_depths.len) {
+                        tpl_brace_depths[tpl_depth] = brace_depth;
+                        tpl_depth += 1;
+                    }
+                    i += 2;
+                    entered_interp = true;
+                    break;
+                }
+                if (src[i] == '`') {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            prev_can_end_expr = !entered_interp;
+            prev_dot = false;
+            prev_was_os = false;
+            prev_was_ctrl_kw = false;
+            expect_import_str = false;
             continue;
         }
 
@@ -1701,6 +1790,7 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_ctrl_kw = false;
             continue;
         }
 
@@ -1726,6 +1816,10 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle")) out.dom = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
+                // Implicit String methods that compile RegExp internally even with string args
+                if ((std.mem.eql(u8, ident, "match") or std.mem.eql(u8, ident, "matchAll") or std.mem.eql(u8, ident, "search")) and nextNonWsIsLParen(src, i)) {
+                    out.regex = true;
+                }
             } else {
                 if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
                 if (std.mem.eql(u8, ident, "TOML")) out.toml = true;
@@ -1737,6 +1831,10 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle") or std.mem.eql(u8, ident, "document")) out.dom = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
+                // Dynamic code execution may evaluate arbitrary regexes at runtime
+                if ((std.mem.eql(u8, ident, "eval") or std.mem.eql(u8, ident, "Function")) and nextNonWsIsLParen(src, i)) {
+                    out.regex = true;
+                }
             }
 
             if (!prev_dot and (std.mem.eql(u8, ident, "from") or std.mem.eql(u8, ident, "import"))) {
@@ -1746,6 +1844,7 @@ pub fn scanJsSource(
             }
 
             prev_was_os = !prev_dot and std.mem.eql(u8, ident, "os");
+            prev_was_ctrl_kw = !prev_dot and isControlHeaderKw(ident);
             prev_dot = false;
             prev_can_end_expr = !isKeywordBeforeRegex(ident);
             continue;
@@ -1758,6 +1857,7 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_ctrl_kw = false;
             expect_import_str = false;
             continue;
         }
@@ -1766,15 +1866,61 @@ pub fn scanJsSource(
         if (c == '.') {
             prev_dot = true;
             prev_can_end_expr = false;
+            prev_was_ctrl_kw = false;
             expect_import_str = false;
-        } else {
+        } else if (c == '(') {
+            if (paren_depth < paren_is_ctrl.len) {
+                paren_is_ctrl[paren_depth] = prev_was_ctrl_kw;
+                paren_depth += 1;
+            }
             prev_dot = false;
             prev_was_os = false;
-            prev_can_end_expr = (c == ')' or c == ']');
-            if (c != '(') expect_import_str = false;
+            prev_was_ctrl_kw = false;
+            prev_can_end_expr = false;
+        } else if (c == ')') {
+            var was_ctrl = false;
+            if (paren_depth > 0) {
+                paren_depth -= 1;
+                was_ctrl = paren_is_ctrl[paren_depth];
+            }
+            prev_dot = false;
+            prev_was_os = false;
+            prev_was_ctrl_kw = false;
+            // After `if (...)` / `while (...)` / `for (...)` / `with (...)`, `/` starts a RegExp!
+            prev_can_end_expr = !was_ctrl;
+            expect_import_str = false;
+        } else {
+            if (c == '{') {
+                brace_depth += 1;
+            } else if (c == '}' and brace_depth > 0) {
+                brace_depth -= 1;
+            }
+            prev_dot = false;
+            prev_was_os = false;
+            prev_was_ctrl_kw = false;
+            prev_can_end_expr = (c == ']');
+            expect_import_str = false;
         }
         i += 1;
     }
+
+    // `dom_plugin.zig` uses `/\s+/` internally (`getElementsByClassName`) and DOM libraries use RegExp.
+    if (out.dom) out.regex = true;
+}
+
+fn readModuleWithFallback(gpa: Allocator, io: Io, path: []const u8) ?[]u8 {
+    if (std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(16 * 1024 * 1024))) |buf| {
+        return buf;
+    } else |_| {}
+    const exts = [_][]const u8{ ".js", ".ts", ".mjs", ".mts", "/index.js", "/index.ts" };
+    for (exts) |ext| {
+        const cand = std.mem.concat(gpa, u8, &.{ path, ext }) catch continue;
+        defer gpa.free(cand);
+        if (std.Io.Dir.cwd().readFileAlloc(io, cand, gpa, .limited(16 * 1024 * 1024))) |buf| {
+            return buf;
+        } else |_| {}
+    }
+    return null;
 }
 
 fn scanProjectUsage(
@@ -1804,7 +1950,7 @@ fn scanProjectUsage(
         if (visited.contains(path)) continue;
         try visited.put(try gpa.dupe(u8, path), {});
 
-        const content = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(16 * 1024 * 1024)) catch continue;
+        const content = readModuleWithFallback(gpa, io, path) orelse continue;
         defer gpa.free(content);
 
         result.files_scanned += 1;
@@ -1829,8 +1975,26 @@ fn scanProjectUsage(
     return result;
 }
 
+fn isPinnedComment(comment: []const u8) bool {
+    // Matches `# pin`, `# keep`, `#pin`, `#keep` (case-insensitive)
+    var i: usize = 0;
+    while (i < comment.len) : (i += 1) {
+        if (i + 3 <= comment.len and std.ascii.eqlIgnoreCase(comment[i .. i + 3], "pin")) {
+            const before_ok = (i == 0 or !isIdentPart(comment[i - 1]));
+            const after_ok = (i + 3 == comment.len or !isIdentPart(comment[i + 3]));
+            if (before_ok and after_ok) return true;
+        }
+        if (i + 4 <= comment.len and std.ascii.eqlIgnoreCase(comment[i .. i + 4], "keep")) {
+            const before_ok = (i == 0 or !isIdentPart(comment[i - 1]));
+            const after_ok = (i + 4 == comment.len or !isIdentPart(comment[i + 4]));
+            if (before_ok and after_ok) return true;
+        }
+    }
+    return false;
+}
+
 /// Rewrites `[features]` boolean flags in `zrun.toml` while preserving all
-/// other sections, comments, and formatting.
+/// other sections, comments, formatting, and `# pin` / `# keep` overrides.
 pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFeatures) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
@@ -1914,11 +2078,17 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                 };
                 if (new_val) |b| {
                     const comment_idx = std.mem.indexOfScalar(u8, raw_line[eq + 1 ..], '#');
-                    const val_str = if (b) "true" else "false";
                     if (comment_idx) |cidx| {
                         const comment = raw_line[eq + 1 + cidx ..];
+                        if (isPinnedComment(comment)) {
+                            // Respect explicit `# pin` / `# keep` override
+                            try w.writeAll(raw_line);
+                            continue;
+                        }
+                        const val_str = if (b) "true" else "false";
                         try w.print("{s} = {s}  {s}", .{ key, val_str, comment });
                     } else {
+                        const val_str = if (b) "true" else "false";
                         try w.print("{s} = {s}", .{ key, val_str });
                     }
                     continue;
@@ -1999,30 +2169,37 @@ fn runCheck(
     };
 
     const det = try scanProjectUsage(gpa, io, cfg.script);
+    const updated = try updateTomlFeatures(gpa, toml_text, det);
+    defer gpa.free(updated);
+    const next_cfg = parseToml(updated) catch cfg;
+
     try stdout.print("==> Scanned {d} file(s) starting from '{s}':\n", .{ det.files_scanned, cfg.script });
 
     const rows = .{
-        .{ "regex", cfg.feat_regex, det.regex },
-        .{ "temporal", cfg.feat_temporal, det.temporal },
-        .{ "yaml", cfg.feat_yaml, det.yaml },
-        .{ "toml", cfg.feat_toml, det.toml },
-        .{ "crypto", cfg.feat_crypto, det.crypto },
-        .{ "args", cfg.feat_args, det.args },
-        .{ "voca", cfg.feat_voca, det.voca },
-        .{ "qr", cfg.feat_qr, det.qr },
-        .{ "fetch", cfg.feat_fetch, det.fetch },
-        .{ "dom", cfg.feat_dom, det.dom },
+        .{ "regex", cfg.feat_regex, next_cfg.feat_regex, det.regex },
+        .{ "temporal", cfg.feat_temporal, next_cfg.feat_temporal, det.temporal },
+        .{ "yaml", cfg.feat_yaml, next_cfg.feat_yaml, det.yaml },
+        .{ "toml", cfg.feat_toml, next_cfg.feat_toml, det.toml },
+        .{ "crypto", cfg.feat_crypto, next_cfg.feat_crypto, det.crypto },
+        .{ "args", cfg.feat_args, next_cfg.feat_args, det.args },
+        .{ "voca", cfg.feat_voca, next_cfg.feat_voca, det.voca },
+        .{ "qr", cfg.feat_qr, next_cfg.feat_qr, det.qr },
+        .{ "fetch", cfg.feat_fetch, next_cfg.feat_fetch, det.fetch },
+        .{ "dom", cfg.feat_dom, next_cfg.feat_dom, det.dom },
     };
     var changed: usize = 0;
     inline for (rows) |row| {
         const name = row[0];
         const prev = row[1];
         const next = row[2];
+        const scanned = row[3];
         if (prev != next) {
             changed += 1;
-            try stdout.print("  {s:<7}: {s} -> {s}\n", .{ name, if (prev) "true" else "false", if (next) "true" else "false" });
+            try stdout.print("  {s:<8}: {s} -> {s}\n", .{ name, if (prev) "true" else "false", if (next) "true" else "false" });
+        } else if (next != scanned) {
+            try stdout.print("  {s:<8}: {s} (pinned)\n", .{ name, if (next) "true" else "false" });
         } else {
-            try stdout.print("  {s:<7}: {s}\n", .{ name, if (next) "true" else "false" });
+            try stdout.print("  {s:<8}: {s}\n", .{ name, if (next) "true" else "false" });
         }
     }
 
@@ -2038,8 +2215,6 @@ fn runCheck(
         return 0;
     }
 
-    const updated = try updateTomlFeatures(gpa, toml_text, det);
-    defer gpa.free(updated);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
     try stdout.print("✓ Updated zrun.toml ({d} change(s)).\n", .{changed});
     try stdout.flush();
@@ -2133,4 +2308,67 @@ fn ensureTomlLinkage(
     try stdout.print("✓ Updated zrun.toml: linkage = \"{s}\" -> \"{s}\"\n", .{ cfg.linkage, target_linkage });
     try stdout.flush();
     return 0;
+}
+
+test "scanJsSource: division does not trigger regex false positive" {
+    const alloc = std.testing.allocator;
+    var det: DetectedFeatures = .{};
+    try scanJsSource(alloc, "const x = a / b / c; const y = (1 + 2) / 3;", &det, null);
+    try std.testing.expect(!det.regex);
+}
+
+test "scanJsSource: template literal ${...} interpolation detects regex" {
+    const alloc = std.testing.allocator;
+    var det: DetectedFeatures = .{};
+    try scanJsSource(alloc, "const s = `ok=${/^\\d+$/.test(v)}`;", &det, null);
+    try std.testing.expect(det.regex);
+}
+
+test "scanJsSource: regex after if/while/for/export default" {
+    const alloc = std.testing.allocator;
+    var d1: DetectedFeatures = .{};
+    try scanJsSource(alloc, "if (ok) /foo/.test(s);", &d1, null);
+    try std.testing.expect(d1.regex);
+
+    var d2: DetectedFeatures = .{};
+    try scanJsSource(alloc, "export default /bar/i;", &d2, null);
+    try std.testing.expect(d2.regex);
+}
+
+test "scanJsSource: implicit String regex methods and eval/Function" {
+    const alloc = std.testing.allocator;
+    var d1: DetectedFeatures = .{};
+    try scanJsSource(alloc, "const m = str.match('a.*b');", &d1, null);
+    try std.testing.expect(d1.regex);
+
+    var d2: DetectedFeatures = .{};
+    try scanJsSource(alloc, "const p = str.search('\\\\d+');", &d2, null);
+    try std.testing.expect(d2.regex);
+
+    var d3: DetectedFeatures = .{};
+    try scanJsSource(alloc, "eval('1 + 1');", &d3, null);
+    try std.testing.expect(d3.regex);
+}
+
+test "scanJsSource: DOM implies regex" {
+    const alloc = std.testing.allocator;
+    var det: DetectedFeatures = .{};
+    try scanJsSource(alloc, "const doc = DOM.parse('<p>hi</p>');", &det, null);
+    try std.testing.expect(det.dom);
+    try std.testing.expect(det.regex);
+}
+
+test "updateTomlFeatures: preserves # pin and # keep overrides" {
+    const alloc = std.testing.allocator;
+    const toml =
+        \\[features]
+        \\regex = true # pin
+        \\yaml = true
+        \\
+    ;
+    const det: DetectedFeatures = .{ .regex = false, .yaml = false };
+    const updated = try updateTomlFeatures(alloc, toml, det);
+    defer alloc.free(updated);
+    try std.testing.expect(std.mem.indexOf(u8, updated, "regex = true # pin") != null);
+    try std.testing.expect(std.mem.indexOf(u8, updated, "yaml = false") != null);
 }
