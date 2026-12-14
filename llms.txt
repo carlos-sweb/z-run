@@ -1,0 +1,39 @@
+# z-run — Native JavaScript & TypeScript Runtime written in Zig 0.17
+
+> z-run is a minimal, single-binary JavaScript and TypeScript runtime built from scratch in Zig 0.17 with zero runtime dependencies. It passes 100% of Test262 (45,639 / 45,639) and compiles JS/TS scripts into standalone native executables or ~185 KB modular dynamic CLIs across 9 targets.
+
+## Key Facts
+
+- **Language**: Written from scratch in Zig 0.17 (no V8, no JavaScriptCore, no QuickJS, no libc required for static musl builds)
+- **ECMAScript Conformance**: 100.00% Test262 (45,639 / 45,639 PASS, 92/92 areas, including TC39 Temporal)
+- **TypeScript Support**: Native `.ts` / `.mts` / `.cts` execution via `z-ts` (99.54% official TypeScript suite in strip-only mode, zero `tsc` or `node_modules`)
+- **WHATWG DOM + CSSOM Engine**: Modular plugin backed by `z-dom` v1.0.0 + `z-html` v0.1.2 + `z-css` v1.0.1 with an isolated zero-capability JS sandbox (`DOM.createSandbox`), MutationObserver, ShadowRoot, Range, and CSS cascade.
+- **Verified Benchmarks**:
+  - `z-html` vs `lexbor v2.6.0 -O3`: faster 4/4 on HTML5 parse (108 MB/s) & serialize (549 MB/s) with 100% `html5lib-tests` (6,921/6,921).
+  - `z-css` vs `lexbor v2.6.0 -O3`: 1.47x–1.90x faster on CSSOM stylesheet parse & selector parsing.
+  - `z-dom` + `z-run` vs Node.js v26 (V8): **4.5x faster than jsdom** (9.00 ms vs 40.84 ms) and **6.8x faster than happy-dom** (9.00 ms vs 60.99 ms).
+- **Targets**: 9 static zero-libc targets (Linux musl x86_64/aarch64/riscv64, macOS x86_64/aarch64, FreeBSD x86_64/aarch64, Windows x86_64/aarch64) + 3 Linux GNU dynamic targets.
+- **License**: MIT
+
+## Install
+
+```bash
+curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
+```
+
+## Ecosystem Repositories
+
+- [z-run](https://github.com/carlos-sweb/z-run): CLI runtime, modular Zig SDK, standalone binary compiler
+- [z-dom](https://github.com/carlos-sweb/z-dom): Pure-Zig WHATWG DOM Living Standard + CSSOM engine (C-ABI v1)
+- [z-html](https://github.com/carlos-sweb/z-html): Pure-Zig WHATWG HTML5 parser, arena DOM & serializer (100% html5lib-tests)
+- [z-css](https://github.com/carlos-sweb/z-css): Pure-Zig CSS Snapshot 2026 parser, selector matcher & cascade engine
+
+## Documentation Portal
+
+- Website: https://carlos-sweb.github.io/z-run/
+- Docs (EN): https://carlos-sweb.github.io/z-run/#!/en/docs/intro
+- DOM & Sandbox Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
+- Web Scraping Guide: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
+- Modular Zig SDK: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
+- Native Zig Extensions: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
+- Releases & Binaries: https://github.com/carlos-sweb/z-run/releases

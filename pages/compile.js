@@ -2,12 +2,13 @@
 (function () {
   "use strict";
 
-  const { Lang } = window.ZRUN;
+  const { Lang, SEO } = window.ZRUN;
 
   const CompilePage = {
     view() {
       const { Layout, CopyBlock } = window.ZRUN.components;
       const p = Lang.t().compilePage;
+      SEO.update(`${p.title} — z-run`, p.sub);
       return Layout(
         m("div", { class: "max-w-4xl mx-auto px-4 sm:px-6 py-14 space-y-10" }, [
           m("div", [

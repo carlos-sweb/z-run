@@ -33,7 +33,6 @@
       const p = m.route.param("lang");
       const lang = p === "en" || p === "es" ? p : Lang.detectDefault();
       document.documentElement.lang = lang;
-      document.title = D.i18n[lang].pageTitle;
       return lang;
     },
     t() {
@@ -114,10 +113,35 @@
     }
   }
 
+  // --- Dynamic per-route SEO meta tags (memoized to avoid redundant DOM writes) ---
+  let lastSeoKey = "";
+  function setMeta(selector, content) {
+    const el = document.querySelector(selector);
+    if (el && content) el.setAttribute("content", content);
+  }
+  const SEO = {
+    update(title, description) {
+      const t = title || D.i18n[Lang.current()].pageTitle;
+      const d = description || "";
+      const key = `${t}||${d}`;
+      if (key === lastSeoKey) return;
+      lastSeoKey = key;
+      document.title = t;
+      if (d) {
+        setMeta('meta[name="description"]', d);
+        setMeta('meta[property="og:description"]', d);
+        setMeta('meta[name="twitter:description"]', d);
+      }
+      setMeta('meta[property="og:title"]', t);
+      setMeta('meta[name="twitter:title"]', t);
+    },
+  };
+
   const prev = window.ZRUN || {};
   window.ZRUN = Object.assign(prev, {
     Theme,
     Lang,
+    SEO,
     renderInlineCode,
     renderRichText,
     highlightCode,

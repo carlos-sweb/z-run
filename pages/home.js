@@ -3,12 +3,13 @@
   "use strict";
 
   const D = window.ZRUN_DATA;
-  const { Lang } = window.ZRUN;
+  const { Lang, SEO } = window.ZRUN;
 
   const HomePage = {
     view() {
       const { Layout, CopyBlock, InstallBar, TerminalShowcase } = window.ZRUN.components;
       const t = Lang.t();
+      SEO.update(t.pageTitle, t.hero.sub);
       return Layout([
         m("section", { class: "hero-grid border-b border-[#262A36]/70" }, [
           m("div", { class: "max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-20 lg:pt-20 lg:pb-24 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center" }, [

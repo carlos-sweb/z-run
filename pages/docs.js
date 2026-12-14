@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { Lang, renderRichText } = window.ZRUN;
+  const { Lang, SEO, renderRichText } = window.ZRUN;
 
   const DocsPage = {
     oninit(vnode) {
@@ -104,6 +104,8 @@
       const reqId = m.route.param("section") || sections[0].id;
       const curIdx = Math.max(0, sections.findIndex((s) => s.id === reqId));
       const section = sections[curIdx] || sections[0];
+
+      SEO.update(`${section.title} — z-run Docs`, section.summary);
 
       if (vnode.state.lastSection !== section.id) {
         vnode.state.lastSection = section.id;

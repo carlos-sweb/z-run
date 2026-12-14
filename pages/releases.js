@@ -3,7 +3,7 @@
   "use strict";
 
   const D = window.ZRUN_DATA;
-  const { Lang } = window.ZRUN;
+  const { Lang, SEO } = window.ZRUN;
 
   const ReleasesPage = {
     oninit(vnode) {
@@ -12,6 +12,7 @@
     view(vnode) {
       const { Layout, CopyBlock } = window.ZRUN.components;
       const p = Lang.t().releasesPage;
+      SEO.update(`${p.title} (${D.tag}) — z-run`, p.sub);
       const filters = [
         { id: "ALL", label: p.allFilter },
         { id: "Linux", label: "Linux" },

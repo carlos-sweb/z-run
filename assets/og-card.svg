@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0C10"/>
+      <stop offset="100%" stop-color="#131620"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F5A623"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E2230" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background + subtle engineering grid -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#grid)" opacity="0.45"/>
+  <rect x="0" y="0" width="1200" height="6" fill="url(#accent)"/>
+
+  <!-- Logo mark -->
+  <rect x="72" y="64" width="76" height="76" rx="18" fill="#13151B" stroke="#262A36" stroke-width="2"/>
+  <path d="M90 86h40L100 118h30" fill="none" stroke="#F5A623" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="168" y="114" fill="#F4F5F7" font-family="DejaVu Sans, sans-serif" font-size="44" font-weight="700">z-run</text>
+
+  <!-- Status pill -->
+  <rect x="330" y="82" width="335" height="40" rx="20" fill="#13151B" stroke="#262A36" stroke-width="1.5"/>
+  <circle cx="354" cy="102" r="6" fill="#4ADE80"/>
+  <text x="370" y="108" fill="#E5E7EB" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="600">Test262 100.00% · Zig 0.17</text>
+
+  <!-- Headline -->
+  <text x="72" y="232" fill="#F4F5F7" font-family="DejaVu Sans, sans-serif" font-size="56" font-weight="700">Native JavaScript &amp; TypeScript</text>
+  <text x="72" y="302" fill="#F5A623" font-family="DejaVu Sans, sans-serif" font-size="56" font-weight="700">Runtime written in Zig.</text>
+
+  <!-- Subtitle -->
+  <text x="72" y="366" fill="#949BA8" font-family="DejaVu Sans, sans-serif" font-size="25">Single native binary · Zero runtime dependencies · Modular Zig SDK</text>
+
+  <!-- Feature cards row -->
+  <rect x="72" y="420" width="248" height="118" rx="16" fill="#13151B" stroke="#262A36" stroke-width="1.5"/>
+  <text x="96" y="468" fill="#4ADE80" font-family="DejaVu Sans Mono, monospace" font-size="30" font-weight="700">45,639</text>
+  <text x="96" y="502" fill="#949BA8" font-family="DejaVu Sans, sans-serif" font-size="17">Test262 PASS (100%)</text>
+
+  <rect x="342" y="420" width="248" height="118" rx="16" fill="#13151B" stroke="#262A36" stroke-width="1.5"/>
+  <text x="366" y="468" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="30" font-weight="700">99.54%</text>
+  <text x="366" y="502" fill="#949BA8" font-family="DejaVu Sans, sans-serif" font-size="17">Native TypeScript</text>
+
+  <rect x="612" y="420" width="248" height="118" rx="16" fill="#13151B" stroke="#262A36" stroke-width="1.5"/>
+  <text x="636" y="468" fill="#F5A623" font-family="DejaVu Sans Mono, monospace" font-size="30" font-weight="700">4.5x–6.8x</text>
+  <text x="636" y="502" fill="#949BA8" font-family="DejaVu Sans, sans-serif" font-size="17">DOM vs V8 jsdom</text>
+
+  <rect x="882" y="420" width="246" height="118" rx="16" fill="#13151B" stroke="#262A36" stroke-width="1.5"/>
+  <text x="906" y="468" fill="#F4F5F7" font-family="DejaVu Sans Mono, monospace" font-size="30" font-weight="700">9 Targets</text>
+  <text x="906" y="502" fill="#949BA8" font-family="DejaVu Sans, sans-serif" font-size="17">Static Zero-libc + .so</text>
+
+  <!-- Footer URL -->
+  <text x="72" y="590" fill="#6B7280" font-family="DejaVu Sans Mono, monospace" font-size="18">carlos-sweb.github.io/z-run · github.com/carlos-sweb/z-run</text>
+</svg>

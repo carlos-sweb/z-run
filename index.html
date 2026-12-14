@@ -1,14 +1,120 @@
 <!DOCTYPE html>
-<html lang="es" class="dark">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>z-run — Runtime nativo de JavaScript y TypeScript escrito en Zig</title>
-  <meta name="description" content="Runtime minimalista de JavaScript y TypeScript en un solo binario nativo escrito en Zig 0.17. 100% Test262 (45,639/45,639), Crypto, YAML, TOML, Temporal y compilación a binario standalone." />
-  <meta property="og:title" content="z-run — Runtime nativo JS/TS en Zig" />
-  <meta property="og:description" content="Un solo binario nativo, cero dependencias, 100% Test262, soporte TypeScript y compilación standalone." />
+  <title>z-run — Zig JavaScript &amp; TypeScript Runtime (100% Test262, Single Binary)</title>
+  <meta name="description" content="Lightweight native JavaScript &amp; TypeScript runtime written from scratch in Zig 0.17. 100% Test262 (45,639/45,639), zero runtime dependencies, WHATWG DOM + CSSOM engine (4.5x-6.8x faster than V8 jsdom/happy-dom), Fetch/TLS, Crypto, YAML, TOML, Temporal, and standalone binary compilation." />
+  <meta name="keywords" content="z-run, zig javascript runtime, zig typescript runtime, javascript engine zig, ziglang, test262 100%, lightweight js runtime, standalone javascript binary, single binary js runtime, alternative to bun deno node, whatwg dom engine zig, z-dom, z-html, z-css, zig web scraping, zero-libc runtime" />
+  <meta name="author" content="carlos-sweb" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="theme-color" content="#0B0C10" />
+  <link rel="canonical" href="https://carlos-sweb.github.io/z-run/" />
+  <link rel="alternate" hreflang="en" href="https://carlos-sweb.github.io/z-run/#!/en" />
+  <link rel="alternate" hreflang="es" href="https://carlos-sweb.github.io/z-run/#!/es" />
+  <link rel="alternate" hreflang="x-default" href="https://carlos-sweb.github.io/z-run/" />
+
+  <!-- Open Graph / Social Preview -->
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="z-run" />
+  <meta property="og:url" content="https://carlos-sweb.github.io/z-run/" />
+  <meta property="og:title" content="z-run — Zig JavaScript &amp; TypeScript Runtime (100% Test262)" />
+  <meta property="og:description" content="Single-binary native JS/TS runtime written from scratch in Zig 0.17. 100% Test262, zero dependencies, WHATWG DOM/CSSOM engine, and standalone CLI compilation." />
+  <meta property="og:image" content="https://carlos-sweb.github.io/z-run/assets/og-card.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="z-run — Native JavaScript and TypeScript Runtime written in Zig 0.17 with 100% Test262 conformance" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="es_ES" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="z-run — Zig JavaScript &amp; TypeScript Runtime (100% Test262)" />
+  <meta name="twitter:description" content="Native JS/TS runtime written from scratch in Zig 0.17. Single binary, zero dependencies, WHATWG DOM + CSSOM engine, 9 cross-compiled targets." />
+  <meta name="twitter:image" content="https://carlos-sweb.github.io/z-run/assets/og-card.png" />
+  <meta name="twitter:image:alt" content="z-run — Native JavaScript and TypeScript Runtime written in Zig 0.17" />
+
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230B0C10'/%3E%3Cpath d='M16 18h32L24 46h24' fill='none' stroke='%23F5A623' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+
+  <!-- Structured Data (JSON-LD) for Search Engines & AI Discovery -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "z-run",
+        "alternateName": "z-run JS/TS Runtime",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "JavaScript and TypeScript Runtime",
+        "operatingSystem": "Linux, macOS, FreeBSD, Windows",
+        "softwareVersion": "0.1.45",
+        "url": "https://carlos-sweb.github.io/z-run/",
+        "downloadUrl": "https://github.com/carlos-sweb/z-run/releases",
+        "installUrl": "https://carlos-sweb.github.io/z-run/install.sh",
+        "license": "https://opensource.org/licenses/MIT",
+        "description": "Lightweight native JavaScript and TypeScript runtime written from scratch in Zig 0.17. Features 100% Test262 conformance (45,639/45,639), native TypeScript execution, a pure-Zig WHATWG DOM + CSSOM engine (z-dom, z-html, z-css), zero runtime dependencies, and standalone binary compilation.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "100% ECMAScript Test262 conformance (45,639/45,639 tests passing)",
+          "Native TypeScript (.ts/.mts/.cts) execution without tsc or node_modules",
+          "Written from scratch in Zig 0.17 with zero runtime dependencies",
+          "Pure-Zig WHATWG DOM + CSSOM Engine (z-dom + z-html + z-css) with isolated JS sandbox",
+          "Compile JS/TS scripts to standalone native binaries or ~185 KB modular dynamic CLIs",
+          "Built-in Fetch (HTTP/TLS), Crypto, YAML, TOML, Temporal, QR, ParseArgs, and Voca",
+          "9 cross-compiled static zero-libc targets (Linux musl x64/ARM64/RISC-V, macOS, FreeBSD, Windows)"
+        ]
+      },
+      {
+        "@type": "SoftwareSourceCode",
+        "name": "z-run",
+        "codeRepository": "https://github.com/carlos-sweb/z-run",
+        "programmingLanguage": ["Zig", "JavaScript", "TypeScript"],
+        "runtimePlatform": "Native static and dynamic executables (x86_64, aarch64, riscv64)",
+        "license": "https://opensource.org/licenses/MIT",
+        "author": {
+          "@type": "Person",
+          "name": "carlos-sweb",
+          "url": "https://github.com/carlos-sweb"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is z-run?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "z-run is a minimal, single-binary native JavaScript and TypeScript runtime written from scratch in Zig 0.17. It passes 100% of Test262 (45,639/45,639) and includes modular native plugins for WHATWG DOM/CSSOM, Fetch/TLS, Crypto, YAML, TOML, Temporal, and standalone executable compilation."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is z-run different from Node.js, Bun, or Deno?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Unlike Node.js, Deno (V8), or Bun (JavaScriptCore), z-run uses a custom pure-Zig ECMAScript engine with zero libc or C++ engine dependencies. It compiles scripts into tiny standalone binaries or ~185 KB modular executables, and its native Zig DOM engine (z-dom) runs 4.5x-6.8x faster than Node.js V8 with jsdom or happy-dom."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can z-run be extended with native Zig code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. z-run provides a modular Zig SDK (z-run sdk) with precompiled static (.a) and dynamic (.so) libraries so developers can embed JavaScript/TypeScript into Zig applications or expose custom Zig functions to JS."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -37,22 +143,71 @@
   </script>
 </head>
 <body class="app-body antialiased selection:bg-[#F5A623]/30">
-  <div id="app"></div>
-  <script src="./data.js?v=0.1.43"></script>
-  <script src="./docs.js?v=0.1.43"></script>
-  <script src="./core.js?v=0.1.43"></script>
-  <script src="./components/copy-block.js?v=0.1.43"></script>
-  <script src="./components/install-bar.js?v=0.1.43"></script>
-  <script src="./components/terminal-showcase.js?v=0.1.43"></script>
-  <script src="./components/navbar.js?v=0.1.43"></script>
-  <script src="./components/footer.js?v=0.1.43"></script>
-  <script src="./components/layout.js?v=0.1.43"></script>
-  <script src="./components/doc-code-card.js?v=0.1.43"></script>
-  <script src="./pages/home.js?v=0.1.43"></script>
-  <script src="./pages/install.js?v=0.1.43"></script>
-  <script src="./pages/docs.js?v=0.1.43"></script>
-  <script src="./pages/compile.js?v=0.1.43"></script>
-  <script src="./pages/releases.js?v=0.1.43"></script>
-  <script src="./app.js?v=0.1.43"></script>
+  <div id="app">
+    <!-- Pre-rendered semantic content for search engines & no-JS crawlers (replaced on Mithril mount) -->
+    <main style="max-width:960px;margin:0 auto;padding:48px 20px;font-family:Inter,system-ui,sans-serif;color:#F4F5F7;line-height:1.6;">
+      <header>
+        <h1>z-run — Native JavaScript &amp; TypeScript Runtime written in Zig 0.17</h1>
+        <p>
+          <strong>z-run</strong> is a lightweight, single-binary JavaScript and TypeScript runtime built from scratch in
+          <strong>Zig 0.17</strong> with zero runtime dependencies. It achieves <strong>100% Test262 conformance (45,639 / 45,639 PASS)</strong>,
+          runs <code>.ts</code>/<code>.mts</code>/<code>.cts</code> natively, and compiles scripts into standalone native executables or
+          ~185 KB modular dynamic CLIs across 9 targets (Linux musl x86_64/ARM64/RISC-V, macOS, FreeBSD, Windows).
+        </p>
+        <p lang="es">
+          <strong>z-run</strong> es un runtime nativo de JavaScript y TypeScript escrito desde cero en <strong>Zig 0.17</strong>,
+          en un solo binario sin dependencias externas, con 100% Test262, motor DOM/CSSOM WHATWG nativo y compilación a binarios standalone.
+        </p>
+      </header>
+
+      <section>
+        <h2>Quick Install</h2>
+        <pre><code>curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash</code></pre>
+      </section>
+
+      <section>
+        <h2>Core Capabilities &amp; Zig Ecosystem</h2>
+        <ul>
+          <li><strong>100% Test262 ECMAScript Engine</strong>: Pure-Zig VM with full ES2025+ semantics and TC39 Temporal.</li>
+          <li><strong>Native TypeScript (99.54% conformance)</strong>: Direct execution via <code>z-ts</code> without <code>tsc</code> or <code>node_modules</code>.</li>
+          <li><strong>WHATWG DOM + CSSOM Engine (z-dom + z-html + z-css)</strong>: Isolated JS sandbox, MutationObserver, ShadowRoot, Range, and CSS cascade — <strong>4.5x–6.8x faster than Node.js (V8) jsdom/happy-dom</strong> and faster than <code>lexbor</code> on HTML5 parsing and selector queries.</li>
+          <li><strong>Web Scraping &amp; Fetch (HTTP/TLS)</strong>: Native TLS HTTP client combined with sandboxed DOM querying (UmbrellaJS, Cash-DOM, Zepto compatible).</li>
+          <li><strong>Batteries Included, Modular via Zig SDK</strong>: Crypto (UUID, SHA, HMAC, AEAD, Argon2/PBKDF2, TOTP, JWS), YAML, TOML, ParseArgs, Voca, QR (SVG/PNG), and <code>os.which</code>.</li>
+        </ul>
+      </section>
+
+      <nav aria-label="Documentation">
+        <h2>Documentation</h2>
+        <ul>
+          <li><a href="#!/en/docs/intro">Introduction &amp; Quick Start</a></li>
+          <li><a href="#!/en/docs/cli">CLI Reference</a></li>
+          <li><a href="#!/en/docs/typescript">TypeScript Support</a></li>
+          <li><a href="#!/en/docs/dom">WHATWG DOM &amp; CSSOM Engine (z-dom)</a></li>
+          <li><a href="#!/en/docs/scraping">Web Scraping with Fetch + DOM Sandbox</a></li>
+          <li><a href="#!/en/docs/sdk">Modular Zig SDK (Static &amp; Dynamic Binaries)</a></li>
+          <li><a href="#!/en/docs/native-zig">Extending z-run with Native Zig</a></li>
+          <li><a href="#!/en/compile">Standalone Binary Compilation</a></li>
+          <li><a href="#!/en/releases">Prebuilt Binaries (9 Targets)</a></li>
+          <li><a href="https://github.com/carlos-sweb/z-run">GitHub Repository (carlos-sweb/z-run)</a></li>
+        </ul>
+      </nav>
+    </main>
+  </div>
+  <script src="./data.js?v=0.1.45"></script>
+  <script src="./docs.js?v=0.1.45"></script>
+  <script src="./core.js?v=0.1.45"></script>
+  <script src="./components/copy-block.js?v=0.1.45"></script>
+  <script src="./components/install-bar.js?v=0.1.45"></script>
+  <script src="./components/terminal-showcase.js?v=0.1.45"></script>
+  <script src="./components/navbar.js?v=0.1.45"></script>
+  <script src="./components/footer.js?v=0.1.45"></script>
+  <script src="./components/layout.js?v=0.1.45"></script>
+  <script src="./components/doc-code-card.js?v=0.1.45"></script>
+  <script src="./pages/home.js?v=0.1.45"></script>
+  <script src="./pages/install.js?v=0.1.45"></script>
+  <script src="./pages/docs.js?v=0.1.45"></script>
+  <script src="./pages/compile.js?v=0.1.45"></script>
+  <script src="./pages/releases.js?v=0.1.45"></script>
+  <script src="./app.js?v=0.1.45"></script>
 </body>
 </html>
