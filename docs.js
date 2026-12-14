@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.42",
+      badge: "v0.1.43",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -788,6 +788,63 @@ main();`,
       ],
     },
 
+    // 11d. DOM ENGINE (z-dom + z-html + z-css, optional plugin)
+    {
+      id: "dom",
+      group: "stdlib",
+      badge: "HTML5 + CSS 2026",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
+        { type: "heading", text: "{{h_basic}}" },
+        { type: "prose", text: "{{p_basic}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `// {{c_mount}}
+DOM.mount(\`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: #ff6347; }
+  #app .card.active { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <section id="app"><div class="card">Inicial</div></section>
+</body></html>\`);
+
+// {{c_mutate}}
+const card = document.querySelector("#app .card");
+card.classList.add("active");
+card.setAttribute("data-ready", "true");
+card.innerHTML = '<p class="msg">Hola desde z-dom</p>';
+
+// {{c_style}}
+const cs = getComputedStyle(card);
+console.log("color:", cs.color, "width:", cs.width); // rgb(255, 99, 71) 124px
+
+// {{c_events}}
+document.getElementById("app").addEventListener("click", (e) => {
+  console.log("bubble en #app, target:", e.target.tagName);
+});
+card.dispatchEvent(new CustomEvent("click", { bubbles: true, detail: { ok: true } }));`,
+        },
+        { type: "heading", text: "{{h_api}}" },
+        {
+          type: "table",
+          headers: ["{{ta_h0}}", "{{ta_h1}}"],
+          rows: [
+            ["DOM.parse(html) / DOM.mount(html)", "{{ta_r0}}"],
+            ["querySelector / querySelectorAll / matches / closest", "{{ta_r1}}"],
+            ["createElement / appendChild / innerHTML / classList", "{{ta_r2}}"],
+            ["getComputedStyle(el)", "{{ta_r3}}"],
+            ["addEventListener / dispatchEvent / CustomEvent", "{{ta_r4}}"],
+            ["UmbrellaJS / Zepto", "{{ta_r5}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_repo}}" },
+        { type: "prose", text: "{{p_repo}}" },
+      ],
+    },
+
     // 12. ECMASCRIPT ENGINE
     {
       id: "ecmascript",
@@ -1080,8 +1137,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.42"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.42 (or $ZRUN_SDK_ROOT)
+version = "0.1.43"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.43 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
@@ -1096,6 +1153,7 @@ args = false             # {{c_toml_args}}
 voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
 qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
 fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
+dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -1136,8 +1194,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.42/zrun-sdk-v0.1.42.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.42 && tar -xzf zrun-sdk-v0.1.42.tar.gz -C ~/.z-run/sdk/v0.1.42`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.43/zrun-sdk-v0.1.43.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.43 && tar -xzf zrun-sdk-v0.1.43.tar.gz -C ~/.z-run/sdk/v0.1.43`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1354,7 +1412,8 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.42", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["zrun-sdk (core + all)", "v0.1.43", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["libzdom + libzhtml + libzcss", "v0.1.0 / v0.1.1 / v1.0.1", "23 MB (14 targets, 0 C deps)", "{{tp_r10}}"],
             ["libzfetch.a / .lib / .so / .dll", "v0.1.0", "30 MB (14 targets, 0 C deps)", "{{tp_r9}}"],
             ["libztemporal.a / .lib / .so / .dll", "v0.3.0", "560 KB (14 targets)", "{{tp_r8}}"],
             ["libzyaml.a / .lib / .so", "v0.3.4", "1.1 MB (12 targets)", "{{tp_r1}}"],
