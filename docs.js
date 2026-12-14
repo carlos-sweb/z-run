@@ -796,6 +796,19 @@ main();`,
       blocks: [
         { type: "prose", text: "{{p1}}" },
         { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
+
+        { type: "heading", text: "{{h_modes}}" },
+        { type: "prose", text: "{{p_modes}}" },
+        {
+          type: "table",
+          headers: ["{{tm_h0}}", "{{tm_h1}}", "{{tm_h2}}"],
+          rows: [
+            ["DOM.parse(html)", "{{tm_r0_iso}}", "{{tm_r0_use}}"],
+            ["DOM.mount(html)", "{{tm_r1_iso}}", "{{tm_r1_use}}"],
+            ["DOM.createSandbox(html, opts)", "{{tm_r2_iso}}", "{{tm_r2_use}}"],
+          ],
+        },
+
         { type: "heading", text: "{{h_basic}}" },
         { type: "prose", text: "{{p_basic}}" },
         {
@@ -827,29 +840,157 @@ document.getElementById("app").addEventListener("click", (e) => {
 });
 card.dispatchEvent(new CustomEvent("click", { bubbles: true, detail: { ok: true } }));`,
         },
+
         { type: "heading", text: "{{h_sandbox}}" },
         { type: "prose", text: "{{p_sandbox}}" },
+        { type: "callout", kind: "tip", title: "{{i_exec_eval_title}}", text: "{{i_exec_eval_text}}" },
+        {
+          type: "table",
+          headers: ["{{tsb_h0}}", "{{tsb_h1}}"],
+          rows: [
+            ["opts.url", "{{tsb_o_url}}"],
+            ["opts.css", "{{tsb_o_css}}"],
+            ["opts.globals", "{{tsb_o_globals}}"],
+            ["opts.runScripts", "{{tsb_o_scripts}}"],
+            ["sb.exec(code)", "{{tsb_m_exec}}"],
+            ["sb.eval(expr)", "{{tsb_m_eval}}"],
+            ["sb.setGlobal(name, value)", "{{tsb_m_setg}}"],
+            ["sb.html()", "{{tsb_m_html}}"],
+            ["sb.getComputedStyle(sel, prop)", "{{tsb_m_css}}"],
+            ["sb.destroy()", "{{tsb_m_destroy}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_rec1}}" },
+        { type: "prose", text: "{{p_rec1}}" },
         {
           type: "code",
           lang: "javascript",
-          code: `// {{c_sb_create}}
-const sb = DOM.createSandbox(html, {
-  url: "https://carlos-sweb.github.io/z-run/",
-  globals: { USER: "guest" },
-  runScripts: true,
-});
+          code: `// {{c_r1_read}}
+const umbrellaSrc = os.readFile("umbrella.js");
+// {{c_r1_alt}}
+// const umbrellaSrc = await (await fetch("https://cdn.jsdelivr.net/npm/umbrellajs@3.3.3/umbrella.min.js")).text();
 
-// {{c_sb_check}}
-const info = sb.eval("({ hasOs: typeof os, hasFetch: typeof fetch, title: document.title })");
-console.log(info); // { hasOs: "undefined", hasFetch: "undefined", title: "..." }
+const sb = DOM.createSandbox(\`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: rgb(255, 99, 71); }
+  #hero { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <div id="hero"><span id="msg">Inicial</span><button id="btn">Go</button></div>
+</body></html>\`);
 
-// {{c_sb_lib}}
-sb.exec(os.readFile("umbrella.js"));
-sb.exec('u("#msg").text("Mutado en sandbox aislado");');
-console.log(sb.getComputedStyle("#hero", "color")); // rgb(255, 99, 71)
-const outHtml = sb.html();
+// {{c_r1_inject}}
+sb.exec(umbrellaSrc);
+
+// {{c_r1_run}}
+sb.exec(\`
+  var clicks = 0;
+  u("#hero").addClass("active").attr("data-lib", "umbrella");
+  u("#msg").text("Hola UmbrellaJS");
+  u("#btn").on("click", function () { clicks++; });
+  u("#btn").trigger("click");
+  globalThis.__out = { msg: u("#msg").text(), clicks: clicks, hasOs: typeof os };
+\`);
+
+// {{c_r1_readback}}
+const res = sb.eval("globalThis.__out");
+console.log(res); // { msg: "Hola UmbrellaJS", clicks: 1, hasOs: "undefined" }
+console.log(sb.getComputedStyle("#hero", "color"), sb.getComputedStyle("#hero", "width"));
+console.log("host u:", typeof u); // "undefined"
 sb.destroy();`,
         },
+
+        { type: "heading", text: "{{h_rec2}}" },
+        { type: "prose", text: "{{p_rec2}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `const sb = DOM.createSandbox(\`<!DOCTYPE html>
+<html><body><h1 id="title"></h1><ul id="list"></ul></body></html>\`, {
+  globals: { PAGE_TITLE: "Catálogo z-run" },
+});
+
+// {{c_r2_set}}
+sb.setGlobal("ITEMS", [
+  { name: "z-html", speed: "108 MB/s" },
+  { name: "z-css", speed: "96 MB/s" },
+  { name: "z-dom", speed: "WPT OK" },
+]);
+
+// {{c_r2_render}}
+sb.exec(\`
+  document.getElementById("title").textContent = PAGE_TITLE;
+  const ul = document.getElementById("list");
+  for (const item of ITEMS) {
+    const li = document.createElement("li");
+    li.textContent = item.name + " — " + item.speed;
+    ul.appendChild(li);
+  }
+\`);
+
+const renderedHtml = sb.html();
+console.log(renderedHtml);
+sb.destroy();`,
+        },
+
+        { type: "heading", text: "{{h_rec3}}" },
+        { type: "prose", text: "{{p_rec3}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `async function scrapeLinks(url) {
+  const res = await fetch(url);
+  const html = await res.text();
+
+  // {{c_r3_safe}}
+  const sb = DOM.createSandbox(html, { url, runScripts: false });
+  const links = sb.eval(\`
+    document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    }))
+  \`);
+  sb.destroy();
+  return links;
+}
+
+scrapeLinks("https://carlos-sweb.github.io/z-run/").then((links) => {
+  console.log("Links:", links.length);
+});`,
+        },
+
+        { type: "heading", text: "{{h_rec4}}" },
+        { type: "prose", text: "{{p_rec4}}" },
+        {
+          type: "code",
+          lang: "javascript",
+          code: `const untrustedHtml = \`<!DOCTYPE html>
+<html><body>
+  <p id="status">init</p>
+  <script>
+    Object.prototype.hacked = "pwned";
+    document.getElementById("status").textContent =
+      "os=" + (typeof os) + ",fetch=" + (typeof fetch);
+  </script>
+</body></html>\`;
+
+const sb = DOM.createSandbox(untrustedHtml, { runScripts: true });
+
+console.log("sandbox status:", sb.eval('document.getElementById("status").textContent'));
+// -> "os=undefined,fetch=undefined"
+console.log("host polluted?:", ({}).hacked); // undefined
+console.log("host os ok?:", typeof os);      // "object"
+
+// {{c_r4_catch}}
+try {
+  sb.eval('(function(){ throw new Error("boom"); })()');
+} catch (err) {
+  console.log("capturado en host:", err.message);
+}
+sb.destroy();`,
+        },
+
         { type: "heading", text: "{{h_api}}" },
         {
           type: "table",
@@ -864,6 +1005,20 @@ sb.destroy();`,
             ["UmbrellaJS / Cash-DOM / Zepto", "{{ta_r5}}"],
           ],
         },
+
+        { type: "heading", text: "{{h_bench}}" },
+        { type: "prose", text: "{{p_bench}}" },
+        {
+          type: "table",
+          headers: ["{{tb_h0}}", "{{tb_h1}}", "{{tb_h2}}", "{{tb_h3}}"],
+          rows: [
+            ["z-html v0.1.2 — HTML5 Parse (500 KB)", "108.0 MB/s (4.25 ms)", "90.8 MB/s (5.06 ms)", "0.84 (z-html más rápido)"],
+            ["z-html v0.1.2 — HTML5 Serialize (500 KB)", "548.7 MB/s (0.84 ms)", "462.6 MB/s (0.99 ms)", "0.84 (z-html más rápido)"],
+            ["z-css v1.0.1 — CSSOM Parse (500 KB)", "74.4 MB/s (6.88 ms)", "50.7 MB/s (10.10 ms)", "0.68 (z-css más rápido)"],
+            ["z-css v1.0.1 — Selector List Parse", "2.10 M/s (476 ns)", "1.10 M/s (907 ns)", "0.53 (z-css más rápido)"],
+          ],
+        },
+
         { type: "heading", text: "{{h_repo}}" },
         { type: "prose", text: "{{p_repo}}" },
       ],
