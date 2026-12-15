@@ -1,6 +1,6 @@
 window.ZRUN_DATA = {
-  version: "0.1.45",
-  tag: "v0.1.45",
+  version: "0.1.46",
+  tag: "v0.1.46",
   repo: "https://github.com/carlos-sweb/z-run",
   pagesUrl: "https://carlos-sweb.github.io/z-run",
   installCmd: "curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash",

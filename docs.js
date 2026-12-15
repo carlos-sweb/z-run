@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.45",
+      badge: "v0.1.46",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -121,6 +121,27 @@ const mod = await import("./plugin.js");
 const value = await Promise.resolve(add(20, 22));
 console.log(pkg.name, value, sig.byteLength);`,
         },
+        { type: "heading", text: "{{h_url}}" },
+        { type: "prose", text: "{{p_url}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_url1}}
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+// {{c_url2}}
+console.log(ppIs.isArray([1, 2]), ppIs.isObject({ ok: true }));`,
+        },
+        {
+          type: "table",
+          headers: ["{{tu_h0}}", "{{tu_h1}}", "{{tu_h2}}"],
+          rows: [
+            ["{{tu_m0}}", "`.zrun-cache/`", "{{tu_d0}}"],
+            ["{{tu_m1}}", "`~/.z-run/cache/`", "{{tu_d1}}"],
+            ["`ZRUN_CACHE_DIR`", "{{tu_m2}}", "{{tu_d2}}"],
+          ],
+        },
+        { type: "callout", kind: "tip", title: "{{tip_url_title}}", text: "{{tip_url_text}}" },
         { type: "callout", kind: "warning", title: "{{w_title}}", text: "{{w_text}}" },
       ],
     },
