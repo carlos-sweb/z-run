@@ -12,6 +12,7 @@ pub const manage_cmd = @import("manage_cmd.zig");
 pub const sdk_cmd = @import("sdk_cmd.zig");
 pub const cli_args = @import("cli_args.zig");
 pub const ts_strip = @import("ts_strip.zig");
+pub const url_cache = @import("url_cache.zig");
 
 pub const install = os_globals.install;
 pub const RunCtx = os_globals.RunCtx;
@@ -207,4 +208,5 @@ test {
     _ = @import("crypto_globals.zig");
     _ = @import("args_globals.zig");
     _ = @import("ts_strip.zig");
+    _ = @import("url_cache.zig");
 }

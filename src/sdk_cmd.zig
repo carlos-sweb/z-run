@@ -6,6 +6,7 @@ const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const zrun_version = @import("version.zig").version;
+const url_cache = @import("url_cache.zig");
 
 pub const usage_text =
     \\usage: z-run sdk <command> [options]
@@ -471,6 +472,7 @@ pub fn scaffoldProjectEx(
 
     const gitignore_content = try std.fmt.allocPrint(gpa,
         \\zrun-sdk/
+        \\.zrun-cache/
         \\.zig-cache/
         \\zig-out/
         \\bin/
@@ -1691,7 +1693,11 @@ pub fn scanJsSource(
             const lit = src[start..@min(i, src.len)];
             if (expect_import_str) {
                 if (imports_out) |list| {
-                    if (std.mem.startsWith(u8, lit, "./") or std.mem.startsWith(u8, lit, "../")) {
+                    if (std.mem.startsWith(u8, lit, "./") or
+                        std.mem.startsWith(u8, lit, "../") or
+                        url_cache.isHttpUrl(lit) or
+                        (std.mem.startsWith(u8, lit, "/") and !std.mem.startsWith(u8, lit, "//")))
+                    {
                         try list.append(gpa, try gpa.dupe(u8, lit));
                     }
                 }
@@ -1950,7 +1956,16 @@ fn scanProjectUsage(
         if (visited.contains(path)) continue;
         try visited.put(try gpa.dupe(u8, path), {});
 
-        const content = readModuleWithFallback(gpa, io, path) orelse continue;
+        const is_remote = url_cache.isHttpUrl(path);
+        var remote_final_url: ?[]u8 = null;
+        defer if (remote_final_url) |u| gpa.free(u);
+
+        const content = if (is_remote) blk: {
+            const fetched = url_cache.fetchOrReadCached(io, gpa, path, ".zrun-cache") catch continue;
+            gpa.free(fetched.cache_path);
+            remote_final_url = fetched.final_url;
+            break :blk fetched.source;
+        } else readModuleWithFallback(gpa, io, path) orelse continue;
         defer gpa.free(content);
 
         result.files_scanned += 1;
@@ -1962,12 +1977,29 @@ fn scanProjectUsage(
         }
         try scanJsSource(gpa, content, &result, &imports);
 
-        const base_dir = std.fs.path.dirname(path) orelse ".";
-        for (imports.items) |rel| {
-            const joined = try std.fs.path.join(gpa, &.{ base_dir, rel });
-            defer gpa.free(joined);
-            if (!visited.contains(joined)) {
-                try queue.append(gpa, try gpa.dupe(u8, joined));
+        if (is_remote) {
+            const base_url = remote_final_url orelse path;
+            for (imports.items) |imp| {
+                const next_url = (try url_cache.resolveUrl(gpa, base_url, imp)) orelse continue;
+                defer gpa.free(next_url);
+                if (!visited.contains(next_url)) {
+                    try queue.append(gpa, try gpa.dupe(u8, next_url));
+                }
+            }
+        } else {
+            const base_dir = std.fs.path.dirname(path) orelse ".";
+            for (imports.items) |rel| {
+                if (url_cache.isHttpUrl(rel)) {
+                    if (!visited.contains(rel)) {
+                        try queue.append(gpa, try gpa.dupe(u8, rel));
+                    }
+                } else if (std.mem.startsWith(u8, rel, "./") or std.mem.startsWith(u8, rel, "../")) {
+                    const joined = try std.fs.path.join(gpa, &.{ base_dir, rel });
+                    defer gpa.free(joined);
+                    if (!visited.contains(joined)) {
+                        try queue.append(gpa, try gpa.dupe(u8, joined));
+                    }
+                }
             }
         }
     }

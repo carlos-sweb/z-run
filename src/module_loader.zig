@@ -15,11 +15,13 @@ const Allocator = std.mem.Allocator;
 const build_options = @import("build_options");
 const zinterpreter = @import("zinterpreter");
 const ts_strip = @import("ts_strip.zig");
+const url_cache = @import("url_cache.zig");
 
 pub const LoaderCtx = struct {
     io: std.Io,
     force_ts: bool = false,
     ts_strip_only: bool = false,
+    cache_dir: ?[]const u8 = null,
     last_ts_diag: ts_strip.Diagnostic = .{},
     last_ts_path: ?[]const u8 = null,
     last_ts_err: ?ts_strip.Error = null,
@@ -33,6 +35,24 @@ pub fn loader(ctx: *LoaderCtx) zinterpreter.ModuleLoader {
 
 fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]const u8) anyerror!?zinterpreter.LoadedModule {
     const lc: *LoaderCtx = @ptrCast(@alignCast(ctx));
+
+    // Remote ES Module URL (`https://...`, `http://...`, or relative/origin-absolute
+    // sub-imports inside a remote module). Cached in `.zrun-cache/` (SDK projects)
+    // or `~/.z-run/cache/` (generic CLI).
+    if (try url_cache.resolveUrl(arena, referrer, specifier)) |target_url| {
+        const fetched = url_cache.fetchOrReadCached(lc.io, arena, target_url, lc.cache_dir) catch return null;
+        var ts_diag: ts_strip.Diagnostic = .{};
+        const source = ts_strip.maybeStripWithOptions(arena, fetched.cache_path, fetched.source, .{
+            .force_ts = lc.force_ts and referrer == null,
+            .strip_only = lc.ts_strip_only,
+        }, &ts_diag) catch |err| {
+            lc.last_ts_diag = ts_diag;
+            lc.last_ts_path = fetched.final_url;
+            lc.last_ts_err = err;
+            return err;
+        };
+        return .{ .path = fetched.final_url, .source = source };
+    }
 
     var resolved = blk: {
         if (std.fs.path.isAbsolute(specifier)) {

@@ -270,3 +270,35 @@ test "resolveSdkDir precedence: cli > ZRUN_SDK_ROOT > zrun.toml dir > global ~/.
     defer gpa.free(d_cli);
     try testing.expectEqualStrings("/tmp/custom-sdk", d_cli);
 }
+
+test "scanJsSource collects remote HTTPS ESM imports and url_cache resolves CDN sub-imports" {
+    const gpa = testing.allocator;
+    const url_cache = zrun.url_cache;
+
+    var det: sdk_cmd.DetectedFeatures = .{};
+    var imports: std.ArrayList([]u8) = .empty;
+    defer {
+        for (imports.items) |imp| gpa.free(imp);
+        imports.deinit(gpa);
+    }
+    try sdk_cmd.scanJsSource(
+        gpa,
+        \\import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+        \\import dep from "/npm/other@1.0.0/+esm";
+        \\console.log(ppIs.isString("ok"), dep);
+    ,
+        &det,
+        &imports,
+    );
+    try testing.expectEqual(@as(usize, 2), imports.items.len);
+    try testing.expectEqualStrings("https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm", imports.items[0]);
+    try testing.expectEqualStrings("/npm/other@1.0.0/+esm", imports.items[1]);
+
+    const resolved = (try url_cache.resolveUrl(gpa, imports.items[0], imports.items[1])).?;
+    defer gpa.free(resolved);
+    try testing.expectEqualStrings("https://cdn.jsdelivr.net/npm/other@1.0.0/+esm", resolved);
+
+    const fname = try url_cache.cacheFilenameAlloc(gpa, imports.items[0]);
+    defer gpa.free(fname);
+    try testing.expect(std.mem.endsWith(u8, fname, ".mjs"));
+}

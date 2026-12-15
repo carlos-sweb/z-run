@@ -168,7 +168,7 @@ fn readProcSelfEnvironAlloc(io: std.Io, allocator: Allocator) ?[]u8 {
     };
 }
 
-fn getEnvAlloc(io: std.Io, allocator: Allocator, key: [:0]const u8) ?[]u8 {
+pub fn getEnvAlloc(io: std.Io, allocator: Allocator, key: [:0]const u8) ?[]u8 {
     if (builtin.os.tag == .linux and !builtin.link_libc) {
         const raw = readProcSelfEnvironAlloc(io, allocator) orelse return null;
         defer allocator.free(raw);
