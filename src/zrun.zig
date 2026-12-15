@@ -67,6 +67,101 @@ pub fn printFailure(allocator: std.mem.Allocator, stderr: *std.Io.Writer, err: a
     try stderr.print("{s}: {s}\n", .{ failureLabel(err), @errorName(err) });
 }
 
+fn isSyntaxFailure(err: anyerror, pending_exception: ?zvalue.JSValue) bool {
+    if (pending_exception) |ex| {
+        return switch (ex.unpack()) {
+            .@"error" => |box| std.mem.eql(u8, box.value.kind.name(), "SyntaxError"),
+            else => false,
+        };
+    }
+    return std.mem.eql(u8, failureLabel(err), "SyntaxError");
+}
+
+fn mayNeedModuleMode(source: []const u8) bool {
+    return std.mem.indexOf(u8, source, "await") != null or
+        std.mem.indexOf(u8, source, "import") != null or
+        std.mem.indexOf(u8, source, "export") != null;
+}
+
+const InMemoryEvalLoader = struct {
+    specifier: []const u8,
+    source: []const u8,
+    fallback: ?@import("zinterpreter").ModuleLoader,
+
+    fn load(
+        ctx: *anyopaque,
+        arena: std.mem.Allocator,
+        specifier: []const u8,
+        referrer: ?[]const u8,
+    ) anyerror!?@import("zinterpreter").LoadedModule {
+        const self: *InMemoryEvalLoader = @ptrCast(@alignCast(ctx));
+        if (referrer == null and std.mem.eql(u8, specifier, self.specifier)) {
+            return .{
+                .path = try arena.dupe(u8, self.specifier),
+                .source = try arena.dupe(u8, self.source),
+            };
+        }
+        if (self.fallback) |fb| {
+            return fb.load(fb.ctx, arena, specifier, referrer);
+        }
+        return null;
+    }
+};
+
+var eval_module_counter: std.atomic.Value(u64) = .init(0);
+
+/// Evaluates JS source as a classic script first (preserving completion value
+/// for `-p` / REPL and zero overhead for normal scripts). If parsing fails
+/// with SyntaxError and the source contains `await` / `import` / `export`,
+/// transparently retries as an ES Module so top-level `await` works in `-e`,
+/// `z-run sdk`, standalone compiled binaries, and the REPL.
+pub fn evalSource(interp: *@import("zinterpreter").Interpreter, source: []const u8) anyerror!zvalue.JSValue {
+    return interp.run(source) catch |err| {
+        if (!isSyntaxFailure(err, interp.pending_exception) or !mayNeedModuleMode(source)) {
+            return err;
+        }
+        if (interp.pending_exception) |ex| {
+            ex.deinit();
+            interp.pending_exception = null;
+        }
+        const id = eval_module_counter.fetchAdd(1, .monotonic);
+        var spec_buf: [64]u8 = undefined;
+        const spec = std.fmt.bufPrint(&spec_buf, "<eval#{d}>", .{id}) catch "<eval#0>";
+        const prev_loader = interp.module_loader;
+        var mem_loader = InMemoryEvalLoader{
+            .specifier = spec,
+            .source = source,
+            .fallback = prev_loader,
+        };
+        interp.setModuleLoader(.{ .ctx = &mem_loader, .load = InMemoryEvalLoader.load });
+        defer interp.module_loader = prev_loader;
+        return interp.runModuleStrict(spec);
+    };
+}
+
+/// Evaluates a script file in auto mode: runs `runModule` first, and if
+/// script-mode parsing rejects top-level `await`, transparently retries via
+/// `runModuleStrict` (same detection strategy as Bun / Node detect-module).
+pub fn runFileAuto(
+    interp: *@import("zinterpreter").Interpreter,
+    script_path: []const u8,
+    script_source: []const u8,
+) anyerror!zvalue.JSValue {
+    if (std.mem.endsWith(u8, script_path, ".mts") or std.mem.endsWith(u8, script_path, ".mjs")) {
+        return interp.runModuleStrict(script_path);
+    }
+    return interp.runModule(script_path) catch |err| {
+        if (!isSyntaxFailure(err, interp.pending_exception) or !mayNeedModuleMode(script_source)) {
+            return err;
+        }
+        if (interp.pending_exception) |ex| {
+            ex.deinit();
+            interp.pending_exception = null;
+        }
+        return interp.runModuleStrict(script_path);
+    };
+}
+
 fn failureLabel(err: anyerror) []const u8 {
     switch (err) {
         error.SyntaxError, error.ParseError => return "SyntaxError",

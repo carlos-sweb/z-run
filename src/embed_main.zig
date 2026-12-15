@@ -42,7 +42,7 @@ pub fn main(init: std.process.Init) !u8 {
     try zrun.installCrypto(&interp, io);
     try zrun.installArgsParser(&interp);
 
-    _ = interp.run(embedded_source) catch |err| {
+    _ = zrun.evalSource(&interp, embedded_source) catch |err| {
         try stdout.flush();
         try zrun.printFailure(arena, stderr, err, interp.pending_exception);
         try stderr.flush();

@@ -48,7 +48,7 @@ pub fn run(interp: *Interpreter, io: std.Io, stdout: *std.Io.Writer, stderr: *st
             continue;
         };
 
-        const result = interp.run(eval_line) catch |err| {
+        const result = zrun.evalSource(interp, eval_line) catch |err| {
             try stdout.flush();
             try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
             try stderr.flush();

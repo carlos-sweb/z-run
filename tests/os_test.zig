@@ -89,3 +89,29 @@ test "os.which non-string argument throws TypeError" {
     _ = try ctx.interp.run("try { os.which(123); } catch (e) { console.log(e.name, e.message); }");
     try testing.expectEqualStrings("TypeError name must be a string\n", ctx.allocating.written());
 }
+
+test "top-level await works via zrun.evalSource" {
+    var ctx = try Ctx.init(&.{});
+    defer ctx.deinit();
+    _ = try zrun.evalSource(&ctx.interp,
+        \\const a = await Promise.resolve(21);
+        \\const b = await Promise.resolve(a * 2);
+        \\console.log('tla', b);
+    );
+    try testing.expectEqualStrings("tla 42\n", ctx.allocating.written());
+}
+
+test "top-level await rejection surfaces as UncaughtException" {
+    var ctx = try Ctx.init(&.{});
+    defer ctx.deinit();
+    const res = zrun.evalSource(&ctx.interp, "await Promise.reject(new Error('boom'));");
+    try testing.expectError(error.UncaughtException, res);
+    try testing.expect(ctx.interp.pending_exception != null);
+}
+
+test "zrun.evalSource preserves completion value for classic scripts" {
+    var ctx = try Ctx.init(&.{});
+    defer ctx.deinit();
+    const val = try zrun.evalSource(&ctx.interp, "20 + 22");
+    try testing.expectEqual(@as(f64, 42), val.asNumber());
+}

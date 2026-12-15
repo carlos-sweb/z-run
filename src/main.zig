@@ -79,7 +79,7 @@ pub fn main(init: std.process.Init) !u8 {
         try zrun.installCrypto(&interp, io);
         try zrun.installArgsParser(&interp);
 
-        _ = interp.run(source) catch |err| {
+        _ = zrun.evalSource(&interp, source) catch |err| {
             try stdout.flush();
             try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
             try stderr.flush();
@@ -195,8 +195,7 @@ pub fn main(init: std.process.Init) !u8 {
                 };
             }
 
-            const is_mts = std.mem.endsWith(u8, script_path, ".mts");
-            const exec_res = if (args.force_module or is_mts)
+            const exec_res = if (args.force_module)
                 interp.runModuleStrict(script_path)
             else if (args.force_script) blk: {
                 var ts_diag: zrun.ts_strip.Diagnostic = .{};
@@ -209,7 +208,7 @@ pub fn main(init: std.process.Init) !u8 {
                     return 1;
                 };
                 break :blk interp.runScriptFile(script_path, stripped);
-            } else interp.runModule(script_path);
+            } else zrun.runFileAuto(&interp, script_path, script_source);
 
             _ = exec_res catch |err| {
                 // console output emitted before the failure must still land,
@@ -254,7 +253,7 @@ pub fn main(init: std.process.Init) !u8 {
                 return 1;
             };
 
-            const result = interp.run(eval_src) catch |err| {
+            const result = zrun.evalSource(&interp, eval_src) catch |err| {
                 try stdout.flush();
                 try zrun.printFailure(interp.arena_state.allocator(), stderr, err, interp.pending_exception);
                 try stderr.flush();

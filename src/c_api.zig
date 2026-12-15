@@ -309,7 +309,7 @@ pub export fn zrun_eval_ex(
         };
     } else raw;
 
-    const result = engine.interp.run(source) catch |err| {
+    const result = zrun.evalSource(&engine.interp, source) catch |err| {
         _ = engine.stdout_writer.interface.flush() catch {};
         _ = zrun.printFailure(arena, &engine.stderr_writer.interface, err, engine.interp.pending_exception) catch {};
         _ = engine.stderr_writer.interface.flush() catch {};
@@ -371,8 +371,7 @@ pub export fn zrun_eval_file_ex(
     var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = force_ts, .ts_strip_only = strip_only };
     engine.interp.setModuleLoader(zrun.loader(&loader_ctx));
 
-    const is_mts = std.mem.endsWith(u8, path, ".mts");
-    const exec_res = if (force_module or is_mts)
+    const exec_res = if (force_module)
         engine.interp.runModuleStrict(path)
     else if (force_script) blk: {
         var ts_diag: zrun.ts_strip.Diagnostic = .{};
@@ -385,7 +384,7 @@ pub export fn zrun_eval_file_ex(
             return 1;
         };
         break :blk engine.interp.runScriptFile(path, stripped);
-    } else engine.interp.runModule(path);
+    } else zrun.runFileAuto(&engine.interp, path, script_source);
 
     _ = exec_res catch |err| {
         _ = engine.stdout_writer.interface.flush() catch {};
