@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { highlightCode } = window.ZRUN;
+  const { highlightCode, Icon } = window.ZRUN;
 
   const DocCodeCard = {
     oninit(vnode) {
@@ -40,12 +40,15 @@
               type: "button",
               onclick: onCopy,
               class:
-                "px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer " +
+                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer " +
                 (copied
                   ? "bg-[#4ADE80]/15 text-[#16A34A] dark:text-[#4ADE80] border border-[#4ADE80]/40"
                   : "bg-[#1B1E27] text-[#949BA8] hover:text-[#F4F5F7] border border-[#262A36]"),
             },
-            copied ? ui.copied : ui.copy
+            [
+              copied ? Icon("Check", { size: 13 }) : Icon("Copy", { size: 13 }),
+              m("span", copied ? ui.copied : ui.copy),
+            ]
           ),
         ]),
         m("pre", { class: "p-5 text-xs sm:text-sm font-mono text-[#E5E7EB] overflow-x-auto leading-relaxed bg-[#0E1015]" },

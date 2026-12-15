@@ -220,10 +220,37 @@ z-run --ts-strip-only app.ts`,
             ["os.argsParser", "{ simple }", "{{t_r5}}"],
           ],
         },
+        { type: "heading", text: "{{h_fs}}" },
         {
           type: "code",
           lang: "js",
-          code: `// count-words.js
+          code: `// {{c_read_write}}
+const text = os.readFile("notes.txt");
+os.writeFile("copy.txt", text.toUpperCase());
+
+// {{c_write_bin}}
+const bytes = new Uint8Array([0x5a, 0x2d, 0x52, 0x55, 0x4e]);
+os.writeFile("magic.bin", bytes);`,
+        },
+        { type: "heading", text: "{{h_which}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_which_path}}
+const gitPath = os.which("git");       // "/usr/bin/git" | null
+const missing = os.which("no-existe"); // null
+
+if (!gitPath) {
+  console.error("{{s_git_missing}}");
+  os.exit(1);
+}
+console.log("git:", gitPath);`,
+        },
+        { type: "heading", text: "{{h_args_exit}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// z-run script.js input.txt --verbose
 const inputPath = os.args[0];
 if (!inputPath) {
   console.error("{{s_usage}}");
@@ -239,6 +266,19 @@ try {
   console.error("{{s_err}}", err.message);
   os.exit(1);
 }`,
+        },
+        { type: "heading", text: "{{h_aliases}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_os_crypto}}
+const id = os.crypto.uuid.v7();
+const digest = os.crypto.hash.sha256("z-run");
+console.log({ id, digest });
+
+// {{c_os_parser}}
+const parsed = os.argsParser.simple(os.args);
+console.log(parsed.flags, parsed.positionals);`,
         },
       ],
     },
@@ -321,12 +361,17 @@ zig build install -Dscript=app.js -Dname=my-app \\
           headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
           rows: [
             ["-Dts=false", "true", "{{t_r0}}"],
+            ["-Dregex=false", "true", "{{t_r7}}"],
+            ["-Dtemporal=false", "true", "{{t_r8}}"],
             ["-Dcrypto=false", "true", "{{t_r1}}"],
             ["-Dcrypto-<submod>=false", "true", "{{t_r2}}"],
             ["-Dyaml=false", "true", "{{t_r3}}"],
             ["-Dtoml=false", "true", "{{t_r4}}"],
             ["-Dvoca=false", "true", "{{t_r5}}"],
             ["-Dargs=false", "true", "{{t_r6}}"],
+            ["qr = true (zrun.toml)", "false", "{{t_r9}}"],
+            ["fetch = true (zrun.toml)", "false", "{{t_r10}}"],
+            ["dom = true (zrun.toml)", "false", "{{t_r11}}"],
           ],
         },
         { type: "callout", kind: "note", title: "{{n_title}}", text: "{{n_text}}" },
@@ -773,29 +818,27 @@ console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
         {
           type: "code",
           lang: "javascript",
-          code: `async function main() {
-  // {{c_get}}
-  const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch");
-  if (res.ok) {
-    const data = await res.json();
-    console.log(res.status, data.full_name, data.stargazers_count);
-  }
-
-  // {{c_post}}
-  const h = new Headers({ "Content-Type": "application/json" });
-  h.set("X-Client", "z-run");
-
-  const created = await fetch("https://httpbin.org/post", {
-    method: "POST",
-    headers: h,
-    body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
-    redirect: "follow", // "follow" | "manual" | "error"
-  });
-  console.log(created.status, created.headers.get("content-type"));
-  console.log(await created.text());
+          code: `// {{c_get}}
+const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch", {
+  headers: { "User-Agent": "z-run" },
+});
+if (res.ok) {
+  const data = await res.json();
+  console.log(res.status, data.full_name, data.stargazers_count);
 }
 
-main();`,
+// {{c_post}}
+const h = new Headers({ "Content-Type": "application/json" });
+h.set("X-Client", "z-run");
+
+const created = await fetch("https://httpbin.org/post", {
+  method: "POST",
+  headers: h,
+  body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
+  redirect: "follow", // "follow" | "manual" | "error"
+});
+console.log(created.status, created.headers.get("content-type"));
+console.log(await created.text());`,
         },
         { type: "heading", text: "{{h_api}}" },
         {
@@ -1035,21 +1078,6 @@ sb.destroy();`,
           ],
         },
 
-        { type: "heading", text: "{{h_bench}}" },
-        { type: "prose", text: "{{p_bench}}" },
-        {
-          type: "table",
-          headers: ["{{tb_h0}}", "{{tb_h1}}", "{{tb_h2}}", "{{tb_h3}}"],
-          rows: [
-            ["z-dom v1.0.0 — Parse + 4x querySelectorAll (164 KB)", "1.50 ms (3,193 matches)", "lexbor v2.6.0: 1.65 ms", "0.91 (z-dom más rápido)"],
-            ["z-run + z-dom v1.0.0 — Full JS DOM vs Node 26 (V8)", "9.00 ms (1,100 matches)", "jsdom: 40.84 ms | happy-dom: 60.99 ms", "4.54x–6.78x más rápido"],
-            ["z-html v0.1.2 — HTML5 Parse (500 KB)", "108.0 MB/s (4.25 ms)", "lexbor v2.6.0: 90.8 MB/s (5.06 ms)", "0.84 (z-html más rápido)"],
-            ["z-html v0.1.2 — HTML5 Serialize (500 KB)", "548.7 MB/s (0.84 ms)", "lexbor v2.6.0: 462.6 MB/s (0.99 ms)", "0.84 (z-html más rápido)"],
-            ["z-css v1.0.1 — CSSOM Parse (500 KB)", "74.4 MB/s (6.88 ms)", "lexbor v2.6.0: 50.7 MB/s (10.10 ms)", "0.68 (z-css más rápido)"],
-            ["z-css v1.0.1 — Selector List Parse", "2.10 M/s (476 ns)", "lexbor v2.6.0: 1.10 M/s (907 ns)", "0.53 (z-css más rápido)"],
-          ],
-        },
-
         { type: "heading", text: "{{h_repo}}" },
         { type: "prose", text: "{{p_repo}}" },
       ],
@@ -1111,13 +1139,10 @@ z-run sdk check build-static run`,
   return data;
 }
 
-async function main() {
-  const result = await scrapeSite("https://example.com");
-  console.log("Título:", result.title);
-  console.log("Enlaces encontrados:", result.links.length);
-  os.writeFile("scraped.json", JSON.stringify(result, null, 2));
-}
-main();`,
+const result = await scrapeSite("https://carlos-sweb.github.io/z-run/");
+console.log("Title:", result.title);
+console.log("Links:", result.links.length);
+os.writeFile("scraped.json", JSON.stringify(result, null, 2));`,
         },
 
         { type: "heading", text: "{{h_cards}}" },

@@ -3,7 +3,7 @@
   "use strict";
 
   const D = window.ZRUN_DATA;
-  const { Lang, SEO } = window.ZRUN;
+  const { Lang, SEO, Icon } = window.ZRUN;
 
   const HomePage = {
     view() {
@@ -31,12 +31,14 @@
               m(InstallBar),
               m("div", { class: "flex flex-wrap items-center gap-3 pt-1" }, [
                 m(m.route.Link, { href: Lang.path("/docs"), class: "btn-amber px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2" }, [
-                  t.hero.ctaDocs,
-                  m("span", "→"),
+                  Icon("BookOpen", { size: 15 }),
+                  m("span", t.hero.ctaDocs),
+                  Icon("ArrowRight", { size: 15 }, "→"),
                 ]),
-                m(m.route.Link, { href: Lang.path("/releases"), class: "px-5 py-2.5 rounded-xl text-sm font-medium bg-[#13151B] border border-[#262A36] text-[#F4F5F7] hover:border-[#F5A623]/50 transition-colors" },
-                  t.hero.ctaBinaries
-                ),
+                m(m.route.Link, { href: Lang.path("/releases"), class: "px-5 py-2.5 rounded-xl text-sm font-medium bg-[#13151B] border border-[#262A36] text-[#F4F5F7] hover:border-[#F5A623]/50 transition-colors inline-flex items-center gap-2" }, [
+                  Icon("Download", { size: 15 }),
+                  m("span", t.hero.ctaBinaries),
+                ]),
               ]),
             ]),
             m("div", { class: "lg:col-span-6" }, m(TerminalShowcase)),

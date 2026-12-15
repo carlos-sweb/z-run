@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const { Lang } = window.ZRUN;
+  const { Lang, Icon } = window.ZRUN;
 
   const CopyBlock = {
     oninit(vnode) {
@@ -59,12 +59,15 @@
               onclick: () => CopyBlock.copy(vnode, text),
               "aria-label": t.copy.aria,
               class:
-                "shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F5A623] " +
+                "shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F5A623] " +
                 (copied
                   ? "bg-[#4ADE80]/15 text-[#16A34A] dark:text-[#4ADE80] border border-[#4ADE80]/40"
                   : "theme-elevated theme-muted bg-[#1B1E27] text-[#949BA8] hover:text-[#F4F5F7] border border-[#262A36]"),
             },
-            copied ? t.copy.done : t.copy.idle
+            [
+              copied ? Icon("Check", { size: 13 }) : Icon("Copy", { size: 13 }),
+              m("span", copied ? t.copy.done : t.copy.idle),
+            ]
           ),
         ]
       );

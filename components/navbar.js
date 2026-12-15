@@ -3,7 +3,7 @@
   "use strict";
 
   const D = window.ZRUN_DATA;
-  const { Theme, Lang } = window.ZRUN;
+  const { Theme, Lang, Icon } = window.ZRUN;
 
   const Navbar = {
     oninit(vnode) {
@@ -86,9 +86,12 @@
                 onclick: () => Theme.toggle(),
                 title: Theme.isLight() ? t.theme.toDarkTitle : t.theme.toLightTitle,
                 "aria-label": Theme.isLight() ? t.theme.toDarkTitle : t.theme.toLightTitle,
-                class: "theme-elevated theme-ink px-2.5 py-1.5 rounded-lg text-xs sm:text-sm bg-[#1B1E27] text-[#F4F5F7] border border-[#262A36] hover:border-[#F5A623]/50 transition-colors cursor-pointer",
+                class: "theme-elevated theme-ink inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm bg-[#1B1E27] text-[#F4F5F7] border border-[#262A36] hover:border-[#F5A623]/50 transition-colors cursor-pointer",
               },
-              Theme.isLight() ? t.theme.toDark : t.theme.toLight
+              [
+                Theme.isLight() ? Icon("Moon", { size: 14 }) : Icon("Sun", { size: 14 }),
+                m("span", Theme.isLight() ? t.theme.toDark : t.theme.toLight),
+              ]
             ),
             m(
               "a",
@@ -98,7 +101,7 @@
                 rel: "noopener noreferrer",
                 class: "hidden sm:inline-flex theme-elevated theme-ink items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-[#1B1E27] text-[#F4F5F7] border border-[#262A36] hover:border-[#F5A623]/50 transition-colors",
               },
-              ["GitHub", m("span", { class: "theme-muted text-[#949BA8]" }, "↗")]
+              ["GitHub", Icon("ExternalLink", { size: 13, class: "theme-muted text-[#949BA8] inline-block shrink-0" }, "↗")]
             ),
             m(
               "button",
@@ -106,9 +109,9 @@
                 type: "button",
                 "aria-label": "Menu",
                 onclick: () => { vnode.state.menuOpen = !vnode.state.menuOpen; },
-                class: "theme-elevated theme-ink md:hidden p-2 rounded-lg bg-[#1B1E27] border border-[#262A36] text-[#F4F5F7]",
+                class: "theme-elevated theme-ink md:hidden inline-flex items-center justify-center p-2 rounded-lg bg-[#1B1E27] border border-[#262A36] text-[#F4F5F7]",
               },
-              vnode.state.menuOpen ? "✕" : "☰"
+              vnode.state.menuOpen ? Icon("X", { size: 18 }, "✕") : Icon("Menu", { size: 18 }, "☰")
             ),
           ]),
         ]),

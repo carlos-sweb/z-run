@@ -3,7 +3,7 @@
   "use strict";
 
   const D = window.ZRUN_DATA;
-  const { Lang } = window.ZRUN;
+  const { Lang, Icon } = window.ZRUN;
 
   const Footer = {
     view() {
@@ -19,7 +19,10 @@
             m(m.route.Link, { href: Lang.path("/install"), class: "hover:text-[#F4F5F7]" }, t.nav.install),
             m(m.route.Link, { href: Lang.path("/docs"), class: "hover:text-[#F4F5F7]" }, t.footer.docs),
             m(m.route.Link, { href: Lang.path("/releases"), class: "hover:text-[#F4F5F7]" }, t.nav.releases),
-            m("a", { href: D.repo, target: "_blank", rel: "noopener noreferrer", class: "hover:text-[#F4F5F7]" }, "GitHub"),
+            m("a", { href: D.repo, target: "_blank", rel: "noopener noreferrer", class: "inline-flex items-center gap-1 hover:text-[#F4F5F7]" }, [
+              "GitHub",
+              Icon("ExternalLink", { size: 13 }),
+            ]),
           ]),
         ]),
       ]);

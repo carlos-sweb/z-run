@@ -137,11 +137,21 @@
     },
   };
 
+  // --- Lucide-Mithril icon helper (graceful fallback before ESM loads) ---
+  function Icon(name, attrs, fallback) {
+    const Comp = window.ZRUN_ICONS && window.ZRUN_ICONS[name];
+    if (Comp) {
+      return m(Comp, Object.assign({ size: 15, strokeWidth: 2, class: "inline-block shrink-0" }, attrs || {}));
+    }
+    return fallback ? m("span", { "aria-hidden": "true" }, fallback) : null;
+  }
+
   const prev = window.ZRUN || {};
   window.ZRUN = Object.assign(prev, {
     Theme,
     Lang,
     SEO,
+    Icon,
     renderInlineCode,
     renderRichText,
     highlightCode,

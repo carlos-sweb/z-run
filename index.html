@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>z-run — Zig JavaScript &amp; TypeScript Runtime (100% Test262, Single Binary)</title>
-  <meta name="description" content="Lightweight native JavaScript &amp; TypeScript runtime written from scratch in Zig 0.17. 100% Test262 (45,639/45,639), zero runtime dependencies, WHATWG DOM + CSSOM engine (4.5x-6.8x faster than V8 jsdom/happy-dom), Fetch/TLS, Crypto, YAML, TOML, Temporal, and standalone binary compilation." />
+  <meta name="description" content="Lightweight native JavaScript &amp; TypeScript runtime written from scratch in Zig 0.17. 100% Test262 (45,639/45,639), zero runtime dependencies, high-performance WHATWG DOM + CSSOM engine, Fetch/TLS, Crypto, YAML, TOML, Temporal, and standalone binary compilation." />
   <meta name="keywords" content="z-run, zig javascript runtime, zig typescript runtime, javascript engine zig, ziglang, test262 100%, lightweight js runtime, standalone javascript binary, single binary js runtime, alternative to bun deno node, whatwg dom engine zig, z-dom, z-html, z-css, zig web scraping, zero-libc runtime" />
   <meta name="author" content="carlos-sweb" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -99,7 +99,7 @@
             "name": "How is z-run different from Node.js, Bun, or Deno?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Unlike Node.js, Deno (V8), or Bun (JavaScriptCore), z-run uses a custom pure-Zig ECMAScript engine with zero libc or C++ engine dependencies. It compiles scripts into tiny standalone binaries or ~185 KB modular executables, and its native Zig DOM engine (z-dom) runs 4.5x-6.8x faster than Node.js V8 with jsdom or happy-dom."
+              "text": "Unlike Node.js, Deno (V8), or Bun (JavaScriptCore), z-run uses a custom pure-Zig ECMAScript engine with zero libc or C++ engine dependencies. It compiles scripts into tiny standalone binaries or ~185 KB modular executables, and includes an optional pure-Zig WHATWG DOM + CSSOM engine (z-dom)."
             }
           },
           {
@@ -122,6 +122,45 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/mithril@2.2.15/mithril.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "mithril": "https://cdn.jsdelivr.net/npm/mithril@2.2.15/+esm",
+        "lucide-mithril": "https://cdn.jsdelivr.net/npm/lucide-mithril/+esm"
+      }
+    }
+  </script>
+  <script type="module">
+    import {
+      Sun,
+      Moon,
+      Menu,
+      X,
+      Copy,
+      Check,
+      ExternalLink,
+      ArrowRight,
+      BookOpen,
+      Download,
+      Terminal,
+      Search,
+    } from "lucide-mithril";
+    window.ZRUN_ICONS = {
+      Sun,
+      Moon,
+      Menu,
+      X,
+      Copy,
+      Check,
+      ExternalLink,
+      ArrowRight,
+      BookOpen,
+      Download,
+      Terminal,
+      Search,
+    };
+    if (window.m && window.m.redraw) window.m.redraw();
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js" data-manual></script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-clike.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-javascript.min.js"></script>
@@ -170,7 +209,7 @@
         <ul>
           <li><strong>100% Test262 ECMAScript Engine</strong>: Pure-Zig VM with full ES2025+ semantics and TC39 Temporal.</li>
           <li><strong>Native TypeScript (99.54% conformance)</strong>: Direct execution via <code>z-ts</code> without <code>tsc</code> or <code>node_modules</code>.</li>
-          <li><strong>WHATWG DOM + CSSOM Engine (z-dom + z-html + z-css)</strong>: Isolated JS sandbox, MutationObserver, ShadowRoot, Range, and CSS cascade — <strong>4.5x–6.8x faster than Node.js (V8) jsdom/happy-dom</strong> and faster than <code>lexbor</code> on HTML5 parsing and selector queries.</li>
+          <li><strong>WHATWG DOM + CSSOM Engine (z-dom + z-html + z-css)</strong>: High-performance pure-Zig HTML5 parser (100% html5lib-tests), CSS Snapshot 2026 cascade, MutationObserver, ShadowRoot, Range, and isolated JS sandbox.</li>
           <li><strong>Web Scraping &amp; Fetch (HTTP/TLS)</strong>: Native TLS HTTP client combined with sandboxed DOM querying (UmbrellaJS, Cash-DOM, Zepto compatible).</li>
           <li><strong>Batteries Included, Modular via Zig SDK</strong>: Crypto (UUID, SHA, HMAC, AEAD, Argon2/PBKDF2, TOTP, JWS), YAML, TOML, ParseArgs, Voca, QR (SVG/PNG), and <code>os.which</code>.</li>
         </ul>
