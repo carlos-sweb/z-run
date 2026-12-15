@@ -1902,7 +1902,7 @@ zig build install -Doptimize=ReleaseFast -Dregex=false`,
 
   function fetchDict(lang) {
     if (rawDicts[lang]) return Promise.resolve(rawDicts[lang]);
-    const ver = (window.ZRUN_DATA && window.ZRUN_DATA.version) || "1";
+    const ver = (window.ZRUN_DATA && (window.ZRUN_DATA.assetRev || window.ZRUN_DATA.version)) || "1";
     const url = `./datadoc-${lang}.json?v=${encodeURIComponent(ver)}`;
     return fetch(url).then((res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
