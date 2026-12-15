@@ -168,7 +168,7 @@ fn readProcSelfEnvironAlloc(io: std.Io, allocator: Allocator) ?[]u8 {
     };
 }
 
-fn getEnvAlloc(io: std.Io, allocator: Allocator, key: []const u8) ?[]u8 {
+fn getEnvAlloc(io: std.Io, allocator: Allocator, key: [:0]const u8) ?[]u8 {
     if (builtin.os.tag == .linux and !builtin.link_libc) {
         const raw = readProcSelfEnvironAlloc(io, allocator) orelse return null;
         defer allocator.free(raw);
@@ -181,9 +181,7 @@ fn getEnvAlloc(io: std.Io, allocator: Allocator, key: []const u8) ?[]u8 {
         return null;
     }
     if (builtin.link_libc) {
-        const key_z = allocator.dupeZ(u8, key) catch return null;
-        defer allocator.free(key_z);
-        const c_val = std.c.getenv(key_z) orelse return null;
+        const c_val = std.c.getenv(key.ptr) orelse return null;
         return allocator.dupe(u8, std.mem.span(c_val)) catch return null;
     }
     return null;
