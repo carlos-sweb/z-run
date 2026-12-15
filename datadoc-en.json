@@ -381,7 +381,7 @@
       "tb_h2": "Competitor",
       "tb_h3": "Result",
       "h_repo": "Full Documentation in the Original Repositories",
-      "p_repo": "The engine is composed of three decoupled repositories: <a href=\"https://github.com/carlos-sweb/z-dom\" target=\"_blank\" rel=\"noopener\">z-dom</a>, <a href=\"https://github.com/carlos-sweb/z-html\" target=\"_blank\" rel=\"noopener\">z-html</a>, and <a href=\"https://github.com/carlos-sweb/z-css\" target=\"_blank\" rel=\"noopener\">z-css</a>."
+      "p_repo": "The engine is composed of three decoupled repositories: **[z-dom](https://github.com/carlos-sweb/z-dom)**, **[z-html](https://github.com/carlos-sweb/z-html)**, and **[z-css](https://github.com/carlos-sweb/z-css)**."
     },
     "scraping": {
       "title": "Web Scraping Guide",

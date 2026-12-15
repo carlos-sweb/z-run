@@ -381,7 +381,7 @@
       "tb_h2": "Competidor",
       "tb_h3": "Resultado",
       "h_repo": "Documentación completa de los repositorios originales",
-      "p_repo": "El motor está dividido en tres repositorios independientes: <a href=\"https://github.com/carlos-sweb/z-dom\" target=\"_blank\" rel=\"noopener\">z-dom</a>, <a href=\"https://github.com/carlos-sweb/z-html\" target=\"_blank\" rel=\"noopener\">z-html</a> y <a href=\"https://github.com/carlos-sweb/z-css\" target=\"_blank\" rel=\"noopener\">z-css</a>."
+      "p_repo": "El motor está dividido en tres repositorios independientes: **[z-dom](https://github.com/carlos-sweb/z-dom)**, **[z-html](https://github.com/carlos-sweb/z-html)** y **[z-css](https://github.com/carlos-sweb/z-css)**."
     },
     "scraping": {
       "title": "Guía de Web Scraping",
