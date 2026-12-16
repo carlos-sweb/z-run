@@ -60,6 +60,9 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
     .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v1.0.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
+    .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.1", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
+    .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v0.1.1", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
+    .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.1", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
 };
 
 pub const SdkConfig = struct {
@@ -88,6 +91,9 @@ pub const SdkConfig = struct {
     feat_qr: bool = false,
     feat_fetch: bool = false,
     feat_dom: bool = false,
+    feat_kdl: bool = false,
+    feat_md: bool = false,
+    feat_xml: bool = false,
     feat_os: bool = true,
 
     pub fn isModular(self: SdkConfig) bool {
@@ -107,6 +113,9 @@ pub const SdkConfig = struct {
         if (std.mem.eql(u8, feature, "qr")) return self.feat_qr;
         if (std.mem.eql(u8, feature, "fetch")) return self.feat_fetch;
         if (std.mem.eql(u8, feature, "dom")) return self.feat_dom;
+        if (std.mem.eql(u8, feature, "kdl")) return self.feat_kdl;
+        if (std.mem.eql(u8, feature, "md")) return self.feat_md;
+        if (std.mem.eql(u8, feature, "xml")) return self.feat_xml;
         return false;
     }
 };
@@ -231,6 +240,12 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_fetch = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "dom")) {
                     cfg.feat_dom = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "kdl")) {
+                    cfg.feat_kdl = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "md")) {
+                    cfg.feat_md = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "xml")) {
+                    cfg.feat_xml = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "os")) {
                     cfg.feat_os = try parseBool(val_raw);
                 }
@@ -309,6 +324,9 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG/PNG, Tiers 1-3)
         \\fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
         \\dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
+        \\kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
+        \\md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
+        \\xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
     , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
@@ -1374,6 +1392,15 @@ fn runBuild(
                             try needed_so_bases.append(gpa, db);
                             try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-needed-l{s}", .{std.mem.trimStart(u8, db, "lib")}));
                         }
+                    } else if (std.mem.eql(u8, p.feature, "kdl")) {
+                        try needed_so_bases.append(gpa, "libzkdl");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzkdl"));
+                    } else if (std.mem.eql(u8, p.feature, "md")) {
+                        try needed_so_bases.append(gpa, "libzmd");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzmd"));
+                    } else if (std.mem.eql(u8, p.feature, "xml")) {
+                        try needed_so_bases.append(gpa, "libzxml");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzxml"));
                     }
                 }
             } else {
@@ -1401,6 +1428,15 @@ fn runBuild(
                             const d_file = if (is_windows) std.mem.trimStart(u8, db, "lib") else db;
                             try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, d_file, ext }));
                         }
+                    } else if (std.mem.eql(u8, p.feature, "kdl")) {
+                        const k_file = if (is_windows) "zkdl" else "libzkdl";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, k_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "md")) {
+                        const m_file = if (is_windows) "zmd" else "libzmd";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, m_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "xml")) {
+                        const x_file = if (is_windows) "zxml" else "libzxml";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, x_file, ext }));
                     }
                 }
             }
@@ -1595,6 +1631,9 @@ pub const DetectedFeatures = struct {
     qr: bool = false,
     fetch: bool = false,
     dom: bool = false,
+    kdl: bool = false,
+    md: bool = false,
+    xml: bool = false,
     files_scanned: usize = 0,
 };
 
@@ -1820,6 +1859,9 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "fetch") or std.mem.eql(u8, ident, "Headers")) out.fetch = true;
                 if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle")) out.dom = true;
+                if (std.mem.eql(u8, ident, "KDL")) out.kdl = true;
+                if (std.mem.eql(u8, ident, "Markdown")) out.md = true;
+                if (std.mem.eql(u8, ident, "XML")) out.xml = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
                 // Implicit String methods that compile RegExp internally even with string args
@@ -1835,6 +1877,9 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "Qr")) out.qr = true;
                 if (std.mem.eql(u8, ident, "fetch") or std.mem.eql(u8, ident, "Headers")) out.fetch = true;
                 if (std.mem.eql(u8, ident, "DOM") or std.mem.eql(u8, ident, "DOMParser") or std.mem.eql(u8, ident, "getComputedStyle") or std.mem.eql(u8, ident, "document")) out.dom = true;
+                if (std.mem.eql(u8, ident, "KDL")) out.kdl = true;
+                if (std.mem.eql(u8, ident, "Markdown")) out.md = true;
+                if (std.mem.eql(u8, ident, "XML")) out.xml = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
                 // Dynamic code execution may evaluate arbitrary regexes at runtime
@@ -2043,6 +2088,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
     var seen_qr = false;
     var seen_fetch = false;
     var seen_dom = false;
+    var seen_kdl = false;
+    var seen_md = false;
+    var seen_xml = false;
 
     var lines = std.mem.splitScalar(u8, toml_text, '\n');
     var first_line = true;
@@ -2053,7 +2101,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom);
+                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml);
                 seen_regex = true;
                 seen_temporal = true;
                 seen_yaml = true;
@@ -2064,6 +2112,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                 seen_qr = true;
                 seen_fetch = true;
                 seen_dom = true;
+                seen_kdl = true;
+                seen_md = true;
+                seen_xml = true;
             }
             const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
             in_features = std.mem.eql(u8, sec, "features");
@@ -2105,6 +2156,15 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     } else if (std.mem.eql(u8, key, "dom")) {
                         seen_dom = true;
                         break :blk det.dom;
+                    } else if (std.mem.eql(u8, key, "kdl")) {
+                        seen_kdl = true;
+                        break :blk det.kdl;
+                    } else if (std.mem.eql(u8, key, "md")) {
+                        seen_md = true;
+                        break :blk det.md;
+                    } else if (std.mem.eql(u8, key, "xml")) {
+                        seen_xml = true;
+                        break :blk det.xml;
                     }
                     break :blk null;
                 };
@@ -2133,7 +2193,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom);
+        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml);
     }
 
     return out.toOwnedSlice();
@@ -2152,6 +2212,9 @@ fn writeMissingFeatures(
     seen_qr: bool,
     seen_fetch: bool,
     seen_dom: bool,
+    seen_kdl: bool,
+    seen_md: bool,
+    seen_xml: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
     if (!seen_temporal) try w.print("temporal = {s}\n", .{if (det.temporal) "true" else "false"});
@@ -2163,6 +2226,9 @@ fn writeMissingFeatures(
     if (!seen_qr) try w.print("qr = {s}\n", .{if (det.qr) "true" else "false"});
     if (!seen_fetch) try w.print("fetch = {s}\n", .{if (det.fetch) "true" else "false"});
     if (!seen_dom) try w.print("dom = {s}\n", .{if (det.dom) "true" else "false"});
+    if (!seen_kdl) try w.print("kdl = {s}\n", .{if (det.kdl) "true" else "false"});
+    if (!seen_md) try w.print("md = {s}\n", .{if (det.md) "true" else "false"});
+    if (!seen_xml) try w.print("xml = {s}\n", .{if (det.xml) "true" else "false"});
 }
 
 fn runCheck(
@@ -2218,6 +2284,9 @@ fn runCheck(
         .{ "qr", cfg.feat_qr, next_cfg.feat_qr, det.qr },
         .{ "fetch", cfg.feat_fetch, next_cfg.feat_fetch, det.fetch },
         .{ "dom", cfg.feat_dom, next_cfg.feat_dom, det.dom },
+        .{ "kdl", cfg.feat_kdl, next_cfg.feat_kdl, det.kdl },
+        .{ "md", cfg.feat_md, next_cfg.feat_md, det.md },
+        .{ "xml", cfg.feat_xml, next_cfg.feat_xml, det.xml },
     };
     var changed: usize = 0;
     inline for (rows) |row| {
@@ -2388,6 +2457,20 @@ test "scanJsSource: DOM implies regex" {
     try scanJsSource(alloc, "const doc = DOM.parse('<p>hi</p>');", &det, null);
     try std.testing.expect(det.dom);
     try std.testing.expect(det.regex);
+}
+
+test "scanJsSource: detects KDL, Markdown, and XML plugins" {
+    const alloc = std.testing.allocator;
+    var det: DetectedFeatures = .{};
+    try scanJsSource(alloc,
+        \\const nodes = KDL.parse('server "127.0.0.1" port=8080');
+        \\const html = Markdown.toHtml('# Hello **z-run**');
+        \\const root = XML.parse('<note id="1"><to>Zig</to></note>');
+    , &det, null);
+    try std.testing.expect(det.kdl);
+    try std.testing.expect(det.md);
+    try std.testing.expect(det.xml);
+    try std.testing.expect(!det.dom);
 }
 
 test "updateTomlFeatures: preserves # pin and # keep overrides" {

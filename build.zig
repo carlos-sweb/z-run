@@ -404,6 +404,9 @@ pub fn build(b: *std.Build) void {
     const lib_qr_step = b.step("lib-qr", "Build libzqr_plugin (.a/.so) only");
     const lib_fetch_step = b.step("lib-fetch", "Build libzfetch_plugin (.a/.so) only");
     const lib_dom_step = b.step("lib-dom", "Build libzdom_plugin (.a/.so) only");
+    const lib_kdl_step = b.step("lib-kdl", "Build libzkdl_plugin (.a/.so) only");
+    const lib_md_step = b.step("lib-md", "Build libzmd_plugin (.a/.so) only");
+    const lib_xml_step = b.step("lib-xml", "Build libzxml_plugin (.a/.so) only");
     {
         const core_options = b.addOptions();
         core_options.addOption(bool, "enable_yaml", false);
@@ -553,6 +556,51 @@ pub fn build(b: *std.Build) void {
             lib_core_step.dependOn(&install_dom_static.step);
             lib_dom_step.dependOn(&install_dom_static.step);
 
+            const kdl_plugin_static = b.addLibrary(.{
+                .name = "zkdl_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/kdl_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_kdl_static = b.addInstallArtifact(kdl_plugin_static, .{});
+            lib_core_step.dependOn(&install_kdl_static.step);
+            lib_kdl_step.dependOn(&install_kdl_static.step);
+
+            const md_plugin_static = b.addLibrary(.{
+                .name = "zmd_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/md_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_md_static = b.addInstallArtifact(md_plugin_static, .{});
+            lib_core_step.dependOn(&install_md_static.step);
+            lib_md_step.dependOn(&install_md_static.step);
+
+            const xml_plugin_static = b.addLibrary(.{
+                .name = "zxml_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/xml_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_xml_static = b.addInstallArtifact(xml_plugin_static, .{});
+            lib_core_step.dependOn(&install_xml_static.step);
+            lib_xml_step.dependOn(&install_xml_static.step);
+
             const tb_static_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
                 .target = target,
@@ -669,6 +717,54 @@ pub fn build(b: *std.Build) void {
             const install_dom_shared = b.addInstallArtifact(dom_plugin_shared, .{});
             lib_core_step.dependOn(&install_dom_shared.step);
             lib_dom_step.dependOn(&install_dom_shared.step);
+
+            const kdl_plugin_shared = b.addLibrary(.{
+                .name = "zkdl_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/kdl_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_kdl_shared = b.addInstallArtifact(kdl_plugin_shared, .{});
+            lib_core_step.dependOn(&install_kdl_shared.step);
+            lib_kdl_step.dependOn(&install_kdl_shared.step);
+
+            const md_plugin_shared = b.addLibrary(.{
+                .name = "zmd_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/md_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_md_shared = b.addInstallArtifact(md_plugin_shared, .{});
+            lib_core_step.dependOn(&install_md_shared.step);
+            lib_md_step.dependOn(&install_md_shared.step);
+
+            const xml_plugin_shared = b.addLibrary(.{
+                .name = "zxml_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/xml_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_xml_shared = b.addInstallArtifact(xml_plugin_shared, .{});
+            lib_core_step.dependOn(&install_xml_shared.step);
+            lib_xml_step.dependOn(&install_xml_shared.step);
 
             const tb_shared_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
