@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.46",
+      badge: "v0.1.47",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -41,6 +41,9 @@
             ["[z-png](https://github.com/carlos-sweb/z-png)", "v0.1.0", "{{t_r12}}"],
             ["[z-crypto](https://github.com/carlos-sweb/z-crypto)", "v0.2.0", "{{t_r4}}"],
             ["[z-yaml](https://github.com/carlos-sweb/z-yaml) / [z-toml](https://github.com/carlos-sweb/z-toml) / [z-json](https://github.com/carlos-sweb/z-json)", "v0.3.4 / v0.2.3", "{{t_r5}}"],
+            ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.1", "{{t_r13}}"],
+            ["[z-md](https://github.com/carlos-sweb/z-md)", "v0.1.1", "{{t_r14}}"],
+            ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.1", "{{t_r15}}"],
             ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.3.0 / v0.3.0", "{{t_r6}}"],
           ],
         },
@@ -372,6 +375,9 @@ zig build install -Dscript=app.js -Dname=my-app \\
             ["qr = true (zrun.toml)", "false", "{{t_r9}}"],
             ["fetch = true (zrun.toml)", "false", "{{t_r10}}"],
             ["dom = true (zrun.toml)", "false", "{{t_r11}}"],
+            ["kdl = true (zrun.toml)", "false", "{{t_r12}}"],
+            ["md = true (zrun.toml)", "false", "{{t_r13}}"],
+            ["xml = true (zrun.toml)", "false", "{{t_r14}}"],
           ],
         },
         { type: "callout", kind: "note", title: "{{n_title}}", text: "{{n_text}}" },
@@ -435,21 +441,28 @@ console.log(JSON.parse(verified.payload).sub); // "john"`,
       ],
     },
 
-    // 9. FORMATS
+    // 9. DATA & DOCUMENT FORMATS (JSON, YAML, TOML, KDL, Markdown, XML)
     {
       id: "formats",
       group: "stdlib",
-      badge: "-Dyaml / -Dtoml",
+      badge: "JSON · YAML · TOML · KDL · MD · XML",
       blocks: [
+        { type: "prose", text: "{{p1}}" },
         {
           type: "table",
-          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
+          headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}", "{{t_h3}}"],
           rows: [
-            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val)", "{{t_r0}}"],
-            ["TOML", "TOML.parse(str), TOML.stringify(obj)", "{{t_r1}}"],
-            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "{{t_r2}}"],
+            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "Core", "{{t_r2}}"],
+            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val)", "yaml = true", "{{t_r0}}"],
+            ["TOML", "TOML.parse(str), TOML.stringify(obj)", "toml = true", "{{t_r1}}"],
+            ["KDL", "KDL.parse(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version()", "kdl = true", "{{t_r3}}"],
+            ["Markdown", "Markdown.toHtml(str, opts?), Markdown.render(str, opts?), Markdown.parse(str), Markdown.version()", "md = true", "{{t_r4}}"],
+            ["XML", "XML.parse(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version()", "xml = true", "{{t_r5}}"],
           ],
         },
+        { type: "callout", kind: "info", title: "{{i_sdk_title}}", text: "{{i_sdk_text}}" },
+
+        { type: "heading", text: "{{h_yaml_toml}}" },
         {
           type: "code",
           lang: "js",
@@ -466,6 +479,68 @@ const tomlStr = TOML.stringify({
 const parsed = TOML.parse(tomlStr);
 console.log(parsed.server.port); // 8080`,
         },
+
+        { type: "heading", text: "{{h_kdl}}" },
+        { type: "prose", text: "{{p_kdl}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_kdl_parse}}
+const nodes = KDL.parse(\`
+  server "127.0.0.1" port=8080 tls=#true {
+    route "/api" timeout=30.5
+  }
+\`);
+console.log(nodes[0].name, nodes[0].args[0], nodes[0].props.port);
+// "server" "127.0.0.1" 8080
+
+// {{c_kdl_fmt}}
+const formatted = KDL.format('node "hello" b=1 { child 42 }', { indent: 2 });
+console.log(formatted);`,
+        },
+
+        { type: "heading", text: "{{h_md}}" },
+        { type: "prose", text: "{{p_md}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_md_html}}
+const html = Markdown.toHtml("# Hello **z-run**\\n\\nVisit [docs](https://carlos-sweb.github.io/z-run/).");
+console.log(html);
+
+// {{c_md_safe}}
+const safeHtml = Markdown.toHtml(
+  "<script>alert(1)</script>\\n\\n[click](javascript:alert(1))",
+  { safe: true }
+);
+
+// {{c_md_ast}}
+const ast = Markdown.parse("# Title\\n\\nParagraph with *emphasis*.");
+console.log(ast.type, ast.children[0].type, ast.children[0].level);
+// "document" "heading" 1`,
+        },
+        { type: "callout", kind: "tip", title: "{{tip_md_title}}", text: "{{tip_md_text}}" },
+
+        { type: "heading", text: "{{h_xml}}" },
+        { type: "prose", text: "{{p_xml}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_xml_parse}}
+const feed = XML.parse(
+  '<?xml version="1.0"?><feed v="2"><item id="42">Zig &amp; XML</item></feed>'
+);
+console.log(feed.name, feed.attrs.v, feed.children[0].children[0].data);
+// "feed" "2" "Zig & XML"
+
+// {{c_xml_fmt}}
+const pretty = XML.format('<root><a id="1">hi</a></root>', {
+  indent: 2,
+  declaration: true,
+});
+console.log(pretty);`,
+        },
+        { type: "callout", kind: "note", title: "{{n_xml_title}}", text: "{{n_xml_text}}" },
       ],
     },
 
@@ -1495,8 +1570,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.43"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.43 (or $ZRUN_SDK_ROOT)
+version = "0.1.47"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.47 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
@@ -1512,6 +1587,9 @@ voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
 qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
 fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
 dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
+kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
+md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
+xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -1552,8 +1630,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.43/zrun-sdk-v0.1.43.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.43 && tar -xzf zrun-sdk-v0.1.43.tar.gz -C ~/.z-run/sdk/v0.1.43`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.47/zrun-sdk-v0.1.47.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.47 && tar -xzf zrun-sdk-v0.1.47.tar.gz -C ~/.z-run/sdk/v0.1.47`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {

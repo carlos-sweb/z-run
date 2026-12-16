@@ -13,6 +13,9 @@
   - `z-html`: 100% `html5lib-tests` (6,921/6,921 PASS), Arena DOM & serializer.
   - `z-css`: CSS Snapshot 2026 parser, selector matcher, cascade (`var()`, `calc()`, `@layer`, `@media`, nesting) & CSSOM.
   - `z-dom`: WHATWG DOM + CSSOM (`EventTarget`, `MutationObserver`, `ShadowRoot`, `Range`, `getComputedStyle`) + isolated JS sandbox.
+  - `z-kdl`: 100% KDL v2.0.0 official spec (338/338 PASS), AST & canonical serializer.
+  - `z-md`: 100% CommonMark 0.31.2 official spec (652/652 PASS), AST & HTML5 renderer with safe mode.
+  - `z-xml`: 100% W3C XML 1.0 Fifth Edition `xmlconf` (`xmltest` 299/299 + `oasis` 269/269 = 568/568 PASS) with Billion Laughs protection.
 - **Targets**: 9 static zero-libc targets (Linux musl x86_64/aarch64/riscv64, macOS x86_64/aarch64, FreeBSD x86_64/aarch64, Windows x86_64/aarch64) + 3 Linux GNU dynamic targets.
 - **License**: MIT
 
@@ -28,11 +31,15 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 - [z-dom](https://github.com/carlos-sweb/z-dom): Pure-Zig WHATWG DOM Living Standard + CSSOM engine (C-ABI v1)
 - [z-html](https://github.com/carlos-sweb/z-html): Pure-Zig WHATWG HTML5 parser, arena DOM & serializer (100% html5lib-tests)
 - [z-css](https://github.com/carlos-sweb/z-css): Pure-Zig CSS Snapshot 2026 parser, selector matcher & cascade engine
+- [z-kdl](https://github.com/carlos-sweb/z-kdl): Pure-Zig KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec)
+- [z-md](https://github.com/carlos-sweb/z-md): Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec)
+- [z-xml](https://github.com/carlos-sweb/z-xml): Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer (568/568 xmlconf)
 
 ## Documentation Portal
 
 - Website: https://carlos-sweb.github.io/z-run/
 - Docs (EN): https://carlos-sweb.github.io/z-run/#!/en/docs/intro
+- Data & Document Formats (JSON/YAML/TOML/KDL/Markdown/XML): https://carlos-sweb.github.io/z-run/#!/en/docs/formats
 - DOM & Sandbox Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
 - Web Scraping Guide: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
 - Modular Zig SDK: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
