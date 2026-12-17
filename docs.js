@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.49",
+      badge: "v0.1.50",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -1673,14 +1673,14 @@ z-run sdk check build-static target=all # {{c_build_all}}`,
           code: `[app]
 name = "my-app"
 entry = "main.zig"
-script = "app.js"
+script = "src/app.js"
 out_dir = "bin"          # ./bin/my-app (or ./bin/<target>/my-app with target=...)
 optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.49"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.49 (or $ZRUN_SDK_ROOT)
+version = "0.1.50"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.50 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
@@ -1733,7 +1733,8 @@ max_file_mb = 10`,
           lang: "bash",
           code: `my-zrun-app/
 ├── main.zig          # {{c_tree_main}}
-├── app.js            # {{c_tree_app}}
+├── src/
+│   └── app.js        # {{c_tree_app}}
 ├── bin/              # ./bin/my-app (or ./bin/<target>/my-app)
 └── zrun-sdk/         # {{c_tree_sdk}}
     ├── lib/<target>/libzrun-core.a (+ .so on Linux)
@@ -1744,22 +1745,18 @@ max_file_mb = 10`,
         {
           type: "code",
           lang: "bash",
-          code: `mkdir my-zrun-app && cd my-zrun-app
+          code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.49/zrun-sdk-v0.1.49.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.49 && tar -xzf zrun-sdk-v0.1.49.tar.gz -C ~/.z-run/sdk/v0.1.49`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.50/zrun-sdk-v0.1.50.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.50 && tar -xzf zrun-sdk-v0.1.50.tar.gz -C ~/.z-run/sdk/v0.1.50`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
           type: "code",
           lang: "bash",
-          code: `cat << 'EOF' > app.js
-const start = Date.now();
-const result = fibZig(35);
-const elapsedMs = Date.now() - start;
-
-console.log({ result, elapsedMs });
+          code: `cat << 'EOF' > src/app.js
+console.log("Hello z-run!");
 EOF`,
         },
         { type: "prose", text: "{{p_step3}}" },
@@ -1767,36 +1764,31 @@ EOF`,
           type: "code",
           lang: "bash",
           code: `cat << 'EOF' > main.zig
-const std = @import("std");
 const zrun = @import("zrun_sdk");
 
-fn fibImpl(n: u64) u64 {
-    if (n <= 1) return n;
-    return fibImpl(n - 1) + fibImpl(n - 2);
-}
-
+// Minimal native Zig function example (uncomment to expose to JavaScript).
+// For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
 // {{c_callconv}}
-fn fibNative(
-    engine: *zrun.Engine,
-    _: ?*anyopaque,
-    _: zrun.Value,
-    args: [*]const zrun.Value,
-    argc: usize,
-) callconv(.c) zrun.Value {
-    if (argc == 0) return engine.throwTypeError("fibZig(n): expected number");
-    const f = args[0].asNumber() orelse return engine.throwTypeError("fibZig(n): expected number");
-    if (f < 0 or !std.math.isFinite(f) or f > 45) {
-        return engine.throwRangeError("fibZig(n): n must be in [0, 45]");
-    }
-    return zrun.Value.fromNumber(@floatFromInt(fibImpl(@intFromFloat(f))));
-}
+//
+// fn addNative(
+//     engine: *zrun.Engine,
+//     _: ?*anyopaque,
+//     _: zrun.Value,
+//     args: [*]const zrun.Value,
+//     argc: usize,
+// ) callconv(.c) zrun.Value {
+//     if (argc < 2) return engine.throwTypeError("add(a, b): expected 2 numbers");
+//     const a = args[0].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     const b = args[1].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     return zrun.Value.fromNumber(a + b);
+// }
 
 pub fn main() !void {
     const engine = try zrun.Engine.init();
     defer engine.deinit();
 
-    try engine.defineFn("fibZig", 1, fibNative, null);
-    try engine.evalFile("app.js");
+    // try engine.defineFn("add", 2, addNative, null);
+    try engine.evalFile("src/app.js");
 }
 EOF`,
         },
@@ -1806,15 +1798,15 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
-  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.50/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  -femit-bin=./my-app
 
 ./my-app
 # {{c_expected}}
-# {
-#   result: 9227465,
-#   elapsedMs: 24,
-# }`,
+# Hello z-run!`,
         },
         {
           type: "code",
