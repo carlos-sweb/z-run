@@ -983,6 +983,44 @@ console.log(res.exitCode, res.ok, res.text());
 // {{c_sync}}
 const quick = Shell\`echo sync-ok\`.sync();`,
         },
+        { type: "heading", text: "{{h_errors}}" },
+        { type: "prose", text: "{{p_errors}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_err_try}}
+try {
+  await Shell\`ls /ruta/inexistente\`.timeout(3000);
+} catch (err) {
+  if (err instanceof ShellError) {
+    if (err.errCode === 0) {
+      // {{c_err_exit}}
+      console.error("exit:", err.exitCode, "stderr:", err.stderrText());
+    } else {
+      // {{c_err_engine}}
+      console.error("engine error:", err.errCode, err.errString);
+    }
+  }
+}
+
+// {{c_err_nothrow}}
+const res = await os.shell("false | true").pipefail().nothrow();
+if (!res.ok) {
+  console.warn("failed with code", res.exitCode, res.stderrText());
+}`,
+        },
+        {
+          type: "table",
+          headers: ["{{te_h0}}", "{{te_h1}}"],
+          rows: [
+            ["0 (ZSHELL_OK)", "{{te_r0}}"],
+            ["2 (NOT_FOUND) / 3 (ACCESS_DENIED)", "{{te_r1}}"],
+            ["4 (TIMEOUT)", "{{te_r2}}"],
+            ["5 (SYNTAX)", "{{te_r3}}"],
+            ["6 (OUTPUT_LIMIT_EXCEEDED)", "{{te_r4}}"],
+            ["1 (INVALID_ARG) / 8-10 (IO / SPAWN / CWD)", "{{te_r5}}"],
+          ],
+        },
         { type: "heading", text: "{{h_api}}" },
         {
           type: "table",
