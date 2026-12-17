@@ -63,6 +63,7 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.1", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
     .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v0.1.1", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
     .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.1", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
+    .{ .feature = "shell", .repo = "carlos-sweb/z-shell", .tag = "v0.1.0", .lib_name = "libzshell_plugin", .init_symbol = "zrun_plugin_shell_init" },
 };
 
 pub const SdkConfig = struct {
@@ -94,6 +95,7 @@ pub const SdkConfig = struct {
     feat_kdl: bool = false,
     feat_md: bool = false,
     feat_xml: bool = false,
+    feat_shell: bool = false,
     feat_os: bool = true,
 
     pub fn isModular(self: SdkConfig) bool {
@@ -116,6 +118,7 @@ pub const SdkConfig = struct {
         if (std.mem.eql(u8, feature, "kdl")) return self.feat_kdl;
         if (std.mem.eql(u8, feature, "md")) return self.feat_md;
         if (std.mem.eql(u8, feature, "xml")) return self.feat_xml;
+        if (std.mem.eql(u8, feature, "shell")) return self.feat_shell;
         return false;
     }
 };
@@ -246,6 +249,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_md = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "xml")) {
                     cfg.feat_xml = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "shell")) {
+                    cfg.feat_shell = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "os")) {
                     cfg.feat_os = try parseBool(val_raw);
                 }
@@ -327,6 +332,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
         \\md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
         \\xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
+        \\shell = false            # Plugin libzshell (Shell`...` & os.shell: pipelines, builtins, globs, timeouts)
         \\os = true                # Global os (readFile, writeFile, args, exit)
         \\
     , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
@@ -1401,6 +1407,9 @@ fn runBuild(
                     } else if (std.mem.eql(u8, p.feature, "xml")) {
                         try needed_so_bases.append(gpa, "libzxml");
                         try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzxml"));
+                    } else if (std.mem.eql(u8, p.feature, "shell")) {
+                        try needed_so_bases.append(gpa, "libzshell");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzshell"));
                     }
                 }
             } else {
@@ -1437,6 +1446,9 @@ fn runBuild(
                     } else if (std.mem.eql(u8, p.feature, "xml")) {
                         const x_file = if (is_windows) "zxml" else "libzxml";
                         try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, x_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "shell")) {
+                        const sh_file = if (is_windows) "zshell" else "libzshell";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, sh_file, ext }));
                     }
                 }
             }
@@ -1634,6 +1646,7 @@ pub const DetectedFeatures = struct {
     kdl: bool = false,
     md: bool = false,
     xml: bool = false,
+    shell: bool = false,
     files_scanned: usize = 0,
 };
 
@@ -1850,6 +1863,7 @@ pub fn scanJsSource(
                 if (prev_was_os) {
                     if (std.mem.eql(u8, ident, "crypto")) out.crypto = true;
                     if (std.mem.eql(u8, ident, "argsParser")) out.args = true;
+                    if (std.mem.eql(u8, ident, "shell")) out.shell = true;
                 }
                 if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
                 if (std.mem.eql(u8, ident, "TOML")) out.toml = true;
@@ -1862,6 +1876,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "KDL")) out.kdl = true;
                 if (std.mem.eql(u8, ident, "Markdown")) out.md = true;
                 if (std.mem.eql(u8, ident, "XML")) out.xml = true;
+                if (std.mem.eql(u8, ident, "Shell") or std.mem.eql(u8, ident, "ShellError")) out.shell = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
                 // Implicit String methods that compile RegExp internally even with string args
@@ -1880,6 +1895,7 @@ pub fn scanJsSource(
                 if (std.mem.eql(u8, ident, "KDL")) out.kdl = true;
                 if (std.mem.eql(u8, ident, "Markdown")) out.md = true;
                 if (std.mem.eql(u8, ident, "XML")) out.xml = true;
+                if (std.mem.eql(u8, ident, "Shell") or std.mem.eql(u8, ident, "ShellError")) out.shell = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
                 if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
                 // Dynamic code execution may evaluate arbitrary regexes at runtime
@@ -2091,6 +2107,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
     var seen_kdl = false;
     var seen_md = false;
     var seen_xml = false;
+    var seen_shell = false;
 
     var lines = std.mem.splitScalar(u8, toml_text, '\n');
     var first_line = true;
@@ -2101,7 +2118,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml);
+                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
                 seen_regex = true;
                 seen_temporal = true;
                 seen_yaml = true;
@@ -2115,6 +2132,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                 seen_kdl = true;
                 seen_md = true;
                 seen_xml = true;
+                seen_shell = true;
             }
             const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
             in_features = std.mem.eql(u8, sec, "features");
@@ -2165,6 +2183,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     } else if (std.mem.eql(u8, key, "xml")) {
                         seen_xml = true;
                         break :blk det.xml;
+                    } else if (std.mem.eql(u8, key, "shell")) {
+                        seen_shell = true;
+                        break :blk det.shell;
                     }
                     break :blk null;
                 };
@@ -2193,7 +2214,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml);
+        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
     }
 
     return out.toOwnedSlice();
@@ -2215,6 +2236,7 @@ fn writeMissingFeatures(
     seen_kdl: bool,
     seen_md: bool,
     seen_xml: bool,
+    seen_shell: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
     if (!seen_temporal) try w.print("temporal = {s}\n", .{if (det.temporal) "true" else "false"});
@@ -2229,6 +2251,7 @@ fn writeMissingFeatures(
     if (!seen_kdl) try w.print("kdl = {s}\n", .{if (det.kdl) "true" else "false"});
     if (!seen_md) try w.print("md = {s}\n", .{if (det.md) "true" else "false"});
     if (!seen_xml) try w.print("xml = {s}\n", .{if (det.xml) "true" else "false"});
+    if (!seen_shell) try w.print("shell = {s}\n", .{if (det.shell) "true" else "false"});
 }
 
 fn runCheck(
@@ -2287,6 +2310,7 @@ fn runCheck(
         .{ "kdl", cfg.feat_kdl, next_cfg.feat_kdl, det.kdl },
         .{ "md", cfg.feat_md, next_cfg.feat_md, det.md },
         .{ "xml", cfg.feat_xml, next_cfg.feat_xml, det.xml },
+        .{ "shell", cfg.feat_shell, next_cfg.feat_shell, det.shell },
     };
     var changed: usize = 0;
     inline for (rows) |row| {

@@ -407,6 +407,7 @@ pub fn build(b: *std.Build) void {
     const lib_kdl_step = b.step("lib-kdl", "Build libzkdl_plugin (.a/.so) only");
     const lib_md_step = b.step("lib-md", "Build libzmd_plugin (.a/.so) only");
     const lib_xml_step = b.step("lib-xml", "Build libzxml_plugin (.a/.so) only");
+    const lib_shell_step = b.step("lib-shell", "Build libzshell_plugin (.a/.so) only");
     {
         const core_options = b.addOptions();
         core_options.addOption(bool, "enable_yaml", false);
@@ -601,6 +602,21 @@ pub fn build(b: *std.Build) void {
             lib_core_step.dependOn(&install_xml_static.step);
             lib_xml_step.dependOn(&install_xml_static.step);
 
+            const shell_plugin_static = b.addLibrary(.{
+                .name = "zshell_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/shell_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_shell_static = b.addInstallArtifact(shell_plugin_static, .{});
+            lib_core_step.dependOn(&install_shell_static.step);
+            lib_shell_step.dependOn(&install_shell_static.step);
+
             const tb_static_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),
                 .target = target,
@@ -765,6 +781,22 @@ pub fn build(b: *std.Build) void {
             const install_xml_shared = b.addInstallArtifact(xml_plugin_shared, .{});
             lib_core_step.dependOn(&install_xml_shared.step);
             lib_xml_step.dependOn(&install_xml_shared.step);
+
+            const shell_plugin_shared = b.addLibrary(.{
+                .name = "zshell_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/shell_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_shell_shared = b.addInstallArtifact(shell_plugin_shared, .{});
+            lib_core_step.dependOn(&install_shell_shared.step);
+            lib_shell_step.dependOn(&install_shell_shared.step);
 
             const tb_shared_mod = b.createModule(.{
                 .root_source_file = b.path("src/ztemporal_builtin_entry.zig"),

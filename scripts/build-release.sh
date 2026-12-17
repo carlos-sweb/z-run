@@ -37,6 +37,7 @@ PLUGIN_SPECS=(
   "z-kdl:v0.1.1:libzkdl"
   "z-md:v0.1.1:libzmd"
   "z-xml:v0.1.1:libzxml"
+  "z-shell:v0.1.1:libzshell"
 )
 
 TARGETS=(
@@ -160,7 +161,7 @@ for target in "${TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch plugins (reusing core)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml \
+    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
         -Dlinkage=static \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -174,6 +175,7 @@ for target in "${TARGETS[@]}"; do
       cp -a "${CORE_PREFIX}/lib/"*zkdl_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zmd_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zxml_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zshell_plugin* "${SDK_STAGE}/lib/${target}/"
       BUILT_CORE+=("${target}")
       core_ok=1
     else
@@ -198,6 +200,7 @@ for target in "${TARGETS[@]}"; do
       cp -a "${CORE_PREFIX}/lib/"*zkdl_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zmd_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zxml_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zshell_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_builtin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
@@ -258,7 +261,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch .so plugins (reusing core.so)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml \
+    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
         -Dlinkage=dynamic \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -272,6 +275,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       cp -a "${DYN_CORE_PREFIX}/lib"/libzkdl_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzmd_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzxml_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzshell_plugin.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
       dyn_core_ok=1
     else
@@ -296,6 +300,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       cp -a "${DYN_CORE_PREFIX}/lib"/libzkdl_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzmd_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzxml_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzshell_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_builtin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_stub.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
