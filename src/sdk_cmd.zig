@@ -16,7 +16,7 @@ pub const usage_text =
     \\  list                  List installed SDK versions in the global cache
     \\  uninstall <version>   Remove a cached SDK version from ~/.z-run/sdk/
     \\  path [version]        Print the resolved SDK directory path
-    \\  init [name]           Scaffold zrun.toml, main.zig, app.js (reuses global SDK cache)
+    \\  init [name]           Scaffold zrun.toml, main.zig, src/app.js (reuses global SDK cache)
     \\  check [build|run]     Scan JS/TS files, update zrun.toml (also check build-static/dynamic)
     \\  build [run]           Build using zrun.toml as-is (~3s in ReleaseFast)
     \\  build-static [run]    Set linkage = "static" in zrun.toml and build (and run)
@@ -26,11 +26,11 @@ pub const usage_text =
     \\  update                Update the resolved SDK to latest (or --version <tag>)
     \\
     \\init options:
-    \\  --ts            Create app.ts instead of app.js
+    \\  --ts            Create src/app.ts instead of src/app.js
     \\  --local         Vendor SDK into ./zrun-sdk/ instead of ~/.z-run/sdk/v<ver>/
     \\  --version <ver> Pin a specific SDK version (default: current z-run version)
     \\  --no-download   Skip downloading SDK archive (offline / local build)
-    \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, app.js)
+    \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, src/app.js)
     \\
     \\build / run options:
     \\  --sdk-dir <dir> Override SDK directory (also respects $ZRUN_SDK_ROOT)
@@ -106,7 +106,7 @@ pub const EmbeddedAsset = struct {
 pub const SdkConfig = struct {
     app_name: []const u8 = "my-app",
     entry: []const u8 = "main.zig",
-    script: []const u8 = "app.js",
+    script: []const u8 = "src/app.js",
     optimize: []const u8 = "ReleaseFast",
     strip: bool = true,
     target: []const u8 = "",
@@ -628,56 +628,43 @@ pub fn renderConfigZigWithAssets(gpa: Allocator, cfg: SdkConfig, assets: []const
 }
 
 const starter_main_zig =
-    \\const std = @import("std");
     \\const zrun = @import("zrun_sdk");
     \\const config = @import("zrun_config");
     \\
-    \\fn fibImpl(n: u64) u64 {
-    \\    if (n <= 1) return n;
-    \\    return fibImpl(n - 1) + fibImpl(n - 2);
-    \\}
-    \\
-    \\fn fibNative(
-    \\    engine: *zrun.Engine,
-    \\    _: ?*anyopaque,
-    \\    _: zrun.Value,
-    \\    args: [*]const zrun.Value,
-    \\    argc: usize,
-    \\) callconv(.c) zrun.Value {
-    \\    if (argc == 0) return engine.throwTypeError("fibZig(n): expected number");
-    \\    const f = args[0].asNumber() orelse return engine.throwTypeError("fibZig(n): expected number");
-    \\    if (f < 0 or !std.math.isFinite(f) or f > 45) {
-    \\        return engine.throwRangeError("fibZig(n): n must be in [0, 45]");
-    \\    }
-    \\    return zrun.Value.fromNumber(@floatFromInt(fibImpl(@intFromFloat(f))));
-    \\}
+    \\// Minimal native Zig function example (uncomment to expose to JavaScript).
+    \\// For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
+    \\//
+    \\// fn addNative(
+    \\//     engine: *zrun.Engine,
+    \\//     _: ?*anyopaque,
+    \\//     _: zrun.Value,
+    \\//     args: [*]const zrun.Value,
+    \\//     argc: usize,
+    \\// ) callconv(.c) zrun.Value {
+    \\//     if (argc < 2) return engine.throwTypeError("add(a, b): expected 2 numbers");
+    \\//     const a = args[0].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+    \\//     const b = args[1].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+    \\//     return zrun.Value.fromNumber(a + b);
+    \\// }
     \\
     \\pub fn main() !void {
     \\    const engine = try zrun.Engine.initWithFeatures(config.features);
     \\    defer engine.deinit();
     \\
     \\    try config.registerPlugins(engine);
-    \\    try engine.defineFn("fibZig", 1, fibNative, null);
+    \\    // try engine.defineFn("add", 2, addNative, null);
     \\    try engine.evalFile(config.script);
     \\}
     \\
 ;
 
 const starter_app_js =
-    \\const start = Date.now();
-    \\const result = fibZig(35);
-    \\const elapsedMs = Date.now() - start;
-    \\
-    \\console.log({ result, elapsedMs });
+    \\console.log("Hello z-run!");
     \\
 ;
 
 const starter_app_ts =
-    \\const start: number = Date.now();
-    \\const result: number = fibZig(35);
-    \\const elapsedMs: number = Date.now() - start;
-    \\
-    \\console.log({ result, elapsedMs });
+    \\console.log("Hello z-run!");
     \\
 ;
 
@@ -719,7 +706,7 @@ pub fn scaffoldProjectEx(
     force: bool,
     stdout: *std.Io.Writer,
 ) !void {
-    const script_name = if (use_ts) "app.ts" else "app.js";
+    const script_name = if (use_ts) "src/app.ts" else "src/app.js";
     const toml_content = try renderTomlEx(gpa, app_name, script_name, sdk_ver, full_mode, local_sdk);
     defer gpa.free(toml_content);
 
@@ -734,6 +721,7 @@ pub fn scaffoldProjectEx(
     , .{app_name});
     defer gpa.free(gitignore_content);
 
+    try dir.createDirPath(io, "src");
     try writeFileIfAllowed(io, dir, "zrun.toml", toml_content, force, stdout);
     try writeFileIfAllowed(io, dir, "main.zig", starter_main_zig, force, stdout);
     try writeFileIfAllowed(io, dir, script_name, if (use_ts) starter_app_ts else starter_app_js, force, stdout);

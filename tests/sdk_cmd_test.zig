@@ -90,16 +90,17 @@ test "scaffoldProject writes starter files and respects --force" {
     const toml = try tmp.dir.readFileAlloc(testing.io, "zrun.toml", gpa, .limited(64 * 1024));
     defer gpa.free(toml);
     try testing.expect(std.mem.indexOf(u8, toml, "name = \"hello-app\"") != null);
-    try testing.expect(std.mem.indexOf(u8, toml, "mode = \"modular\"") != null);
+    try testing.expect(std.mem.indexOf(u8, toml, "script = \"src/app.js\"") != null);
     try testing.expect(std.mem.indexOf(u8, toml, "yaml = false") != null);
 
     const main_src = try tmp.dir.readFileAlloc(testing.io, "main.zig", gpa, .limited(64 * 1024));
     defer gpa.free(main_src);
     try testing.expect(std.mem.indexOf(u8, main_src, "config.registerPlugins(engine)") != null);
+    try testing.expect(std.mem.indexOf(u8, main_src, "https://carlos-sweb.github.io/z-run/#!/es/docs/sdk") != null);
 
-    const app_js = try tmp.dir.readFileAlloc(testing.io, "app.js", gpa, .limited(64 * 1024));
+    const app_js = try tmp.dir.readFileAlloc(testing.io, "src/app.js", gpa, .limited(64 * 1024));
     defer gpa.free(app_js);
-    try testing.expect(std.mem.indexOf(u8, app_js, "fibZig(35)") != null);
+    try testing.expect(std.mem.indexOf(u8, app_js, "console.log(\"Hello z-run!\");") != null);
 
     // Second call without force skips existing files.
     out.clearRetainingCapacity();
