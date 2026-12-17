@@ -1681,7 +1681,6 @@ strip = true
 [sdk]
 version = "0.1.49"
 # dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.49 (or $ZRUN_SDK_ROOT)
-mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
