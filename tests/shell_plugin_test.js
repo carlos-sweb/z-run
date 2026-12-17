@@ -5,7 +5,7 @@ function assert(cond, msg) {
 }
 
 // 1. Version & tagged template with injection-proof interpolation
-assert(Shell.version() === "0.1.0", "version mismatch: " + Shell.version());
+assert(Shell.version() === "0.1.1", "version mismatch: " + Shell.version());
 const hostile = "safe; echo pwned && $(whoami)";
 const t1 = await Shell`echo ${hostile}`.text();
 assert(t1 === "safe; echo pwned && $(whoami)\n", "injection guard failed: " + JSON.stringify(t1));
