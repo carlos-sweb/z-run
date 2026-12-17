@@ -63,7 +63,45 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.1", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
     .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v0.1.1", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
     .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.1", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
-    .{ .feature = "shell", .repo = "carlos-sweb/z-shell", .tag = "v0.1.0", .lib_name = "libzshell_plugin", .init_symbol = "zrun_plugin_shell_init" },
+    .{ .feature = "shell", .repo = "carlos-sweb/z-shell", .tag = "v0.1.1", .lib_name = "libzshell_plugin", .init_symbol = "zrun_plugin_shell_init" },
+};
+
+pub const default_embed_extensions = [_][]const u8{
+    // Code & templates
+    "js",   "mjs",  "cjs", "ts",   "mts",  "jsx", "tsx", "html", "css",   "svg", "zpug",
+    // Data & text
+    "json", "yaml", "yml", "toml", "kdl",  "xml", "md",  "csv",  "tsv",   "txt", "ini",
+    "sql",
+    // Images, fonts & lightweight binaries
+     "png",  "jpg", "jpeg", "webp", "gif", "ico", "woff", "woff2", "ttf", "wasm",
+};
+
+pub const EmbedConfig = struct {
+    enabled: bool = false,
+    urls: bool = true,
+    max_file_mb: u64 = 10,
+    /// Raw TOML string-array slices borrowed from `zrun.toml` (single or multi-line).
+    include_raw: []const u8 = "",
+    extensions_raw: []const u8 = "",
+    exclude_extensions_raw: []const u8 = "",
+    exclude_paths_raw: []const u8 = "",
+};
+
+pub const EmbeddedAsset = struct {
+    /// Lookup key in the runtime VFS: normalized project-relative path or HTTP(S) URL.
+    key: []u8,
+    /// Project-relative path on disk passed to `@embedFile("../<disk_path>")`.
+    disk_path: []u8,
+    /// Optional effective URL after HTTP redirects (for remote ESM modules).
+    final_url: ?[]u8 = null,
+    size: usize = 0,
+    is_remote: bool = false,
+
+    pub fn deinit(self: *EmbeddedAsset, gpa: Allocator) void {
+        gpa.free(self.key);
+        gpa.free(self.disk_path);
+        if (self.final_url) |fu| gpa.free(fu);
+    }
 };
 
 pub const SdkConfig = struct {
@@ -97,6 +135,8 @@ pub const SdkConfig = struct {
     feat_xml: bool = false,
     feat_shell: bool = false,
     feat_os: bool = true,
+
+    embed: EmbedConfig = .{},
 
     pub fn isModular(self: SdkConfig) bool {
         return !std.mem.eql(u8, self.mode, "full");
@@ -166,10 +206,15 @@ pub fn detectDynamicTarget() ?[]const u8 {
 /// Slices in the returned struct borrow directly from `text`.
 pub fn parseToml(text: []const u8) !SdkConfig {
     var cfg: SdkConfig = .{};
-    var section: enum { root, app, sdk, features } = .root;
+    var section: enum { root, app, sdk, features, embed } = .root;
 
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |raw_line| {
+    var pos: usize = 0;
+    while (pos < text.len) {
+        const line_start = pos;
+        const nl_rel = std.mem.indexOfScalarPos(u8, text, pos, '\n') orelse text.len;
+        pos = if (nl_rel < text.len) nl_rel + 1 else text.len;
+
+        const raw_line = text[line_start..nl_rel];
         const line = stripCommentAndTrim(raw_line);
         if (line.len == 0) continue;
 
@@ -181,6 +226,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                 section = .sdk;
             } else if (std.mem.eql(u8, sec_name, "features")) {
                 section = .features;
+            } else if (std.mem.eql(u8, sec_name, "embed")) {
+                section = .embed;
             } else {
                 section = .root;
             }
@@ -189,7 +236,17 @@ pub fn parseToml(text: []const u8) !SdkConfig {
 
         const eq = std.mem.indexOfScalar(u8, line, '=') orelse return error.InvalidToml;
         const key = std.mem.trim(u8, line[0..eq], " \t");
-        const val_raw = std.mem.trim(u8, line[eq + 1 ..], " \t");
+        var val_raw = std.mem.trim(u8, line[eq + 1 ..], " \t");
+
+        // Support multi-line TOML arrays (`key = [\n  "a",\n  "b"\n]`).
+        if (val_raw.len > 0 and val_raw[0] == '[') {
+            const eq_abs = line_start + (std.mem.indexOfScalar(u8, raw_line, '=') orelse return error.InvalidToml);
+            const arr_start = std.mem.indexOfScalarPos(u8, text, eq_abs + 1, '[') orelse return error.InvalidToml;
+            const arr_end = findClosingBracket(text, arr_start) orelse return error.InvalidToml;
+            val_raw = text[arr_start .. arr_end + 1];
+            const after_end = std.mem.indexOfScalarPos(u8, text, arr_end + 1, '\n') orelse text.len;
+            pos = if (after_end < text.len) after_end + 1 else text.len;
+        }
 
         switch (section) {
             .app => {
@@ -255,10 +312,104 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_os = try parseBool(val_raw);
                 }
             },
+            .embed => {
+                if (std.mem.eql(u8, key, "enabled")) {
+                    cfg.embed.enabled = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "urls")) {
+                    cfg.embed.urls = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "max_file_mb")) {
+                    cfg.embed.max_file_mb = std.fmt.parseInt(u64, val_raw, 10) catch return error.InvalidToml;
+                } else if (std.mem.eql(u8, key, "include")) {
+                    if (val_raw.len < 2 or val_raw[0] != '[') return error.InvalidToml;
+                    cfg.embed.include_raw = val_raw;
+                } else if (std.mem.eql(u8, key, "extensions")) {
+                    if (val_raw.len < 2 or val_raw[0] != '[') return error.InvalidToml;
+                    cfg.embed.extensions_raw = val_raw;
+                } else if (std.mem.eql(u8, key, "exclude_extensions")) {
+                    if (val_raw.len < 2 or val_raw[0] != '[') return error.InvalidToml;
+                    cfg.embed.exclude_extensions_raw = val_raw;
+                } else if (std.mem.eql(u8, key, "exclude_paths")) {
+                    if (val_raw.len < 2 or val_raw[0] != '[') return error.InvalidToml;
+                    cfg.embed.exclude_paths_raw = val_raw;
+                }
+            },
             .root => {},
         }
     }
     return cfg;
+}
+
+fn findClosingBracket(text: []const u8, open_idx: usize) ?usize {
+    var i: usize = open_idx + 1;
+    var in_double = false;
+    var in_single = false;
+    var in_comment = false;
+    while (i < text.len) : (i += 1) {
+        const c = text[i];
+        if (in_comment) {
+            if (c == '\n') in_comment = false;
+            continue;
+        }
+        if (in_double) {
+            if (c == '\\' and i + 1 < text.len) {
+                i += 1;
+                continue;
+            }
+            if (c == '"') in_double = false;
+            continue;
+        }
+        if (in_single) {
+            if (c == '\'') in_single = false;
+            continue;
+        }
+        if (c == '#') {
+            in_comment = true;
+        } else if (c == '"') {
+            in_double = true;
+        } else if (c == '\'') {
+            in_single = true;
+        } else if (c == ']') {
+            return i;
+        }
+    }
+    return null;
+}
+
+/// Extracts quoted string elements from a TOML array literal (`["a", "b"]`).
+/// Returned slices borrow directly from `raw`.
+pub fn parseTomlStringArray(gpa: Allocator, raw: []const u8) !std.ArrayList([]const u8) {
+    var out: std.ArrayList([]const u8) = .empty;
+    errdefer out.deinit(gpa);
+    if (raw.len < 2 or raw[0] != '[' or raw[raw.len - 1] != ']') return out;
+
+    const inner = raw[1 .. raw.len - 1];
+    var i: usize = 0;
+    while (i < inner.len) {
+        const c = inner[i];
+        if (c == '#') {
+            while (i < inner.len and inner[i] != '\n') : (i += 1) {}
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            const q = c;
+            i += 1;
+            const start = i;
+            while (i < inner.len and inner[i] != q) {
+                if (q == '"' and inner[i] == '\\' and i + 1 < inner.len) {
+                    i += 2;
+                    continue;
+                }
+                i += 1;
+            }
+            if (i < inner.len) {
+                try out.append(gpa, inner[start..i]);
+                i += 1;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    return out;
 }
 
 fn stripCommentAndTrim(raw: []const u8) []const u8 {
@@ -333,12 +484,39 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
         \\xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
         \\shell = false            # Plugin libzshell (Shell`...` & os.shell: pipelines, builtins, globs, timeouts)
-        \\os = true                # Global os (readFile, writeFile, args, exit)
+        \\os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
+        \\
+        \\# [embed]
+        \\# enabled = true         # Embed app.js, local assets & remote HTTPS imports via Zig @embedFile
+        \\# urls = true            # Also embed `import ... from "https://..."` modules (offline binary)
+        \\# include = ["."]        # Files or directories to scan (relative to project root)
+        \\# exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+        \\# exclude_paths = ["assets/videos/**"]
+        \\# max_file_mb = 10
         \\
     , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
 }
 
 pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
+    return renderConfigZigWithAssets(gpa, cfg, &.{});
+}
+
+fn writeZigStringLiteral(w: *std.Io.Writer, s: []const u8) !void {
+    try w.writeByte('"');
+    for (s) |c| {
+        switch (c) {
+            '\\' => try w.writeAll("\\\\"),
+            '"' => try w.writeAll("\\\""),
+            '\n' => try w.writeAll("\\n"),
+            '\r' => try w.writeAll("\\r"),
+            '\t' => try w.writeAll("\\t"),
+            else => try w.writeByte(c),
+        }
+    }
+    try w.writeByte('"');
+}
+
+pub fn renderConfigZigWithAssets(gpa: Allocator, cfg: SdkConfig, assets: []const EmbeddedAsset) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
     const w = &out.writer;
@@ -373,6 +551,29 @@ pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
         cfg.feat_os,
     });
 
+    // Deduplicate `@embedFile` constants by on-disk path so multiple URL aliases
+    // pointing to the same `.zrun-cache/` file share a single `.rodata` slice.
+    var disk_to_id = std.StringHashMap(usize).init(gpa);
+    defer disk_to_id.deinit();
+
+    var unique_disks: std.ArrayList([]const u8) = .empty;
+    defer unique_disks.deinit(gpa);
+
+    for (assets) |asset| {
+        if (!disk_to_id.contains(asset.disk_path)) {
+            const id = unique_disks.items.len;
+            try disk_to_id.put(asset.disk_path, id);
+            try unique_disks.append(gpa, asset.disk_path);
+        }
+    }
+
+    if (unique_disks.items.len > 0) {
+        try w.writeAll("\n// Embedded assets via Zig @embedFile (wired as -Membed_N=<path> module imports)\n");
+        for (unique_disks.items, 0..) |disk_path, id| {
+            try w.print("const embed_{d} = @embedFile(\"embed_{d}\"); // {s}\n", .{ id, id, disk_path });
+        }
+    }
+
     if (cfg.isModular()) {
         for (official_plugins) |p| {
             if (cfg.isPluginEnabled(p.feature)) {
@@ -380,19 +581,49 @@ pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
             }
         }
         try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n");
-        var any_plugin = false;
+        var used_engine = false;
         for (official_plugins) |p| {
             if (cfg.isPluginEnabled(p.feature)) {
-                any_plugin = true;
+                used_engine = true;
                 try w.print("    if ({s}(engine) != 0) return error.PluginInitFailed;\n", .{p.init_symbol});
             }
         }
-        if (!any_plugin) {
+        for (assets) |asset| {
+            used_engine = true;
+            const id = disk_to_id.get(asset.disk_path).?;
+            try w.writeAll("    try engine.registerEmbedded(");
+            try writeZigStringLiteral(w, asset.key);
+            try w.print(", embed_{d}, ", .{id});
+            if (asset.final_url) |fu| {
+                try writeZigStringLiteral(w, fu);
+            } else {
+                try w.writeAll("null");
+            }
+            try w.writeAll(");\n");
+        }
+        if (!used_engine) {
             try w.writeAll("    _ = engine;\n");
         }
         try w.writeAll("}\n");
     } else {
-        try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n    _ = engine;\n}\n");
+        try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n");
+        if (assets.len == 0) {
+            try w.writeAll("    _ = engine;\n");
+        } else {
+            for (assets) |asset| {
+                const id = disk_to_id.get(asset.disk_path).?;
+                try w.writeAll("    try engine.registerEmbedded(");
+                try writeZigStringLiteral(w, asset.key);
+                try w.print(", embed_{d}, ", .{id});
+                if (asset.final_url) |fu| {
+                    try writeZigStringLiteral(w, fu);
+                } else {
+                    try w.writeAll("null");
+                }
+                try w.writeAll(");\n");
+            }
+        }
+        try w.writeAll("}\n");
     }
 
     return out.toOwnedSlice();
@@ -1316,11 +1547,44 @@ fn runBuild(
     defer gpa.free(sdk_zig_path);
     const config_zig_path = ".zig-cache/zrun_config.zig";
 
+    var embed_assets: std.ArrayList(EmbeddedAsset) = .empty;
+    defer {
+        for (embed_assets.items) |*a| a.deinit(gpa);
+        embed_assets.deinit(gpa);
+    }
+    if (cfg.embed.enabled) {
+        embed_assets = try collectEmbeddedAssets(gpa, io, cfg, stdout);
+    }
+
     // Emit per-project config.zig inside .zig-cache/ so global ~/.z-run/sdk/ stays read-only & shareable.
-    const config_src = try renderConfigZig(gpa, cfg);
+    const config_src = try renderConfigZigWithAssets(gpa, cfg, embed_assets.items);
     defer gpa.free(config_src);
     try std.Io.Dir.cwd().createDirPath(io, ".zig-cache");
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = config_zig_path, .data = config_src });
+
+    // Deduplicate embedded on-disk paths in the exact same order as `renderConfigZigWithAssets`
+    // so `embed_N` module flags match `@embedFile("embed_N")` 1-to-1.
+    var embed_dep_names: std.ArrayList([]u8) = .empty;
+    defer {
+        for (embed_dep_names.items) |s| gpa.free(s);
+        embed_dep_names.deinit(gpa);
+    }
+    var embed_mod_flags: std.ArrayList([]u8) = .empty;
+    defer {
+        for (embed_mod_flags.items) |s| gpa.free(s);
+        embed_mod_flags.deinit(gpa);
+    }
+    {
+        var seen_disks = std.StringHashMap(void).init(gpa);
+        defer seen_disks.deinit();
+        for (embed_assets.items) |asset| {
+            if (seen_disks.contains(asset.disk_path)) continue;
+            const id = embed_dep_names.items.len;
+            try seen_disks.put(asset.disk_path, {});
+            try embed_dep_names.append(gpa, try std.fmt.allocPrint(gpa, "embed_{d}", .{id}));
+            try embed_mod_flags.append(gpa, try std.fmt.allocPrint(gpa, "-Membed_{d}={s}", .{ id, asset.disk_path }));
+        }
+    }
 
     const opt_flag = try std.fmt.allocPrint(gpa, "-O{s}", .{cfg.optimize});
     defer gpa.free(opt_flag);
@@ -1486,8 +1750,14 @@ fn runBuild(
             "--dep",    "zrun_config",
             mroot_flag, msdk_flag,
             "--dep",    "zrun_sdk",
-            mcfg_flag,
         });
+        for (embed_dep_names.items) |dep_name| {
+            try argv.appendSlice(gpa, &.{ "--dep", dep_name });
+        }
+        try argv.append(gpa, mcfg_flag);
+        for (embed_mod_flags.items) |m_flag| {
+            try argv.append(gpa, m_flag);
+        }
         if (is_dynamic) {
             try argv.append(gpa, engine_dyn_flag);
         } else {
@@ -1988,6 +2258,426 @@ fn readModuleWithFallback(gpa: Allocator, io: Io, path: []const u8) ?[]u8 {
         } else |_| {}
     }
     return null;
+}
+
+fn isScriptExt(path: []const u8) bool {
+    const ext = fileExtensionNoDot(path);
+    return std.ascii.eqlIgnoreCase(ext, "js") or
+        std.ascii.eqlIgnoreCase(ext, "mjs") or
+        std.ascii.eqlIgnoreCase(ext, "cjs") or
+        std.ascii.eqlIgnoreCase(ext, "ts") or
+        std.ascii.eqlIgnoreCase(ext, "mts");
+}
+
+fn fileExtensionNoDot(path: []const u8) []const u8 {
+    const base = std.fs.path.basename(path);
+    const dot = std.mem.lastIndexOfScalar(u8, base, '.') orelse return "";
+    if (dot == 0 or dot + 1 >= base.len) return "";
+    return base[dot + 1 ..];
+}
+
+fn trimDotExt(ext: []const u8) []const u8 {
+    return std.mem.trimStart(u8, ext, ".");
+}
+
+fn extInList(ext: []const u8, list: []const []const u8) bool {
+    if (ext.len == 0) return false;
+    for (list) |item| {
+        const norm = trimDotExt(item);
+        if (norm.len > 0 and std.ascii.eqlIgnoreCase(ext, norm)) return true;
+    }
+    return false;
+}
+
+fn hasDotDotSegment(path: []const u8) bool {
+    var it = std.mem.splitAny(u8, path, "/\\");
+    while (it.next()) |seg| {
+        if (std.mem.eql(u8, seg, "..")) return true;
+    }
+    return false;
+}
+
+fn isHardExcludedDir(name: []const u8, out_dir: []const u8) bool {
+    const hard_dirs = [_][]const u8{
+        ".git", ".zig-cache", "zig-out", "bin", "node_modules", ".zrun-cache",
+    };
+    for (hard_dirs) |d| {
+        if (std.mem.eql(u8, name, d)) return true;
+    }
+    const norm_out = std.mem.trim(u8, out_dir, "./\\");
+    if (norm_out.len > 0 and std.mem.eql(u8, name, norm_out)) return true;
+    return false;
+}
+
+fn stripLeadingDotSlash(s: []const u8) []const u8 {
+    var cur = s;
+    while (std.mem.startsWith(u8, cur, "./")) {
+        cur = cur[2..];
+    }
+    return cur;
+}
+
+fn isHardExcludedFile(rel_path: []const u8, entry_zig: []const u8) bool {
+    if (std.mem.eql(u8, rel_path, "zrun.toml") or
+        std.mem.eql(u8, rel_path, "main.zig") or
+        std.mem.eql(u8, rel_path, ".gitignore"))
+    {
+        return true;
+    }
+    const norm_entry = stripLeadingDotSlash(entry_zig);
+    if (norm_entry.len > 0 and std.mem.eql(u8, rel_path, norm_entry)) return true;
+    return false;
+}
+
+/// Glob matcher supporting `*` (single segment), `**` (cross-segment), and `?`.
+pub fn globMatch(pattern: []const u8, path: []const u8) bool {
+    const norm_pat = stripLeadingDotSlash(pattern);
+    const norm_path = stripLeadingDotSlash(path);
+    return globMatchInner(norm_pat, norm_path);
+}
+
+fn globMatchInner(pat: []const u8, s: []const u8) bool {
+    if (pat.len == 0) return s.len == 0;
+
+    if (pat.len >= 2 and pat[0] == '*' and pat[1] == '*') {
+        // Skip consecutive `*` and optional following `/`.
+        var next_pat = pat[2..];
+        while (next_pat.len > 0 and next_pat[0] == '*') next_pat = next_pat[1..];
+        if (next_pat.len > 0 and next_pat[0] == '/') next_pat = next_pat[1..];
+        if (next_pat.len == 0) return true;
+        // Try matching at every position in `s`.
+        var i: usize = 0;
+        while (i <= s.len) : (i += 1) {
+            if (globMatchInner(next_pat, s[i..])) return true;
+        }
+        return false;
+    }
+
+    if (pat[0] == '*') {
+        const next_pat = pat[1..];
+        var i: usize = 0;
+        while (i <= s.len) : (i += 1) {
+            if (i > 0 and s[i - 1] == '/') break;
+            if (globMatchInner(next_pat, s[i..])) return true;
+        }
+        return false;
+    }
+
+    if (s.len == 0) return false;
+    if (pat[0] == '?' and s[0] != '/') {
+        return globMatchInner(pat[1..], s[1..]);
+    }
+    if (pat[0] == s[0]) {
+        return globMatchInner(pat[1..], s[1..]);
+    }
+    return false;
+}
+
+fn pathExcluded(rel_path: []const u8, exclude_paths: []const []const u8) bool {
+    for (exclude_paths) |pat| {
+        if (pat.len == 0) continue;
+        if (globMatch(pat, rel_path)) return true;
+        // If user passed a directory prefix like "assets/videos", also exclude children.
+        const trimmed = std.mem.trim(u8, pat, "./");
+        if (trimmed.len > 0 and std.mem.startsWith(u8, rel_path, trimmed) and
+            rel_path.len > trimmed.len and rel_path[trimmed.len] == '/')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+const EmbedWalkCtx = struct {
+    gpa: Allocator,
+    io: Io,
+    cfg: SdkConfig,
+    extensions: []const []const u8,
+    exclude_extensions: []const []const u8,
+    exclude_paths: []const []const u8,
+    max_bytes: u64,
+    seen_keys: *std.StringHashMap(void),
+    assets: *std.ArrayList(EmbeddedAsset),
+    stdout: *std.Io.Writer,
+};
+
+fn walkEmbedDir(wctx: *EmbedWalkCtx, rel_dir: []const u8, depth: usize) !void {
+    if (depth > 32) return;
+    const cwd = std.Io.Dir.cwd();
+    var dir = if (rel_dir.len == 0 or std.mem.eql(u8, rel_dir, "."))
+        cwd.openDir(wctx.io, ".", .{ .iterate = true }) catch return
+    else
+        cwd.openDir(wctx.io, rel_dir, .{ .iterate = true }) catch return;
+    defer dir.close(wctx.io);
+
+    // Collect entry names and sort for deterministic builds.
+    var names: std.ArrayList([]u8) = .empty;
+    defer {
+        for (names.items) |n| wctx.gpa.free(n);
+        names.deinit(wctx.gpa);
+    }
+
+    var it = dir.iterate();
+    while (it.next(wctx.io) catch null) |entry| {
+        try names.append(wctx.gpa, try wctx.gpa.dupe(u8, entry.name));
+    }
+    std.mem.sort([]u8, names.items, {}, struct {
+        fn lessThan(_: void, a: []u8, b: []u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.lessThan);
+
+    for (names.items) |name| {
+        const st = dir.statFile(wctx.io, name, .{ .follow_symlinks = false }) catch continue;
+        if (st.kind == .sym_link) continue;
+
+        const child_rel = if (rel_dir.len == 0 or std.mem.eql(u8, rel_dir, "."))
+            try wctx.gpa.dupe(u8, name)
+        else
+            try std.fmt.allocPrint(wctx.gpa, "{s}/{s}", .{ rel_dir, name });
+        defer wctx.gpa.free(child_rel);
+
+        if (st.kind == .directory) {
+            if (isHardExcludedDir(name, wctx.cfg.out_dir)) continue;
+            if (pathExcluded(child_rel, wctx.exclude_paths)) continue;
+            try walkEmbedDir(wctx, child_rel, depth + 1);
+            continue;
+        }
+        if (st.kind != .file) continue;
+
+        if (isHardExcludedFile(child_rel, wctx.cfg.entry)) continue;
+        if (pathExcluded(child_rel, wctx.exclude_paths)) continue;
+
+        const ext = fileExtensionNoDot(child_rel);
+        if (extInList(ext, wctx.exclude_extensions)) continue;
+        if (!extInList(ext, wctx.extensions)) continue;
+
+        if (wctx.max_bytes > 0 and st.size > wctx.max_bytes) {
+            try wctx.stdout.print("  skip embed '{s}' ({d} bytes > max_file_mb={d})\n", .{
+                child_rel, st.size, wctx.cfg.embed.max_file_mb,
+            });
+            continue;
+        }
+
+        if (wctx.seen_keys.contains(child_rel)) continue;
+        try wctx.seen_keys.put(try wctx.gpa.dupe(u8, child_rel), {});
+        try wctx.assets.append(wctx.gpa, .{
+            .key = try wctx.gpa.dupe(u8, child_rel),
+            .disk_path = try wctx.gpa.dupe(u8, child_rel),
+            .final_url = null,
+            .size = @intCast(st.size),
+            .is_remote = false,
+        });
+    }
+}
+
+pub fn collectEmbeddedAssets(
+    gpa: Allocator,
+    io: Io,
+    cfg: SdkConfig,
+    stdout: *std.Io.Writer,
+) !std.ArrayList(EmbeddedAsset) {
+    var assets: std.ArrayList(EmbeddedAsset) = .empty;
+    errdefer {
+        for (assets.items) |*a| a.deinit(gpa);
+        assets.deinit(gpa);
+    }
+
+    var seen_keys = std.StringHashMap(void).init(gpa);
+    defer {
+        var it = seen_keys.keyIterator();
+        while (it.next()) |k| gpa.free(k.*);
+        seen_keys.deinit();
+    }
+
+    var parsed_inc = try parseTomlStringArray(gpa, cfg.embed.include_raw);
+    defer parsed_inc.deinit(gpa);
+    const default_inc = [_][]const u8{"."};
+    const includes: []const []const u8 = if (parsed_inc.items.len > 0) parsed_inc.items else &default_inc;
+
+    var parsed_ext = try parseTomlStringArray(gpa, cfg.embed.extensions_raw);
+    defer parsed_ext.deinit(gpa);
+    const extensions: []const []const u8 = if (parsed_ext.items.len > 0) parsed_ext.items else &default_embed_extensions;
+
+    var parsed_exc_ext = try parseTomlStringArray(gpa, cfg.embed.exclude_extensions_raw);
+    defer parsed_exc_ext.deinit(gpa);
+
+    var parsed_exc_paths = try parseTomlStringArray(gpa, cfg.embed.exclude_paths_raw);
+    defer parsed_exc_paths.deinit(gpa);
+
+    const max_bytes: u64 = cfg.embed.max_file_mb * 1024 * 1024;
+    const cwd = std.Io.Dir.cwd();
+
+    // 1. Always embed the entry script (`app.js` / `app.ts`) first.
+    const norm_script = stripLeadingDotSlash(cfg.script);
+    if (norm_script.len > 0 and !hasDotDotSegment(norm_script)) {
+        if (cwd.statFile(io, norm_script, .{ .follow_symlinks = false })) |st| {
+            if (st.kind == .file) {
+                try seen_keys.put(try gpa.dupe(u8, norm_script), {});
+                try assets.append(gpa, .{
+                    .key = try gpa.dupe(u8, norm_script),
+                    .disk_path = try gpa.dupe(u8, norm_script),
+                    .final_url = null,
+                    .size = @intCast(st.size),
+                    .is_remote = false,
+                });
+            }
+        } else |_| {}
+    }
+
+    // 2. Walk configured `include` paths applying exclusions & extension allowlist.
+    var wctx = EmbedWalkCtx{
+        .gpa = gpa,
+        .io = io,
+        .cfg = cfg,
+        .extensions = extensions,
+        .exclude_extensions = parsed_exc_ext.items,
+        .exclude_paths = parsed_exc_paths.items,
+        .max_bytes = max_bytes,
+        .seen_keys = &seen_keys,
+        .assets = &assets,
+        .stdout = stdout,
+    };
+
+    for (includes) |raw_inc| {
+        if (raw_inc.len == 0 or hasDotDotSegment(raw_inc)) continue;
+        const inc = stripLeadingDotSlash(raw_inc);
+        if (inc.len == 0 or std.mem.eql(u8, raw_inc, ".")) {
+            try walkEmbedDir(&wctx, "", 0);
+            continue;
+        }
+        const st = cwd.statFile(io, inc, .{ .follow_symlinks = false }) catch continue;
+        if (st.kind == .directory) {
+            if (!pathExcluded(inc, parsed_exc_paths.items)) {
+                try walkEmbedDir(&wctx, inc, 0);
+            }
+        } else if (st.kind == .file) {
+            if (isHardExcludedFile(inc, cfg.entry)) continue;
+            if (pathExcluded(inc, parsed_exc_paths.items)) continue;
+            const ext = fileExtensionNoDot(inc);
+            if (extInList(ext, parsed_exc_ext.items)) continue;
+            if (max_bytes > 0 and st.size > max_bytes) continue;
+            if (!seen_keys.contains(inc)) {
+                try seen_keys.put(try gpa.dupe(u8, inc), {});
+                try assets.append(gpa, .{
+                    .key = try gpa.dupe(u8, inc),
+                    .disk_path = try gpa.dupe(u8, inc),
+                    .final_url = null,
+                    .size = @intCast(st.size),
+                    .is_remote = false,
+                });
+            }
+        }
+    }
+
+    // 3. Crawl remote `import ... from "https://..."` modules & transitive CDN sub-imports.
+    if (cfg.embed.urls) {
+        var url_visited = std.StringHashMap(void).init(gpa);
+        defer {
+            var it = url_visited.keyIterator();
+            while (it.next()) |k| gpa.free(k.*);
+            url_visited.deinit();
+        }
+
+        var url_queue: std.ArrayList([]u8) = .empty;
+        defer {
+            for (url_queue.items) |u| gpa.free(u);
+            url_queue.deinit(gpa);
+        }
+
+        // Seed URL queue by scanning all embedded JS/TS local files.
+        const local_count = assets.items.len;
+        for (assets.items[0..local_count]) |asset| {
+            if (!isScriptExt(asset.disk_path)) continue;
+            const src = cwd.readFileAlloc(io, asset.disk_path, gpa, .limited(32 * 1024 * 1024)) catch continue;
+            defer gpa.free(src);
+
+            var dummy: DetectedFeatures = .{};
+            var imports: std.ArrayList([]u8) = .empty;
+            defer {
+                for (imports.items) |imp| gpa.free(imp);
+                imports.deinit(gpa);
+            }
+            try scanJsSource(gpa, src, &dummy, &imports);
+            for (imports.items) |imp| {
+                if (url_cache.isHttpUrl(imp) and !url_visited.contains(imp)) {
+                    try url_queue.append(gpa, try gpa.dupe(u8, imp));
+                }
+            }
+        }
+
+        var qi: usize = 0;
+        while (qi < url_queue.items.len) : (qi += 1) {
+            const req_url = url_queue.items[qi];
+            if (url_visited.contains(req_url)) continue;
+            try url_visited.put(try gpa.dupe(u8, req_url), {});
+
+            const fetched = url_cache.fetchOrReadCached(io, gpa, req_url, ".zrun-cache") catch |err| {
+                try stdout.print("  warn: cannot embed remote URL '{s}' ({s})\n", .{ req_url, @errorName(err) });
+                continue;
+            };
+            defer gpa.free(fetched.source);
+            defer gpa.free(fetched.final_url);
+            defer gpa.free(fetched.cache_path);
+
+            const norm_cache = stripLeadingDotSlash(fetched.cache_path);
+            if (!seen_keys.contains(req_url)) {
+                try seen_keys.put(try gpa.dupe(u8, req_url), {});
+                try assets.append(gpa, .{
+                    .key = try gpa.dupe(u8, req_url),
+                    .disk_path = try gpa.dupe(u8, norm_cache),
+                    .final_url = try gpa.dupe(u8, fetched.final_url),
+                    .size = fetched.source.len,
+                    .is_remote = true,
+                });
+            }
+            // Also register final_url alias (shares the same @embedFile slice).
+            if (!std.mem.eql(u8, fetched.final_url, req_url) and !seen_keys.contains(fetched.final_url)) {
+                try seen_keys.put(try gpa.dupe(u8, fetched.final_url), {});
+                try assets.append(gpa, .{
+                    .key = try gpa.dupe(u8, fetched.final_url),
+                    .disk_path = try gpa.dupe(u8, norm_cache),
+                    .final_url = try gpa.dupe(u8, fetched.final_url),
+                    .size = 0,
+                    .is_remote = true,
+                });
+            }
+
+            // Crawl transitive sub-imports inside the remote module.
+            var dummy: DetectedFeatures = .{};
+            var imports: std.ArrayList([]u8) = .empty;
+            defer {
+                for (imports.items) |imp| gpa.free(imp);
+                imports.deinit(gpa);
+            }
+            try scanJsSource(gpa, fetched.source, &dummy, &imports);
+            for (imports.items) |imp| {
+                const next_url = (try url_cache.resolveUrl(gpa, fetched.final_url, imp)) orelse continue;
+                defer gpa.free(next_url);
+                if (!url_visited.contains(next_url)) {
+                    try url_queue.append(gpa, try gpa.dupe(u8, next_url));
+                }
+            }
+        }
+    }
+
+    var local_n: usize = 0;
+    var remote_n: usize = 0;
+    var total_bytes: usize = 0;
+    for (assets.items) |a| {
+        if (a.is_remote) {
+            if (a.size > 0) remote_n += 1;
+        } else {
+            local_n += 1;
+        }
+        total_bytes += a.size;
+    }
+    try stdout.print("==> Embedding {d} local file(s) + {d} remote URL(s) ({d} KiB)\n", .{
+        local_n, remote_n, (total_bytes + 1023) / 1024,
+    });
+    try stdout.flush();
+
+    return assets;
 }
 
 fn scanProjectUsage(

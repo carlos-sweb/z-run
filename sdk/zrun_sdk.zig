@@ -56,6 +56,15 @@ extern fn zrun_set_engine_mode(engine: *Engine, mode: u8) callconv(.c) void;
 extern fn zrun_set_disasm(engine: *Engine, enabled: bool) callconv(.c) void;
 extern fn zrun_set_console_colors(engine: *Engine, stdout_color: bool, stderr_color: bool) callconv(.c) void;
 extern fn zrun_set_ts_options(engine: *Engine, force_ts: bool, strip_only: bool) callconv(.c) void;
+extern fn zrun_register_embedded(
+    engine: *Engine,
+    key_ptr: ?[*]const u8,
+    key_len: usize,
+    data_ptr: ?[*]const u8,
+    data_len: usize,
+    final_url_ptr: ?[*]const u8,
+    final_url_len: usize,
+) callconv(.c) c_int;
 extern fn zrun_eval_preload(engine: *Engine, path_ptr: [*]const u8, path_len: usize) callconv(.c) c_int;
 extern fn zrun_eval_ex(engine: *Engine, code_ptr: [*]const u8, code_len: usize, flags: u32) callconv(.c) c_int;
 extern fn zrun_eval(engine: *Engine, code_ptr: [*]const u8, code_len: usize, is_ts: bool) callconv(.c) c_int;
@@ -272,6 +281,20 @@ pub const Engine = opaque {
 
     pub fn setTsOptions(self: *Engine, force_ts: bool, strip_only: bool) void {
         zrun_set_ts_options(self, force_ts, strip_only);
+    }
+
+    pub fn registerEmbedded(
+        self: *Engine,
+        key: []const u8,
+        bytes: []const u8,
+        final_url: ?[]const u8,
+    ) error{EmbedFailed}!void {
+        const fu_ptr: ?[*]const u8 = if (final_url) |fu| if (fu.len > 0) fu.ptr else null else null;
+        const fu_len: usize = if (final_url) |fu| fu.len else 0;
+        const data_ptr: ?[*]const u8 = if (bytes.len > 0) bytes.ptr else null;
+        if (zrun_register_embedded(self, key.ptr, key.len, data_ptr, bytes.len, fu_ptr, fu_len) != 0) {
+            return error.EmbedFailed;
+        }
     }
 
     pub fn defineFn(self: *Engine, name: []const u8, arity: u16, fn_ptr: NativeFn, user_ctx: ?*anyopaque) error{RegisterFailed}!void {

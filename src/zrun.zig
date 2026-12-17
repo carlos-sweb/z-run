@@ -13,8 +13,11 @@ pub const sdk_cmd = @import("sdk_cmd.zig");
 pub const cli_args = @import("cli_args.zig");
 pub const ts_strip = @import("ts_strip.zig");
 pub const url_cache = @import("url_cache.zig");
+pub const embed_vfs = @import("embed_vfs.zig");
+pub const EmbedVfs = embed_vfs.EmbedVfs;
 
 pub const install = os_globals.install;
+pub const installWithVfs = os_globals.installWithVfs;
 pub const RunCtx = os_globals.RunCtx;
 pub const LoaderCtx = module_loader.LoaderCtx;
 pub const loader = module_loader.loader;
@@ -209,4 +212,5 @@ test {
     _ = @import("args_globals.zig");
     _ = @import("ts_strip.zig");
     _ = @import("url_cache.zig");
+    _ = @import("embed_vfs.zig");
 }

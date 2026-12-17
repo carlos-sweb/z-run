@@ -10,12 +10,14 @@ const zinterpreter = @import("zinterpreter");
 const zvalue = @import("zvalue");
 const JSValue = zvalue.JSValue;
 const Interpreter = zinterpreter.Interpreter;
+const EmbedVfs = @import("embed_vfs.zig").EmbedVfs;
 
 /// Shared ctx for every `os.*` native. Arena-allocated by `install`, so
 /// its address is stable for the interpreter's lifetime.
 pub const RunCtx = struct {
     interp: *Interpreter,
     io: std.Io,
+    vfs: ?*const EmbedVfs = null,
 };
 
 /// Refuse to slurp files past this size rather than OOM (matches the
@@ -26,14 +28,20 @@ const max_file_bytes: std.Io.Limit = .limited(256 * 1024 * 1024);
 /// `args` (script arguments as an array of strings), `exit(code)`.
 /// Call before the first `run()`.
 pub fn install(interp: *Interpreter, io: std.Io, args: []const []const u8) !void {
+    return installWithVfs(interp, io, args, null);
+}
+
+pub fn installWithVfs(interp: *Interpreter, io: std.Io, args: []const []const u8, vfs: ?*const EmbedVfs) !void {
     interp.host_io = io;
     const arena = interp.arena_state.allocator();
 
     const ctx = try arena.create(RunCtx);
-    ctx.* = .{ .interp = interp, .io = io };
+    ctx.* = .{ .interp = interp, .io = io, .vfs = vfs };
 
     var os_obj = try JSValue.newObject(arena);
     try os_obj.asObject().value.set("readFile", try native(arena, ctx, "readFile", osReadFile));
+    try os_obj.asObject().value.set("readFileBytes", try native(arena, ctx, "readFileBytes", osReadFileBytes));
+    try os_obj.asObject().value.set("embeddedFiles", try native(arena, ctx, "embeddedFiles", osEmbeddedFiles));
     try os_obj.asObject().value.set("writeFile", try native(arena, ctx, "writeFile", osWriteFile));
     try os_obj.asObject().value.set("which", try native(arena, ctx, "which", osWhich));
     try os_obj.asObject().value.set("exit", try native(arena, ctx, "exit", osExit));
@@ -73,6 +81,11 @@ fn osReadFile(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: 
     _ = this_value;
     const rc = runCtx(ctx);
     const path = try requireString(rc, arg(args, 0), "path");
+    if (rc.vfs) |vfs| {
+        if (vfs.get(path)) |entry| {
+            return rc.interp.gcNewString(entry.bytes);
+        }
+    }
     const bytes = std.Io.Dir.cwd().readFileAlloc(rc.io, path, allocator, max_file_bytes) catch |err| {
         // Node-flavored message ("ENOENT: no such file or directory,
         // open 'x'") built from the Zig error name -- catchable in JS.
@@ -84,6 +97,46 @@ fn osReadFile(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: 
     // comment): an untracked value is invisible to freeAllGcNodes() and
     // leaks unless the script's own refcounting happens to free it.
     return rc.interp.gcNewString(bytes);
+}
+
+fn osReadFileBytes(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []const JSValue) anyerror!JSValue {
+    _ = this_value;
+    const rc = runCtx(ctx);
+    const path = try requireString(rc, arg(args, 0), "path");
+    if (rc.vfs) |vfs| {
+        if (vfs.get(path)) |entry| {
+            return makeUint8Array(rc.interp, entry.bytes);
+        }
+    }
+    const bytes = std.Io.Dir.cwd().readFileAlloc(rc.io, path, allocator, max_file_bytes) catch |err| {
+        return rc.interp.throwError(.generic, "{s}: cannot read file, open '{s}'", .{ @errorName(err), path });
+    };
+    defer allocator.free(bytes);
+    return makeUint8Array(rc.interp, bytes);
+}
+
+fn makeUint8Array(interp: *Interpreter, data: []const u8) anyerror!JSValue {
+    const buf_val = try interp.gcNewArrayBuffer(data.len);
+    errdefer buf_val.deinit();
+    if (data.len > 0) {
+        @memcpy(buf_val.asArrayBuffer().value.bytes[0..data.len], data);
+    }
+    return interp.gcNewTypedArray(buf_val, 0, data.len, .u8);
+}
+
+fn osEmbeddedFiles(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []const JSValue) anyerror!JSValue {
+    _ = allocator;
+    _ = this_value;
+    _ = args;
+    const rc = runCtx(ctx);
+    var arr = try rc.interp.gcNewArray();
+    if (rc.vfs) |vfs| {
+        for (vfs.listKeys()) |k| {
+            const s = try rc.interp.gcNewString(k);
+            _ = try arr.asArray().value.push(s);
+        }
+    }
+    return arr;
 }
 
 fn osWriteFile(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []const JSValue) anyerror!JSValue {

@@ -73,6 +73,7 @@ pub const ZRunEngine = struct {
     ts_strip_only: bool,
     callbacks: std.ArrayListUnmanaged(*CallbackEntry),
     externals: std.ArrayListUnmanaged(ExternalEntry),
+    vfs: zrun.EmbedVfs,
 };
 
 pub export fn zrun_abi_version() callconv(.c) u32 {
@@ -159,6 +160,8 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     engine.ts_strip_only = false;
     engine.callbacks = .empty;
     engine.externals = .empty;
+    engine.vfs = .empty;
+    errdefer engine.vfs.deinit(gpa);
 
     engine.interp = Interpreter.init(gpa, &engine.stdout_writer.interface) catch return null;
     errdefer engine.interp.deinit();
@@ -168,7 +171,7 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     engine.interp.console_error_color = std.Io.File.stderr().isTty(io) catch false;
 
     if ((features & ZRUN_FEAT_OS) != 0) {
-        zrun.install(&engine.interp, io, &.{}) catch return null;
+        zrun.installWithVfs(&engine.interp, io, &.{}, &engine.vfs) catch return null;
         if ((features & ZRUN_FEAT_CRYPTO) != 0) {
             zrun.installCrypto(&engine.interp, io) catch return null;
         }
@@ -201,6 +204,7 @@ pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
         }
     }
     engine.externals.deinit(gpa);
+    engine.vfs.deinit(gpa);
     engine.interp.deinit();
     for (engine.callbacks.items) |entry| gpa.destroy(entry);
     engine.callbacks.deinit(gpa);
@@ -245,6 +249,30 @@ pub export fn zrun_set_console_colors(engine: *ZRunEngine, stdout_color: bool, s
 pub export fn zrun_set_ts_options(engine: *ZRunEngine, force_ts: bool, strip_only: bool) callconv(.c) void {
     engine.force_ts = force_ts;
     engine.ts_strip_only = strip_only;
+}
+
+/// Registers an embedded static byte slice (e.g. from Zig `@embedFile`) in the
+/// engine's in-memory VFS under `key` (local project-relative path or HTTP(S) URL).
+/// `data_ptr` must outlive the engine (`.rodata` static lifetime).
+pub export fn zrun_register_embedded(
+    engine: *ZRunEngine,
+    key_ptr: ?[*]const u8,
+    key_len: usize,
+    data_ptr: ?[*]const u8,
+    data_len: usize,
+    final_url_ptr: ?[*]const u8,
+    final_url_len: usize,
+) callconv(.c) c_int {
+    if (key_len == 0 or key_ptr == null) return 1;
+    if (data_len > 0 and data_ptr == null) return 1;
+    if (final_url_len > 0 and final_url_ptr == null) return 1;
+
+    const key = key_ptr.?[0..key_len];
+    const data: []const u8 = if (data_len == 0) &.{} else data_ptr.?[0..data_len];
+    const final_url: ?[]const u8 = if (final_url_len == 0) null else final_url_ptr.?[0..final_url_len];
+
+    engine.vfs.put(engine.gpa, key, data, final_url) catch return 1;
+    return 0;
 }
 
 pub export fn zrun_eval_preload(
@@ -362,13 +390,21 @@ pub export fn zrun_eval_file_ex(
     const io = engine.io_threaded.io();
     const arena = engine.interp.arena_state.allocator();
 
-    const script_source = std.Io.Dir.cwd().readFileAlloc(io, path, arena, max_script_bytes) catch |err| {
-        _ = engine.stderr_writer.interface.print("z-run: {t}: cannot open '{s}'\n", .{ err, path }) catch {};
-        _ = engine.stderr_writer.interface.flush() catch {};
-        return 1;
-    };
+    const script_source = if (engine.vfs.get(path)) |entry|
+        entry.bytes
+    else
+        std.Io.Dir.cwd().readFileAlloc(io, path, arena, max_script_bytes) catch |err| {
+            _ = engine.stderr_writer.interface.print("z-run: {t}: cannot open '{s}'\n", .{ err, path }) catch {};
+            _ = engine.stderr_writer.interface.flush() catch {};
+            return 1;
+        };
 
-    var loader_ctx = zrun.LoaderCtx{ .io = io, .force_ts = force_ts, .ts_strip_only = strip_only };
+    var loader_ctx = zrun.LoaderCtx{
+        .io = io,
+        .force_ts = force_ts,
+        .ts_strip_only = strip_only,
+        .vfs = &engine.vfs,
+    };
     engine.interp.setModuleLoader(zrun.loader(&loader_ctx));
 
     const exec_res = if (force_module)

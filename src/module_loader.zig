@@ -16,12 +16,14 @@ const build_options = @import("build_options");
 const zinterpreter = @import("zinterpreter");
 const ts_strip = @import("ts_strip.zig");
 const url_cache = @import("url_cache.zig");
+const embed_vfs = @import("embed_vfs.zig");
 
 pub const LoaderCtx = struct {
     io: std.Io,
     force_ts: bool = false,
     ts_strip_only: bool = false,
     cache_dir: ?[]const u8 = null,
+    vfs: ?*const embed_vfs.EmbedVfs = null,
     last_ts_diag: ts_strip.Diagnostic = .{},
     last_ts_path: ?[]const u8 = null,
     last_ts_err: ?ts_strip.Error = null,
@@ -40,6 +42,22 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
     // sub-imports inside a remote module). Cached in `.zrun-cache/` (SDK projects)
     // or `~/.z-run/cache/` (generic CLI).
     if (try url_cache.resolveUrl(arena, referrer, specifier)) |target_url| {
+        if (lc.vfs) |vfs| {
+            if (vfs.get(target_url)) |entry| {
+                const eff_url = entry.final_url orelse target_url;
+                var ts_diag: ts_strip.Diagnostic = .{};
+                const source = ts_strip.maybeStripWithOptions(arena, eff_url, entry.bytes, .{
+                    .force_ts = lc.force_ts and referrer == null,
+                    .strip_only = lc.ts_strip_only,
+                }, &ts_diag) catch |err| {
+                    lc.last_ts_diag = ts_diag;
+                    lc.last_ts_path = eff_url;
+                    lc.last_ts_err = err;
+                    return err;
+                };
+                return .{ .path = try arena.dupe(u8, eff_url), .source = source };
+            }
+        }
         const fetched = url_cache.fetchOrReadCached(lc.io, arena, target_url, lc.cache_dir) catch return null;
         var ts_diag: ts_strip.Diagnostic = .{};
         const source = ts_strip.maybeStripWithOptions(arena, fetched.cache_path, fetched.source, .{
@@ -66,23 +84,31 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
         break :blk try std.fs.path.resolve(arena, &.{ base, specifier });
     };
 
-    const raw_source = std.Io.Dir.cwd().readFileAlloc(lc.io, resolved, arena, max_module_bytes) catch blk: {
-        // 1. Standard TypeScript ESM convention: `import ... from './foo.js'` inside a `.ts` file
-        //    resolves to `./foo.ts` if `./foo.js` does not exist on disk.
-        if (comptime build_options.enable_ts) {
-            if (try tryTsFallback(arena, resolved, referrer)) |alt_path| {
-                if (std.Io.Dir.cwd().readFileAlloc(lc.io, alt_path, arena, max_module_bytes)) |alt_src| {
-                    resolved = alt_path;
-                    break :blk alt_src;
-                } else |_| {}
+    const raw_source = blk_src: {
+        if (lc.vfs) |vfs| {
+            if (try resolveFromVfs(arena, vfs, resolved, referrer)) |hit| {
+                resolved = hit.path;
+                break :blk_src hit.bytes;
             }
         }
-        // 2. Extensionless file or directory index resolution (`./foo` -> `./foo.ts` / `./foo/index.ts`).
-        if (try tryExtensionlessFallback(lc.io, arena, resolved)) |found| {
-            resolved = found.path;
-            break :blk found.source;
-        }
-        return null;
+        break :blk_src std.Io.Dir.cwd().readFileAlloc(lc.io, resolved, arena, max_module_bytes) catch blk: {
+            // 1. Standard TypeScript ESM convention: `import ... from './foo.js'` inside a `.ts` file
+            //    resolves to `./foo.ts` if `./foo.js` does not exist on disk.
+            if (comptime build_options.enable_ts) {
+                if (try tryTsFallback(arena, resolved, referrer)) |alt_path| {
+                    if (std.Io.Dir.cwd().readFileAlloc(lc.io, alt_path, arena, max_module_bytes)) |alt_src| {
+                        resolved = alt_path;
+                        break :blk alt_src;
+                    } else |_| {}
+                }
+            }
+            // 2. Extensionless file or directory index resolution (`./foo` -> `./foo.ts` / `./foo/index.ts`).
+            if (try tryExtensionlessFallback(lc.io, arena, resolved)) |found| {
+                resolved = found.path;
+                break :blk found.source;
+            }
+            return null;
+        };
     };
 
     var ts_diag: ts_strip.Diagnostic = .{};
@@ -96,6 +122,41 @@ fn load(ctx: *anyopaque, arena: Allocator, specifier: []const u8, referrer: ?[]c
         return err;
     };
     return .{ .path = resolved, .source = source };
+}
+
+const VfsHit = struct {
+    path: []u8,
+    bytes: []const u8,
+};
+
+fn resolveFromVfs(
+    arena: Allocator,
+    vfs: *const embed_vfs.EmbedVfs,
+    resolved: []u8,
+    referrer: ?[]const u8,
+) !?VfsHit {
+    if (vfs.get(resolved)) |entry| {
+        return .{ .path = resolved, .bytes = entry.bytes };
+    }
+    if (comptime build_options.enable_ts) {
+        if (try tryTsFallback(arena, resolved, referrer)) |alt_path| {
+            if (vfs.get(alt_path)) |entry| {
+                return .{ .path = alt_path, .bytes = entry.bytes };
+            }
+        }
+    }
+    const suffixes = if (comptime build_options.enable_ts)
+        [_][]const u8{ ".ts", ".mts", ".js", ".mjs", "/index.ts", "/index.mts", "/index.js", "/index.mjs" }
+    else
+        [_][]const u8{ ".js", ".mjs", "/index.js", "/index.mjs" };
+
+    for (suffixes) |suffix| {
+        const candidate = try std.fmt.allocPrint(arena, "{s}{s}", .{ resolved, suffix });
+        if (vfs.get(candidate)) |entry| {
+            return .{ .path = candidate, .bytes = entry.bytes };
+        }
+    }
+    return null;
 }
 
 fn tryTsFallback(arena: Allocator, resolved: []const u8, referrer: ?[]const u8) !?[]u8 {

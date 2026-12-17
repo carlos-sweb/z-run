@@ -302,3 +302,95 @@ test "scanJsSource collects remote HTTPS ESM imports and url_cache resolves CDN 
     defer gpa.free(fname);
     try testing.expect(std.mem.endsWith(u8, fname, ".mjs"));
 }
+
+test "parseToml reads [embed] single-line and multi-line arrays" {
+    const gpa = testing.allocator;
+    const sample =
+        \\[app]
+        \\name = "embedded-demo"
+        \\script = "app.js"
+        \\
+        \\[embed]
+        \\enabled = true
+        \\urls = true
+        \\max_file_mb = 5
+        \\include = [".", "assets"]
+        \\extensions = [
+        \\  "js", "json", "csv", "yaml", # data files
+        \\  "png", "jpg"
+        \\]
+        \\exclude_extensions = ["mp4", "mkv"]
+        \\exclude_paths = ["assets/videos/**", "secrets.json"]
+        \\
+    ;
+    const cfg = try sdk_cmd.parseToml(sample);
+    try testing.expect(cfg.embed.enabled);
+    try testing.expect(cfg.embed.urls);
+    try testing.expectEqual(@as(u64, 5), cfg.embed.max_file_mb);
+
+    var inc = try sdk_cmd.parseTomlStringArray(gpa, cfg.embed.include_raw);
+    defer inc.deinit(gpa);
+    try testing.expectEqual(@as(usize, 2), inc.items.len);
+    try testing.expectEqualStrings(".", inc.items[0]);
+    try testing.expectEqualStrings("assets", inc.items[1]);
+
+    var exts = try sdk_cmd.parseTomlStringArray(gpa, cfg.embed.extensions_raw);
+    defer exts.deinit(gpa);
+    try testing.expectEqual(@as(usize, 6), exts.items.len);
+    try testing.expectEqualStrings("yaml", exts.items[3]);
+    try testing.expectEqualStrings("jpg", exts.items[5]);
+
+    var exc_ext = try sdk_cmd.parseTomlStringArray(gpa, cfg.embed.exclude_extensions_raw);
+    defer exc_ext.deinit(gpa);
+    try testing.expectEqual(@as(usize, 2), exc_ext.items.len);
+    try testing.expectEqualStrings("mp4", exc_ext.items[0]);
+}
+
+test "globMatch handles *, **, and ? for [embed] exclude_paths" {
+    try testing.expect(sdk_cmd.globMatch("assets/videos/**", "assets/videos/intro.mp4"));
+    try testing.expect(sdk_cmd.globMatch("assets/videos/**", "assets/videos/2026/demo.mp4"));
+    try testing.expect(!sdk_cmd.globMatch("assets/videos/**", "assets/images/logo.png"));
+    try testing.expect(sdk_cmd.globMatch("*.mp4", "clip.mp4"));
+    try testing.expect(!sdk_cmd.globMatch("*.mp4", "sub/clip.mp4"));
+    try testing.expect(sdk_cmd.globMatch("**/*.mp4", "sub/deep/clip.mp4"));
+    try testing.expect(sdk_cmd.globMatch("data/file?.csv", "data/file1.csv"));
+}
+
+test "renderConfigZigWithAssets emits deduplicated @embedFile and remote final_url" {
+    const gpa = testing.allocator;
+    const cfg: sdk_cmd.SdkConfig = .{ .app_name = "demo", .script = "app.js" };
+
+    var assets = [_]sdk_cmd.EmbeddedAsset{
+        .{
+            .key = try gpa.dupe(u8, "app.js"),
+            .disk_path = try gpa.dupe(u8, "app.js"),
+            .final_url = null,
+            .size = 10,
+            .is_remote = false,
+        },
+        .{
+            .key = try gpa.dupe(u8, "https://cdn.jsdelivr.net/npm/zod/+esm"),
+            .disk_path = try gpa.dupe(u8, ".zrun-cache/zod-1234.mjs"),
+            .final_url = try gpa.dupe(u8, "https://cdn.jsdelivr.net/npm/zod@3.24.2/+esm"),
+            .size = 100,
+            .is_remote = true,
+        },
+        .{
+            .key = try gpa.dupe(u8, "https://cdn.jsdelivr.net/npm/zod@3.24.2/+esm"),
+            .disk_path = try gpa.dupe(u8, ".zrun-cache/zod-1234.mjs"),
+            .final_url = try gpa.dupe(u8, "https://cdn.jsdelivr.net/npm/zod@3.24.2/+esm"),
+            .size = 0,
+            .is_remote = true,
+        },
+    };
+    defer for (&assets) |*a| a.deinit(gpa);
+
+    const out = try sdk_cmd.renderConfigZigWithAssets(gpa, cfg, &assets);
+    defer gpa.free(out);
+
+    try testing.expect(std.mem.indexOf(u8, out, "const embed_0 = @embedFile(\"embed_0\"); // app.js") != null);
+    try testing.expect(std.mem.indexOf(u8, out, "const embed_1 = @embedFile(\"embed_1\"); // .zrun-cache/zod-1234.mjs") != null);
+    // Deduplicated: no embed_2 emitted for the alias sharing `.zrun-cache/zod-1234.mjs`.
+    try testing.expect(std.mem.indexOf(u8, out, "const embed_2 =") == null);
+    try testing.expect(std.mem.indexOf(u8, out, "try engine.registerEmbedded(\"https://cdn.jsdelivr.net/npm/zod/+esm\", embed_1, \"https://cdn.jsdelivr.net/npm/zod@3.24.2/+esm\");") != null);
+}
