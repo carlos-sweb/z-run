@@ -27,7 +27,6 @@ pub const usage_text =
     \\
     \\init options:
     \\  --ts            Create app.ts instead of app.js
-    \\  --full          Use monolithic libzrun.a instead of modular libzrun-core.a + plugins
     \\  --local         Vendor SDK into ./zrun-sdk/ instead of ~/.z-run/sdk/v<ver>/
     \\  --version <ver> Pin a specific SDK version (default: current z-run version)
     \\  --no-download   Skip downloading SDK archive (offline / local build)
@@ -138,8 +137,8 @@ pub const SdkConfig = struct {
 
     embed: EmbedConfig = .{},
 
-    pub fn isModular(self: SdkConfig) bool {
-        return !std.mem.eql(u8, self.mode, "full");
+    pub fn isModular(_: SdkConfig) bool {
+        return true;
     }
 
     pub fn isDynamic(self: SdkConfig) bool {
@@ -272,7 +271,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                 } else if (std.mem.eql(u8, key, "dir")) {
                     cfg.sdk_dir = try unquote(val_raw);
                 } else if (std.mem.eql(u8, key, "mode")) {
-                    cfg.mode = try unquote(val_raw);
+                    // Accepted and ignored for backwards compatibility; SDK is always modular.
+                    _ = try unquote(val_raw);
                 } else if (std.mem.eql(u8, key, "linkage")) {
                     cfg.linkage = try unquote(val_raw);
                 }
@@ -443,9 +443,8 @@ pub fn renderToml(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_
     return renderTomlEx(gpa, app_name, script, sdk_ver, full_mode, false);
 }
 
-pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8, full_mode: bool, local_sdk: bool) ![]u8 {
-    const mode_str = if (full_mode) "full" else "modular";
-    const plugin_default = if (full_mode) "true" else "false";
+pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sdk_ver: []const u8, _: bool, local_sdk: bool) ![]u8 {
+    const plugin_default = "false";
     const dir_line = if (local_sdk)
         "dir = \"zrun-sdk\"\n"
     else
@@ -464,11 +463,10 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\
         \\[sdk]
         \\version = "{s}"
-        \\{s}mode = "{s}"             # modular (libzrun-core + plugins on demand) | full (monolithic libzrun)
-        \\linkage = "static"       # static (.a/.lib, default) | dynamic (.so on Linux)
+        \\{s}linkage = "static"       # static (.a/.lib, default) | dynamic (.so on Linux)
         \\
         \\[features]
-        \\# In modular mode, only enabled plugins are linked into your binary.
+        \\# Only enabled plugins are linked into your binary.
         \\ts = true                # TypeScript support (.ts/.mts/.cts via z-ts)
         \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
         \\temporal = false         # TC39 Temporal + IANA TZDB (false links ~2 KB stub saving ~1.8 MB)
@@ -494,7 +492,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\# exclude_paths = ["assets/videos/**"]
         \\# max_file_mb = 10
         \\
-    , .{ app_name, script, sdk_ver, dir_line, mode_str, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
+    , .{ app_name, script, sdk_ver, dir_line, plugin_default, plugin_default, plugin_default, plugin_default, plugin_default });
 }
 
 pub fn renderConfigZig(gpa: Allocator, cfg: SdkConfig) ![]u8 {
@@ -1214,7 +1212,6 @@ fn runInit(
     var app_name: []const u8 = "my-app";
     var sdk_ver: []const u8 = zrun_version;
     var use_ts = false;
-    var full_mode = false;
     var local_sdk = false;
     var force = false;
     var no_download = false;
@@ -1228,8 +1225,6 @@ fn runInit(
             return 0;
         } else if (std.mem.eql(u8, a, "--ts")) {
             use_ts = true;
-        } else if (std.mem.eql(u8, a, "--full")) {
-            full_mode = true;
         } else if (std.mem.eql(u8, a, "--local")) {
             local_sdk = true;
         } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
@@ -1253,8 +1248,8 @@ fn runInit(
         }
     }
 
-    try stdout.print("==> Initializing z-run SDK project '{s}' ({s})...\n", .{ app_name, if (full_mode) "full" else "modular" });
-    try scaffoldProjectEx(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, full_mode, sdk_ver, local_sdk, force, stdout);
+    try stdout.print("==> Initializing z-run SDK project '{s}'...\n", .{app_name});
+    try scaffoldProjectEx(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, false, sdk_ver, local_sdk, force, stdout);
     try stdout.flush();
 
     if (!no_download) {
