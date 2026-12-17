@@ -19,14 +19,14 @@
     "intro": {
       "title": "Introducción y Arquitectura",
       "short": "Introducción",
-      "keywords": "arquitectura quickjs zig z-interpreter z-dom z-html z-css z-fetch z-libqr z-png test262 bytecode z-kdl z-md z-xml kdl markdown commonmark xml",
+      "keywords": "arquitectura quickjs zig z-interpreter z-dom z-html z-css z-fetch z-libqr z-png test262 bytecode z-kdl z-md z-xml z-shell shell kdl markdown commonmark xml",
       "summary": "Cómo está diseñado z-run, la separación entre motor y runtime, el ecosistema modular z-* y las garantías de conformidad ECMAScript.",
       "p1": "z-run es un runtime de scripts JavaScript y TypeScript escrito desde cero en Zig 0.17. Sigue deliberadamente la separación arquitectónica de QuickJS: el motor (`z-interpreter`) no sabe nada de archivos ni procesos, mientras que `z-run` inyecta las capacidades del sistema operativo (`os`, cargador de módulos relativos, CLI, REPL, plugins nativos modulares y compilación a binarios standalone).",
       "card1_desc": "45,639 / 45,639 tests ejecutados en verde (0 FAIL, 0 CRASH, 0 TIMEOUT) en las 92 áreas del estándar.",
       "card2_desc": "Compila scripts a bytecode de registros con fallback transparente al tree-walker cuando se usan construcciones avanzadas.",
       "card3_desc": "En Linux musl produce un ELF 100% estático sin dependencia de glibc. Funciona en cualquier distro o contenedor mínimo.",
       "card4_title": "Modularidad por linker y SDK",
-      "card4_desc": "Cada plugin nativo (DOM/CSSOM, Fetch, QR, KDL, Markdown, XML, TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) se enlaza solo si tu app lo usa, logrando binarios dinámicos desde ~185 KB.",
+      "card4_desc": "Cada plugin nativo (Shell, DOM/CSSOM, Fetch, QR, KDL, Markdown, XML, TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) se enlaza solo si tu app lo usa, logrando binarios dinámicos desde ~185 KB.",
       "h_eco": "Ecosistema modular z-*",
       "t_h0": "Paquete",
       "t_h1": "Versión fijada",
@@ -46,7 +46,8 @@
       "t_r12": "Codificador PNG RFC 2083 en Zig puro zero-libc usado por z-libqr",
       "t_r13": "Parser, AST y serializador KDL v2.0.0 en Zig puro cero-libc (338/338 spec oficial)",
       "t_r14": "Parser CommonMark 0.31.2, AST y renderizador HTML5 con modo seguro en Zig (652/652 spec oficial)",
-      "t_r15": "Parser W3C XML 1.0 (5.ª ed.), AST y serializador con protección anti Billion Laughs (568/568 xmltest+oasis)"
+      "t_r15": "Parser W3C XML 1.0 (5.ª ed.), AST y serializador con protección anti Billion Laughs (568/568 xmltest+oasis)",
+      "t_r16": "Motor shell multiplataforma en Zig puro sin /bin/sh ni cmd.exe (pipelines, builtins, globs, $(...), timeouts y templates anti-inyección)"
     },
     "cli": {
       "title": "CLI, REPL y Modos de Ejecución",
@@ -219,7 +220,8 @@
       "n_text": "Los binarios standalone ejecutan un único archivo como Script (siempre en modo estricto). Los `import`/`export` entre múltiples archivos no se resuelven dentro de un binario empaquetado.",
       "t_r12": "Plugin opcional del SDK: habilita el global KDL (KDL v2.0.0) vía libzkdl.",
       "t_r13": "Plugin opcional del SDK: habilita el global Markdown (CommonMark 0.31.2) vía libzmd.",
-      "t_r14": "Plugin opcional del SDK: habilita el global XML (W3C XML 1.0) vía libzxml."
+      "t_r14": "Plugin opcional del SDK: habilita el global XML (W3C XML 1.0) vía libzxml.",
+      "t_r15": "Plugin opcional del SDK: habilita Shell`...` y os.shell(...) vía libzshell."
     },
     "crypto": {
       "title": "Global Crypto (9 Sub-módulos)",
@@ -335,6 +337,39 @@
       "c_chain": "Encadenamiento fluido",
       "s_chain_in": "  Hola Mundo en Zig!  ",
       "s_chain_out": "hola-mundo-en-zig"
+    },
+    "shell": {
+      "title": "Shell Multiplataforma (z-shell)",
+      "short": "Shell (z-shell)",
+      "keywords": "shell os.shell z-shell exec spawn pipe pipefail stdin stdout stderr timeout builtins glob template injection",
+      "summary": "Ejecución de comandos y pipelines multiplataforma en Zig puro con Shell`...` anti-inyección y os.shell(...), sin delegar en /bin/sh ni cmd.exe.",
+      "p1": "El plugin opcional `shell` expone `Shell` y `os.shell(...)` respaldados por `z-shell` v0.1.0: un lexer, parser, AST y evaluador de shell en Zig puro con builtins portables (`cd`, `pwd`, `echo`, `ls`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `which`), globbing (`*`, `**`, `?`, `{a,b}`), sustitución de comandos `$(...)`, redirecciones y pipelines nativos que funcionan igual en Linux, macOS, FreeBSD y Windows.",
+      "i_enable_title": "Cómo activarlo en z-run SDK",
+      "i_enable_text": "Activa `shell = true` bajo `[features]` en `zrun.toml`, o deja que `z-run sdk check` detecte automáticamente el uso de `Shell`, `ShellError` u `os.shell`.",
+      "h_template": "Tagged Templates anti-inyección (Shell`...`)",
+      "c_safe": "Seguro: los valores interpolados se inyectan como argumentos atómicos literales",
+      "c_raw": "Shell.raw() permite inyectar sintaxis de shell explícitamente (pipes, flags)",
+      "c_arr": "Los arrays se expanden como argumentos separados y seguros",
+      "h_fluent": "API fluida: os.shell, stdin, env, timeouts y modo síncrono",
+      "c_script": "Ejecución in-process con builtins, pipelines, .lines(), .json() y .bytes()",
+      "c_argv": "Array argv directo (sin parser de shell) con stdin, env, límites y pipefail",
+      "c_unset": "undefined o null elimina la variable del entorno virtual",
+      "c_sync": "Modo síncrono directo (.sync()) para scripts sin await",
+      "h_api": "Referencia completa de API",
+      "ta_h0": "Método / Símbolo",
+      "ta_h1": "Descripción",
+      "ta_r0": "Tagged template anti-inyección; devuelve un ShellCommand fluido y thenable.",
+      "ta_r1": "Ejecuta un script in-process (string) o un proceso directo sin shell (array argv[]).",
+      "ta_r2": "raw() marca sintaxis shell explícita; escape() escapa un string con comillas simples.",
+      "ta_r3": "Configura cwd virtual, variables de entorno y comportamiento de lanzamiento por defecto.",
+      "ta_r4": "Define cwd virtual aislado, sobreescribe/elimina variables o arranca con entorno vacío.",
+      "ta_r5": "Envía string o Uint8Array por stdin, o hereda el stdin del proceso padre.",
+      "ta_r6": "Aplica timeout con terminación de process-group, tope de captura y truncado opcional.",
+      "ta_r7": "Habilita pipefail, captura silenciosa (.quiet), salida en vivo (.inherit) o sin excepción (.nothrow).",
+      "ta_r8": "Decodifica stdout como UTF-8, array de líneas, JSON, Uint8Array o ejecuta de forma síncrona.",
+      "ta_r9": "Error tipado lanzado en códigos de salida != 0 (salvo .nothrow()) o fallos de infraestructura.",
+      "h_repo": "Repositorio independiente",
+      "p_repo": "Código fuente, pruebas C-ABI v1 y releases precompilados: [carlos-sweb/z-shell](https://github.com/carlos-sweb/z-shell)."
     },
     "dom": {
       "title": "DOM Engine (HTML5 + CSS 2026)",

@@ -19,14 +19,14 @@
     "intro": {
       "title": "Introduction & Architecture",
       "short": "Introduction",
-      "keywords": "architecture quickjs zig z-interpreter z-dom z-html z-css z-fetch z-libqr z-png test262 bytecode z-kdl z-md z-xml kdl markdown commonmark xml",
+      "keywords": "architecture quickjs zig z-interpreter z-dom z-html z-css z-fetch z-libqr z-png test262 bytecode z-kdl z-md z-xml z-shell shell kdl markdown commonmark xml",
       "summary": "How z-run is designed, the clean split between engine and runtime, the modular z-* ecosystem, and ECMAScript compliance guarantees.",
       "p1": "z-run is a minimal JavaScript and TypeScript script runtime written from scratch in Zig 0.17. It deliberately follows QuickJS's clean boundary: the engine (`z-interpreter`) knows nothing about files or processes, while `z-run` provides OS capabilities (`os`, relative ES Module loader, CLI, REPL, modular native plugins, and standalone binary compilation).",
       "card1_desc": "45,639 / 45,639 executed tests passing (0 FAIL, 0 CRASH, 0 TIMEOUT) across all 92 areas.",
       "card2_desc": "Compiles scripts to register bytecode with seamless fallback to the tree-walker for advanced syntax.",
       "card3_desc": "On Linux musl it produces a 100% static ELF with zero glibc dependency — runs on any distro or minimal container.",
       "card4_title": "Linker & SDK modularity",
-      "card4_desc": "Every native plugin (DOM/CSSOM, Fetch, QR, KDL, Markdown, XML, TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) is linked only when used, enabling ~185 KB modular dynamic CLIs.",
+      "card4_desc": "Every native plugin (Shell, DOM/CSSOM, Fetch, QR, KDL, Markdown, XML, TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) is linked only when used, enabling ~185 KB modular dynamic CLIs.",
       "h_eco": "Modular z-* Ecosystem",
       "t_h0": "Package",
       "t_h1": "Pinned Version",
@@ -46,7 +46,8 @@
       "t_r12": "Pure-Zig zero-libc RFC 2083 PNG encoder powering z-libqr PNG output",
       "t_r13": "Pure-Zig zero-libc KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec)",
       "t_r14": "Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec)",
-      "t_r15": "Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis)"
+      "t_r15": "Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis)",
+      "t_r16": "Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates)"
     },
     "cli": {
       "title": "CLI, REPL & Execution Modes",
@@ -219,7 +220,8 @@
       "n_text": "Standalone binaries execute a single file as a strict Script. Multi-file `import`/`export` statements are not resolved inside baked binaries.",
       "t_r12": "Optional SDK plugin: enables KDL global (KDL v2.0.0) via libzkdl.",
       "t_r13": "Optional SDK plugin: enables Markdown global (CommonMark 0.31.2) via libzmd.",
-      "t_r14": "Optional SDK plugin: enables XML global (W3C XML 1.0) via libzxml."
+      "t_r14": "Optional SDK plugin: enables XML global (W3C XML 1.0) via libzxml.",
+      "t_r15": "Optional SDK plugin: enables Shell`...` and os.shell(...) via libzshell."
     },
     "crypto": {
       "title": "Global Crypto (9 Sub-modules)",
@@ -335,6 +337,39 @@
       "c_chain": "Fluent chaining",
       "s_chain_in": "  Hello World in Zig!  ",
       "s_chain_out": "hello-world-in-zig"
+    },
+    "shell": {
+      "title": "Cross-Platform Shell (z-shell)",
+      "short": "Shell (z-shell)",
+      "keywords": "shell os.shell z-shell exec spawn pipe pipefail stdin stdout stderr timeout builtins glob template injection",
+      "summary": "Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.",
+      "p1": "The optional `shell` plugin exposes `Shell` and `os.shell(...)` powered by `z-shell` v0.1.0: an in-process pure-Zig shell lexer, parser, AST, and evaluator with cross-platform builtins (`cd`, `pwd`, `echo`, `ls`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `which`), globbing (`*`, `**`, `?`, `{a,b}`), `$(...)` command substitution, redirections, and native OS pipelines that work identically across Linux, macOS, FreeBSD, and Windows.",
+      "i_enable_title": "Enabling in z-run SDK",
+      "i_enable_text": "Set `shell = true` under `[features]` in `zrun.toml`, or run `z-run sdk check` to auto-detect `Shell`, `ShellError`, or `os.shell` usage.",
+      "h_template": "Injection-Proof Tagged Templates (Shell`...`)",
+      "c_safe": "Safe: interpolated values are injected as atomic literal arguments",
+      "c_raw": "Shell.raw() explicitly injects shell syntax (pipes, dynamic flags)",
+      "c_arr": "Arrays expand into separate, injection-safe arguments",
+      "h_fluent": "Fluent API: os.shell, stdin, env, timeouts & sync mode",
+      "c_script": "In-process execution with builtins, pipelines, .lines(), .json(), and .bytes()",
+      "c_argv": "Direct argv array (bypasses shell parser) with stdin, env, limits & pipefail",
+      "c_unset": "undefined or null unsets the variable in the virtual environment",
+      "c_sync": "Synchronous execution (.sync()) for scripts without await",
+      "h_api": "Complete API Reference",
+      "ta_h0": "Method / Symbol",
+      "ta_h1": "Description",
+      "ta_r0": "Injection-proof tagged template returning a lazy, fluent, thenable ShellCommand.",
+      "ta_r1": "Runs an in-process shell script (string) or spawns an argv[] array directly.",
+      "ta_r2": "raw() marks explicit shell syntax; escape() single-quote escapes a string.",
+      "ta_r3": "Configures default virtual cwd, environment overrides, and throw-on-error behavior.",
+      "ta_r4": "Sets isolated virtual cwd, overrides/unsets env vars, or clears inherited env.",
+      "ta_r5": "Pipes a string or Uint8Array to stdin, or inherits host stdin.",
+      "ta_r6": "Enforces process-group timeout, max output capture bytes, and optional truncation.",
+      "ta_r7": "Enables pipefail, silent capture (.quiet), live terminal output (.inherit), or .nothrow().",
+      "ta_r8": "Decodes stdout as UTF-8 text, lines array, JSON, raw Uint8Array, or runs synchronously.",
+      "ta_r9": "Typed Error thrown on non-zero exit codes (unless .nothrow()) or engine/IO failures.",
+      "h_repo": "Standalone Repository",
+      "p_repo": "Source code, C-ABI v1 tests, and precompiled multi-target releases: [carlos-sweb/z-shell](https://github.com/carlos-sweb/z-shell)."
     },
     "dom": {
       "title": "DOM Engine (HTML5 + CSS 2026)",

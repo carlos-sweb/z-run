@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.47",
+      badge: "v0.1.48",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -44,6 +44,7 @@
             ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.1", "{{t_r13}}"],
             ["[z-md](https://github.com/carlos-sweb/z-md)", "v0.1.1", "{{t_r14}}"],
             ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.1", "{{t_r15}}"],
+            ["[z-shell](https://github.com/carlos-sweb/z-shell)", "v0.1.0", "{{t_r16}}"],
             ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.3.0 / v0.3.0", "{{t_r6}}"],
           ],
         },
@@ -378,6 +379,7 @@ zig build install -Dscript=app.js -Dname=my-app \\
             ["kdl = true (zrun.toml)", "false", "{{t_r12}}"],
             ["md = true (zrun.toml)", "false", "{{t_r13}}"],
             ["xml = true (zrun.toml)", "false", "{{t_r14}}"],
+            ["shell = true (zrun.toml)", "false", "{{t_r15}}"],
           ],
         },
         { type: "callout", kind: "note", title: "{{n_title}}", text: "{{n_text}}" },
@@ -927,6 +929,75 @@ console.log(await created.text());`,
             ["new Headers(init?)", "{{ta_r4}}"],
             ["integrity: \"sha256-...\"", "{{ta_r5}}"],
             ["data:[mime][;base64],...", "{{ta_r6}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_repo}}" },
+        { type: "prose", text: "{{p_repo}}" },
+      ],
+    },
+
+    // 11c-2. SHELL (z-shell, optional plugin)
+    {
+      id: "shell",
+      group: "stdlib",
+      badge: "z-shell v0.1.0",
+      blocks: [
+        { type: "prose", text: "{{p1}}" },
+        { type: "callout", kind: "info", title: "{{i_enable_title}}", text: "{{i_enable_text}}" },
+        { type: "heading", text: "{{h_template}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_safe}}
+const userInput = "my file; rm -rf / && $(whoami)";
+const safeOut = await Shell\`echo \${userInput}\`.text();
+
+// {{c_raw}}
+const pipe = Shell.raw("| cat");
+const out = await Shell\`echo "dir: $(pwd)" \${pipe}\`.cwd("/tmp").text();
+
+// {{c_arr}}
+const files = ["a.txt", "b; rm -rf /", "c.txt"];
+console.log(await Shell\`echo \${files}\`.text());`,
+        },
+        { type: "heading", text: "{{h_fluent}}" },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_script}}
+const lines = await os.shell("mkdir -p demo && cd demo && ls -1").cwd("/tmp").lines();
+const data  = await os.shell('echo \\'{"ok":true,"n":42}\\'').json();
+const bytes = await os.shell("echo -n AB").bytes(); // Uint8Array
+
+// {{c_argv}}
+const res = await os.shell(["grep", "zig"])
+  .stdin("rust\\nzig 0.17\\nc\\n")
+  .env({ LC_ALL: "C", DEBUG: undefined }) // {{c_unset}}
+  .timeout(5000)
+  .maxOutput(1024 * 1024)
+  .pipefail()
+  .nothrow();
+
+console.log(res.exitCode, res.ok, res.text());
+
+// {{c_sync}}
+const quick = Shell\`echo sync-ok\`.sync();`,
+        },
+        { type: "heading", text: "{{h_api}}" },
+        {
+          type: "table",
+          headers: ["{{ta_h0}}", "{{ta_h1}}"],
+          rows: [
+            ["Shell`...`", "{{ta_r0}}"],
+            ["os.shell(script | argv[], opts?)", "{{ta_r1}}"],
+            ["Shell.raw(str) / Shell.escape(str)", "{{ta_r2}}"],
+            ["Shell.cwd(p) / Shell.env(o) / Shell.throws(b)", "{{ta_r3}}"],
+            [".cwd() / .env() / .clearEnv()", "{{ta_r4}}"],
+            [".stdin(str|Uint8Array) / .stdinInherit()", "{{ta_r5}}"],
+            [".timeout(ms) / .maxOutput(n) / .truncate()", "{{ta_r6}}"],
+            [".pipefail() / .quiet() / .inherit() / .nothrow()", "{{ta_r7}}"],
+            [".text() / .lines() / .json() / .bytes() / .sync()", "{{ta_r8}}"],
+            ["ShellError (exitCode, signal, errCode, stdout, stderr)", "{{ta_r9}}"],
           ],
         },
         { type: "heading", text: "{{h_repo}}" },
@@ -1590,6 +1661,7 @@ dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + q
 kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
 md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
 xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
+shell = false            # Plugin libzshell (Shell\`...\` & os.shell: pipelines, builtins, globs, timeouts)
 os = true                # Global os (readFile, writeFile, args, exit)`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
@@ -1630,8 +1702,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.47/zrun-sdk-v0.1.47.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.47 && tar -xzf zrun-sdk-v0.1.47.tar.gz -C ~/.z-run/sdk/v0.1.47`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.48/zrun-sdk-v0.1.48.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.48 && tar -xzf zrun-sdk-v0.1.48.tar.gz -C ~/.z-run/sdk/v0.1.48`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {

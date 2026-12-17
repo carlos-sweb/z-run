@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>z-run — Zig JavaScript &amp; TypeScript Runtime (100% Test262, Single Binary)</title>
   <meta name="description" content="Lightweight native JavaScript &amp; TypeScript runtime written from scratch in Zig 0.17. 100% Test262 (45,639/45,639), zero runtime dependencies, high-performance WHATWG DOM + CSSOM engine, Fetch/TLS, Crypto, YAML, TOML, Temporal, and standalone binary compilation." />
-  <meta name="keywords" content="z-run, zig javascript runtime, zig typescript runtime, javascript engine zig, ziglang, test262 100%, lightweight js runtime, standalone javascript binary, single binary js runtime, alternative to bun deno node, whatwg dom engine zig, z-dom, z-html, z-css, z-kdl, z-md, z-xml, kdl zig, commonmark zig, xml zig, zig web scraping, zero-libc runtime" />
+  <meta name="keywords" content="z-run, zig javascript runtime, zig typescript runtime, javascript engine zig, ziglang, test262 100%, lightweight js runtime, standalone javascript binary, single binary js runtime, alternative to bun deno node, whatwg dom engine zig, z-dom, z-html, z-css, z-kdl, z-md, z-xml, z-shell, kdl zig, commonmark zig, xml zig, zig shell, zig web scraping, zero-libc runtime" />
   <meta name="author" content="carlos-sweb" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="theme-color" content="#0B0C10" />
@@ -49,7 +49,7 @@
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "JavaScript and TypeScript Runtime",
         "operatingSystem": "Linux, macOS, FreeBSD, Windows",
-        "softwareVersion": "0.1.47",
+        "softwareVersion": "0.1.48",
         "url": "https://carlos-sweb.github.io/z-run/",
         "downloadUrl": "https://github.com/carlos-sweb/z-run/releases",
         "installUrl": "https://carlos-sweb.github.io/z-run/install.sh",
@@ -211,7 +211,7 @@
           <li><strong>Native TypeScript (99.54% conformance)</strong>: Direct execution via <code>z-ts</code> without <code>tsc</code> or <code>node_modules</code>.</li>
           <li><strong>WHATWG DOM + CSSOM Engine (z-dom + z-html + z-css)</strong>: High-performance pure-Zig HTML5 parser (100% html5lib-tests), CSS Snapshot 2026 cascade, MutationObserver, ShadowRoot, Range, and isolated JS sandbox.</li>
           <li><strong>Web Scraping &amp; Fetch (HTTP/TLS)</strong>: Native TLS HTTP client combined with sandboxed DOM querying (UmbrellaJS, Cash-DOM, Zepto compatible).</li>
-          <li><strong>Batteries Included, Modular via Zig SDK</strong>: Crypto (UUID, SHA, HMAC, AEAD, Argon2/PBKDF2, TOTP, JWS), YAML, TOML, KDL v2.0.0 (z-kdl), CommonMark 0.31.2 (z-md), W3C XML 1.0 (z-xml), ParseArgs, Voca, QR (SVG/PNG), and <code>os.which</code>.</li>
+          <li><strong>Batteries Included, Modular via Zig SDK</strong>: Cross-platform Shell (z-shell), Crypto (UUID, SHA, HMAC, AEAD, Argon2/PBKDF2, TOTP, JWS), YAML, TOML, KDL v2.0.0 (z-kdl), CommonMark 0.31.2 (z-md), W3C XML 1.0 (z-xml), ParseArgs, Voca, QR (SVG/PNG), and <code>os.which</code>.</li>
         </ul>
       </section>
 
@@ -222,6 +222,7 @@
           <li><a href="#!/en/docs/cli">CLI Reference</a></li>
           <li><a href="#!/en/docs/typescript">TypeScript Support</a></li>
           <li><a href="#!/en/docs/formats">Data &amp; Document Formats (JSON, YAML, TOML, KDL, Markdown, XML)</a></li>
+          <li><a href="#!/en/docs/shell">Cross-Platform Shell (Shell`...` &amp; os.shell via z-shell)</a></li>
           <li><a href="#!/en/docs/dom">WHATWG DOM &amp; CSSOM Engine (z-dom)</a></li>
           <li><a href="#!/en/docs/scraping">Web Scraping with Fetch + DOM Sandbox</a></li>
           <li><a href="#!/en/docs/sdk">Modular Zig SDK (Static &amp; Dynamic Binaries)</a></li>
@@ -233,21 +234,21 @@
       </nav>
     </main>
   </div>
-  <script src="./data.js?v=0.1.47-r1"></script>
-  <script src="./docs.js?v=0.1.47-r1"></script>
-  <script src="./core.js?v=0.1.47-r1"></script>
-  <script src="./components/copy-block.js?v=0.1.47-r1"></script>
-  <script src="./components/install-bar.js?v=0.1.47-r1"></script>
-  <script src="./components/terminal-showcase.js?v=0.1.47-r1"></script>
-  <script src="./components/navbar.js?v=0.1.47-r1"></script>
-  <script src="./components/footer.js?v=0.1.47-r1"></script>
-  <script src="./components/layout.js?v=0.1.47-r1"></script>
-  <script src="./components/doc-code-card.js?v=0.1.47-r1"></script>
-  <script src="./pages/home.js?v=0.1.47-r1"></script>
-  <script src="./pages/install.js?v=0.1.47-r1"></script>
-  <script src="./pages/docs.js?v=0.1.47-r1"></script>
-  <script src="./pages/compile.js?v=0.1.47-r1"></script>
-  <script src="./pages/releases.js?v=0.1.47-r1"></script>
-  <script src="./app.js?v=0.1.47-r1"></script>
+  <script src="./data.js?v=0.1.48-r1"></script>
+  <script src="./docs.js?v=0.1.48-r1"></script>
+  <script src="./core.js?v=0.1.48-r1"></script>
+  <script src="./components/copy-block.js?v=0.1.48-r1"></script>
+  <script src="./components/install-bar.js?v=0.1.48-r1"></script>
+  <script src="./components/terminal-showcase.js?v=0.1.48-r1"></script>
+  <script src="./components/navbar.js?v=0.1.48-r1"></script>
+  <script src="./components/footer.js?v=0.1.48-r1"></script>
+  <script src="./components/layout.js?v=0.1.48-r1"></script>
+  <script src="./components/doc-code-card.js?v=0.1.48-r1"></script>
+  <script src="./pages/home.js?v=0.1.48-r1"></script>
+  <script src="./pages/install.js?v=0.1.48-r1"></script>
+  <script src="./pages/docs.js?v=0.1.48-r1"></script>
+  <script src="./pages/compile.js?v=0.1.48-r1"></script>
+  <script src="./pages/releases.js?v=0.1.48-r1"></script>
+  <script src="./app.js?v=0.1.48-r1"></script>
 </body>
 </html>
