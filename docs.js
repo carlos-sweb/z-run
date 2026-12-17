@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.48",
+      badge: "v0.1.49",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -1740,8 +1740,8 @@ os = true                # Global os (readFile, writeFile, args, exit)`,
           code: `mkdir my-zrun-app && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.48/zrun-sdk-v0.1.48.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.48 && tar -xzf zrun-sdk-v0.1.48.tar.gz -C ~/.z-run/sdk/v0.1.48`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.49/zrun-sdk-v0.1.49.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.49 && tar -xzf zrun-sdk-v0.1.49.tar.gz -C ~/.z-run/sdk/v0.1.49`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1985,6 +1985,45 @@ zig build install -Doptimize=ReleaseFast -Dregex-sdk-dir=/path/to/libzregex
 zig build install -Doptimize=ReleaseFast -Dregex=false`,
         },
         { type: "callout", kind: "info", title: "{{i2_title}}", text: "{{i2_text}}" },
+        { type: "heading", text: "{{h_embed}}" },
+        { type: "prose", text: "{{p_embed}}" },
+        {
+          type: "code",
+          lang: "toml",
+          code: `[embed]
+enabled = true
+urls = true              # {{c_emb_urls}}
+include = ["."]          # {{c_emb_inc}}
+# extensions = ["js", "ts", "json", "yaml", "toml", "kdl", "xml", "md", "csv", "txt", "html", "css", "png", "jpg", "wasm"]
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10`,
+        },
+        {
+          type: "table",
+          headers: ["{{te_h0}}", "{{te_h1}}", "{{te_h2}}"],
+          rows: [
+            ["enabled", "false", "{{te_r0}}"],
+            ["urls", "true", "{{te_r1}}"],
+            ["include", '["."]', "{{te_r2}}"],
+            ["extensions", "{{te_def_ext}}", "{{te_r3}}"],
+            ["exclude_extensions", "[]", "{{te_r4}}"],
+            ["exclude_paths", "[]", "{{te_r5}}"],
+            ["max_file_mb", "10", "{{te_r6}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_emb_js}}
+import { greet } from "./helper.js";
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+const data = JSON.parse(os.readFile("./data.json"));
+const logo = os.readFileBytes("./assets/logo.png"); // Uint8Array
+console.log(greet(data.app), ppIs.isString("offline"), logo.length, os.embeddedFiles());`,
+        },
+        { type: "callout", kind: "tip", title: "{{emb_tip_title}}", text: "{{emb_tip_text}}" },
         { type: "heading", text: "{{h_bench}}" },
         {
           type: "table",

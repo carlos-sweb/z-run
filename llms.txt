@@ -45,6 +45,6 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 - Cross-Platform Shell (z-shell): https://carlos-sweb.github.io/z-run/#!/en/docs/shell
 - DOM & Sandbox Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
 - Web Scraping Guide: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
-- Modular Zig SDK: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
+- Modular Zig SDK & `[embed]` (local assets + offline HTTPS ESM via `@embedFile`, `os.readFileBytes`, `os.embeddedFiles`): https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
 - Native Zig Extensions: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
 - Releases & Binaries: https://github.com/carlos-sweb/z-run/releases
