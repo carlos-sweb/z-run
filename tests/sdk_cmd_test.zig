@@ -395,3 +395,46 @@ test "renderConfigZigWithAssets emits deduplicated @embedFile and remote final_u
     try testing.expect(std.mem.indexOf(u8, out, "const embed_2 =") == null);
     try testing.expect(std.mem.indexOf(u8, out, "try engine.registerEmbedded(\"https://cdn.jsdelivr.net/npm/zod/+esm\", embed_1, \"https://cdn.jsdelivr.net/npm/zod@3.24.2/+esm\");") != null);
 }
+
+test "computeBuildFingerprintHex is deterministic and invalidates on config change" {
+    const gpa = testing.allocator;
+    const io = testing.io;
+    const argv = [_][]const u8{ "zig", "build-exe", "-OReleaseFast" };
+
+    const h1 = try sdk_cmd.computeBuildFingerprintHex(
+        gpa,
+        io,
+        &argv,
+        "pub const script = \"src/app.js\";",
+        "nonexistent_main.zig",
+        "nonexistent_sdk.zig",
+        "nonexistent_core.a",
+        &.{},
+        &.{},
+    );
+    const h2 = try sdk_cmd.computeBuildFingerprintHex(
+        gpa,
+        io,
+        &argv,
+        "pub const script = \"src/app.js\";",
+        "nonexistent_main.zig",
+        "nonexistent_sdk.zig",
+        "nonexistent_core.a",
+        &.{},
+        &.{},
+    );
+    const h3 = try sdk_cmd.computeBuildFingerprintHex(
+        gpa,
+        io,
+        &argv,
+        "pub const script = \"src/other.js\";",
+        "nonexistent_main.zig",
+        "nonexistent_sdk.zig",
+        "nonexistent_core.a",
+        &.{},
+        &.{},
+    );
+
+    try testing.expectEqualStrings(&h1, &h2);
+    try testing.expect(!std.mem.eql(u8, &h1, &h3));
+}

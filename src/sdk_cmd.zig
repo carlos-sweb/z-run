@@ -33,6 +33,7 @@ pub const usage_text =
     \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, src/app.js)
     \\
     \\build / run options:
+    \\  -f, --force     Force recompilation even when the binary is up to date
     \\  --sdk-dir <dir> Override SDK directory (also respects $ZRUN_SDK_ROOT)
     \\  --target=<list> Target(s) to build: all, host, arm64, macos, macos-x64,
     \\                  freebsd, freebsd-arm64, riscv64, windows, win-arm64, or any
@@ -1408,6 +1409,91 @@ fn copyPortableSharedLibs(
     }
 }
 
+fn hashFileStat(hasher: *std.crypto.hash.sha2.Sha256, io: Io, path: []const u8) void {
+    hasher.update(path);
+    hasher.update("\x00");
+    const st = std.Io.Dir.cwd().statFile(io, path, .{}) catch {
+        hasher.update("missing\x00");
+        return;
+    };
+    const size_bytes = std.mem.toBytes(st.size);
+    hasher.update(&size_bytes);
+    const mtime_ns = st.mtime.nanoseconds;
+    const mtime_bytes = std.mem.toBytes(mtime_ns);
+    hasher.update(&mtime_bytes);
+}
+
+fn hashFileContents(gpa: Allocator, hasher: *std.crypto.hash.sha2.Sha256, io: Io, path: []const u8) void {
+    hasher.update(path);
+    hasher.update("\x00");
+    const data = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(64 * 1024 * 1024)) catch {
+        hasher.update("unreadable\x00");
+        return;
+    };
+    defer gpa.free(data);
+    hasher.update(data);
+    hasher.update("\x00");
+}
+
+/// Computes a deterministic SHA-256 hex fingerprint of all inputs that affect a
+/// `z-run sdk build` output binary (flags, generated config, entry Zig source,
+/// SDK libraries, and embedded asset contents).
+pub fn computeBuildFingerprintHex(
+    gpa: Allocator,
+    io: Io,
+    argv_items: []const []const u8,
+    config_src: []const u8,
+    entry_zig_path: []const u8,
+    sdk_zig_path: []const u8,
+    lib_path: []const u8,
+    plugin_args: []const []const u8,
+    embed_assets: []const EmbeddedAsset,
+) ![64]u8 {
+    var hasher = std.crypto.hash.sha2.Sha256.init(.{});
+    hasher.update("zrun-sdk-cache-v1\x00");
+
+    for (argv_items) |arg| {
+        hasher.update(arg);
+        hasher.update("\x00");
+    }
+    hasher.update("CFG\x00");
+    hasher.update(config_src);
+    hasher.update("\x00");
+
+    hashFileContents(gpa, &hasher, io, entry_zig_path);
+    hashFileStat(&hasher, io, sdk_zig_path);
+    hashFileStat(&hasher, io, lib_path);
+    for (plugin_args) |p_arg| {
+        if (std.mem.endsWith(u8, p_arg, ".a") or
+            std.mem.endsWith(u8, p_arg, ".lib") or
+            std.mem.endsWith(u8, p_arg, ".so") or
+            std.mem.endsWith(u8, p_arg, ".dylib"))
+        {
+            hashFileStat(&hasher, io, p_arg);
+        }
+    }
+
+    var seen_disks = std.StringHashMap(void).init(gpa);
+    defer seen_disks.deinit();
+    for (embed_assets) |asset| {
+        if (seen_disks.contains(asset.disk_path)) continue;
+        try seen_disks.put(asset.disk_path, {});
+        hashFileContents(gpa, &hasher, io, asset.disk_path);
+    }
+
+    var digest: [32]u8 = undefined;
+    hasher.final(&digest);
+    return std.fmt.bytesToHex(digest, .lower);
+}
+
+fn isBuildUpToDate(gpa: Allocator, io: Io, bin_rel: []const u8, stamp_path: []const u8, expected_hex: []const u8) bool {
+    const cwd = std.Io.Dir.cwd();
+    cwd.access(io, bin_rel, .{}) catch return false;
+    const saved = cwd.readFileAlloc(io, stamp_path, gpa, .limited(256)) catch return false;
+    defer gpa.free(saved);
+    return std.mem.eql(u8, std.mem.trim(u8, saved, " \t\r\n"), expected_hex);
+}
+
 fn runBuild(
     gpa: Allocator,
     io: Io,
@@ -1418,6 +1504,7 @@ fn runBuild(
     always_run: bool,
 ) !u8 {
     var should_run = always_run;
+    var force_rebuild = false;
     var run_args_start: usize = args.len;
     var cli_sdk_dir: ?[]const u8 = null;
     var target_specs: std.ArrayList([]const u8) = .empty;
@@ -1430,6 +1517,8 @@ fn runBuild(
             try stdout.writeAll(usage_text);
             try stdout.flush();
             return 0;
+        } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
+            force_rebuild = true;
         } else if (std.mem.startsWith(u8, a, "--sdk-dir=")) {
             cli_sdk_dir = a["--sdk-dir=".len..];
         } else if (std.mem.eql(u8, a, "--sdk-dir")) {
@@ -1539,11 +1628,19 @@ fn runBuild(
         embed_assets = try collectEmbeddedAssets(gpa, io, cfg, stdout);
     }
 
-    // Emit per-project config.zig inside .zig-cache/ so global ~/.z-run/sdk/ stays read-only & shareable.
+    // Emit per-project config.zig inside .zig-cache/ only when its contents changed
+    // so global ~/.z-run/sdk/ stays read-only & shareable without touching mtime unnecessarily.
     const config_src = try renderConfigZigWithAssets(gpa, cfg, embed_assets.items);
     defer gpa.free(config_src);
     try std.Io.Dir.cwd().createDirPath(io, ".zig-cache");
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = config_zig_path, .data = config_src });
+    const need_write_cfg = blk_cfg: {
+        const existing = std.Io.Dir.cwd().readFileAlloc(io, config_zig_path, gpa, .limited(4 * 1024 * 1024)) catch break :blk_cfg true;
+        defer gpa.free(existing);
+        break :blk_cfg !std.mem.eql(u8, existing, config_src);
+    };
+    if (need_write_cfg) {
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = config_zig_path, .data = config_src });
+    }
 
     // Deduplicate embedded on-disk paths in the exact same order as `renderConfigZigWithAssets`
     // so `embed_N` module flags match `@embedFile("embed_N")` 1-to-1.
@@ -1755,11 +1852,36 @@ fn runBuild(
         }
         try argv.append(gpa, emit_flag);
 
-        try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {s}, {d} plugin(s))...\n", .{
+        // Incremental build cache: skip `zig build-exe` when the output binary exists
+        // and the SHA-256 fingerprint of flags, config, main.zig, SDK libs, and embedded
+        // assets matches the previous successful build stamp.
+        const stamp_path = try std.fmt.allocPrint(gpa, ".zig-cache/build-{s}-{s}.sha256", .{ resolved_target, cfg.linkage });
+        defer gpa.free(stamp_path);
+        const fingerprint = try computeBuildFingerprintHex(
+            gpa,
+            io,
+            argv.items,
+            config_src,
+            cfg.entry,
+            sdk_zig_path,
+            lib_path,
+            plugin_args.items,
+            embed_assets.items,
+        );
+
+        if (!force_rebuild and isBuildUpToDate(gpa, io, bin_rel, stamp_path, &fingerprint)) {
+            try stdout.print("✓ Up to date ./{s}\n", .{bin_rel});
+            try stdout.flush();
+            if (is_host_target and host_exe_path == null) {
+                host_exe_path = try std.fmt.allocPrint(gpa, "./{s}", .{bin_rel});
+            }
+            continue;
+        }
+
+        try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {d} plugin(s))...\n", .{
             bin_rel,
             resolved_target,
             cfg.optimize,
-            cfg.mode,
             cfg.linkage,
             plugin_args.items.len,
         });
@@ -1793,6 +1915,9 @@ fn runBuild(
             try stdout.print("✓ Built ./{s}\n", .{bin_rel});
         }
         try stdout.flush();
+
+        // Persist build fingerprint stamp for instant subsequent `z-run sdk run`.
+        std.Io.Dir.cwd().writeFile(io, .{ .sub_path = stamp_path, .data = &fingerprint }) catch {};
 
         if (is_host_target and host_exe_path == null) {
             host_exe_path = try std.fmt.allocPrint(gpa, "./{s}", .{bin_rel});
