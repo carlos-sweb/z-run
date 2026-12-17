@@ -1679,8 +1679,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.47"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.47 (or $ZRUN_SDK_ROOT)
+version = "0.1.49"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.49 (or $ZRUN_SDK_ROOT)
 mode = "modular"         # modular (libzrun-core + plugins on demand)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
@@ -1700,7 +1700,15 @@ kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stri
 md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
 xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
 shell = false            # Plugin libzshell (Shell\`...\` & os.shell: pipelines, builtins, globs, timeouts)
-os = true                # Global os (readFile, writeFile, args, exit)`,
+os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
+
+[embed]
+enabled = true           # {{c_toml_embed}}
+urls = true              # {{c_emb_urls}}
+include = ["."]          # {{c_emb_inc}}
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10`,
         },
         { type: "callout", kind: "warning", title: "{{w1_title}}", text: "{{w1_text}}" },
         {
