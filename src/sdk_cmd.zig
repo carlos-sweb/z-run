@@ -7,6 +7,48 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const zrun_version = @import("version.zig").version;
 const url_cache = @import("url_cache.zig");
+const sdk_plugins = @import("sdk_plugins.zig");
+
+const Ansi = struct {
+    reset: []const u8 = "\x1b[0m",
+    bold: []const u8 = "\x1b[1m",
+    dim: []const u8 = "\x1b[2m",
+    red: []const u8 = "\x1b[31m",
+    green: []const u8 = "\x1b[32m",
+    yellow: []const u8 = "\x1b[33m",
+    cyan: []const u8 = "\x1b[36m",
+
+    fn init(env: *const std.process.Environ.Map) Ansi {
+        if (env.get("NO_COLOR")) |v| {
+            if (v.len > 0) return .{
+                .reset = "",
+                .bold = "",
+                .dim = "",
+                .red = "",
+                .green = "",
+                .yellow = "",
+                .cyan = "",
+            };
+        }
+        return .{};
+    }
+};
+
+fn formatBytes(size: u64, buf: *[32]u8) []const u8 {
+    const bytes: f64 = @floatFromInt(size);
+    if (size >= 1024 * 1024) {
+        return std.fmt.bufPrint(buf, " ({d:.2} MB)", .{bytes / (1024.0 * 1024.0)}) catch "";
+    }
+    if (size >= 1024) {
+        return std.fmt.bufPrint(buf, " ({d:.1} KB)", .{bytes / 1024.0}) catch "";
+    }
+    return std.fmt.bufPrint(buf, " ({d} B)", .{size}) catch "";
+}
+
+fn formatBinarySize(io: Io, path: []const u8, buf: *[32]u8) []const u8 {
+    const st = std.Io.Dir.cwd().statFile(io, path, .{}) catch return "";
+    return formatBytes(st.size, buf);
+}
 
 pub const usage_text =
     \\usage: z-run sdk <command> [options]
@@ -17,12 +59,19 @@ pub const usage_text =
     \\  uninstall <version>   Remove a cached SDK version from ~/.z-run/sdk/
     \\  path [version]        Print the resolved SDK directory path
     \\  init [name]           Scaffold zrun.toml, main.zig, src/app.js (reuses global SDK cache)
+    \\  plugin-zig init <name> Scaffold a Zig plugin (build.zig, build.zig.zon, plugin.zig, main.zig, zrun.toml, src/app.js)
+    \\  plugin build [opts]    Build plugin into lib/<target>/ (reads `lang` from zrun-plugin.toml)
+    \\  plugin test [opts]     Build plugin for host & run local main.zig + src/app.js
+    \\  plugin pack [opts]     Package plugin (--per-target [default], --bundle, --source, --all)
+    \\  add <url|path>        Install & register a third-party plugin in zrun.toml ([plugins])
+    \\  remove <name>         Remove a third-party plugin from zrun.toml ([plugins])
     \\  check [build|run]     Scan JS/TS files, update zrun.toml (also check build-static/dynamic)
     \\  build [run]           Build using zrun.toml as-is (~3s in ReleaseFast)
     \\  build-static [run]    Set linkage = "static" in zrun.toml and build (and run)
     \\  build-dynamic [run]   Set linkage = "dynamic" in zrun.toml and build (and run)
     \\  build-check [run]     Alias for `z-run sdk check build [run]`
     \\  run                   Alias for `z-run sdk build run`
+    \\  cache-clean           Remove local project caches (.zig-cache/, .zrun-cache/, zig-out/)
     \\  update                Update the resolved SDK to latest (or --version <tag>)
     \\
     \\init options:
@@ -33,8 +82,10 @@ pub const usage_text =
     \\  -f, --force     Overwrite existing starter files (zrun.toml, main.zig, src/app.js)
     \\
     \\build / run options:
-    \\  -f, --force     Force recompilation even when the binary is up to date
-    \\  --sdk-dir <dir> Override SDK directory (also respects $ZRUN_SDK_ROOT)
+    \\  -f, --force             Force recompilation even when the binary is up to date
+    \\  --rebuild-plugins       Rebuild third-party plugins from source (even if .a exists)
+    \\  --allow-build-scripts   Allow running custom [build].command (cmake/ninja/rust/etc.)
+    \\  --sdk-dir <dir>         Override SDK directory (also respects $ZRUN_SDK_ROOT)
     \\  --target=<list> Target(s) to build: all, host, arm64, macos, macos-x64,
     \\                  freebsd, freebsd-arm64, riscv64, windows, win-arm64, or any
     \\                  Zig triple (comma-separated, e.g. --target=arm64,windows)
@@ -516,6 +567,15 @@ fn writeZigStringLiteral(w: *std.Io.Writer, s: []const u8) !void {
 }
 
 pub fn renderConfigZigWithAssets(gpa: Allocator, cfg: SdkConfig, assets: []const EmbeddedAsset) ![]u8 {
+    return renderConfigZigFull(gpa, cfg, assets, &.{});
+}
+
+pub fn renderConfigZigFull(
+    gpa: Allocator,
+    cfg: SdkConfig,
+    assets: []const EmbeddedAsset,
+    third_party_plugins: []const sdk_plugins.ThirdPartyPluginRef,
+) ![]u8 {
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
     const w = &out.writer;
@@ -579,6 +639,10 @@ pub fn renderConfigZigWithAssets(gpa: Allocator, cfg: SdkConfig, assets: []const
                 try w.print("extern fn {s}(engine: *zrun.Engine) callconv(.c) c_int;\n", .{p.init_symbol});
             }
         }
+        for (third_party_plugins) |tp| {
+            if (!tp.active) continue;
+            try w.print("extern fn {s}(engine: *zrun.Engine) callconv(.c) c_int;\n", .{tp.init_symbol});
+        }
         try w.writeAll("\npub fn registerPlugins(engine: *zrun.Engine) !void {\n");
         var used_engine = false;
         for (official_plugins) |p| {
@@ -586,6 +650,11 @@ pub fn renderConfigZigWithAssets(gpa: Allocator, cfg: SdkConfig, assets: []const
                 used_engine = true;
                 try w.print("    if ({s}(engine) != 0) return error.PluginInitFailed;\n", .{p.init_symbol});
             }
+        }
+        for (third_party_plugins) |tp| {
+            if (!tp.active) continue;
+            used_engine = true;
+            try w.print("    if ({s}(engine) != 0) return error.PluginInitFailed;\n", .{tp.init_symbol});
         }
         for (assets) |asset| {
             used_engine = true;
@@ -1142,31 +1211,78 @@ pub fn runSdk(
         return runSdkPath(gpa, io, env, stdout, rest);
     } else if (std.mem.eql(u8, sub, "init")) {
         return runInit(gpa, io, env, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "plugin-zig")) {
+        if (rest.len == 0 or std.mem.eql(u8, rest[0], "-h") or std.mem.eql(u8, rest[0], "--help")) {
+            try stdout.writeAll("Usage: z-run sdk plugin-zig init <name> [-f|--force]\n");
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, rest[0], "init")) {
+            return runPluginInit(gpa, io, stdout, stderr, rest[1..]);
+        } else {
+            try stderr.print("z-run sdk plugin-zig: unknown subcommand '{s}' (use `plugin-zig init <name>`, then `plugin build|test|pack`)\n", .{rest[0]});
+            try stderr.flush();
+            return 1;
+        }
+    } else if (std.mem.startsWith(u8, sub, "plugin-")) {
+        try stderr.print("z-run sdk: '{s}' is not implemented yet (currently supported: plugin-zig)\n", .{sub});
+        try stderr.flush();
+        return 1;
+    } else if (std.mem.eql(u8, sub, "plugin")) {
+        if (rest.len == 0 or std.mem.eql(u8, rest[0], "-h") or std.mem.eql(u8, rest[0], "--help")) {
+            try stdout.writeAll(
+                \\Usage: z-run sdk plugin <command> [options]
+                \\
+                \\Commands:
+                \\  build [opts]   Build plugin targets into lib/<target>/ (reads `lang` from zrun-plugin.toml)
+                \\  test [opts]    Build for host and run local main.zig + src/app.js
+                \\  pack [opts]    Package into dist/ (--per-target [default], --bundle, --source, --all)
+                \\
+                \\To initialize a new plugin:
+                \\  z-run sdk plugin-zig init <name>
+                \\
+            );
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, rest[0], "build")) {
+            return runPluginBuild(gpa, io, env, stdout, stderr, rest[1..]);
+        } else if (std.mem.eql(u8, rest[0], "test")) {
+            return runPluginTest(gpa, io, env, stdout, stderr, rest[1..]);
+        } else if (std.mem.eql(u8, rest[0], "pack")) {
+            return runPluginPack(gpa, io, stdout, stderr, rest[1..]);
+        } else {
+            try stderr.print("z-run sdk plugin: unknown subcommand '{s}' (expected build, test, pack; to create one use `plugin-zig init <name>`)\n", .{rest[0]});
+            try stderr.flush();
+            return 1;
+        }
+    } else if (std.mem.eql(u8, sub, "add")) {
+        return runAddPlugin(gpa, io, env, stdout, stderr, rest);
+    } else if (std.mem.eql(u8, sub, "remove")) {
+        return runRemovePlugin(gpa, io, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "check")) {
         if (rest.len > 0 and std.mem.eql(u8, rest[0], "build")) {
-            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            const chk_rc = try runCheck(gpa, io, env, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
             return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
         } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "build-static")) {
-            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            const chk_rc = try runCheck(gpa, io, env, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
             const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "static");
             if (lnk_rc != 0) return lnk_rc;
             return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
         } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "build-dynamic")) {
-            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            const chk_rc = try runCheck(gpa, io, env, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
             const lnk_rc = try ensureTomlLinkage(gpa, io, stdout, stderr, "dynamic");
             if (lnk_rc != 0) return lnk_rc;
             return runBuild(gpa, io, env, stdout, stderr, rest[1..], false);
         } else if (rest.len > 0 and std.mem.eql(u8, rest[0], "run")) {
-            const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+            const chk_rc = try runCheck(gpa, io, env, stdout, stderr, &.{});
             if (chk_rc != 0) return chk_rc;
             return runBuild(gpa, io, env, stdout, stderr, rest[1..], true);
         }
-        return runCheck(gpa, io, stdout, stderr, rest);
+        return runCheck(gpa, io, env, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "build-check")) {
-        const chk_rc = try runCheck(gpa, io, stdout, stderr, &.{});
+        const chk_rc = try runCheck(gpa, io, env, stdout, stderr, &.{});
         if (chk_rc != 0) return chk_rc;
         return runBuild(gpa, io, env, stdout, stderr, rest, false);
     } else if (std.mem.eql(u8, sub, "build-static")) {
@@ -1181,6 +1297,8 @@ pub fn runSdk(
         return runBuild(gpa, io, env, stdout, stderr, rest, false);
     } else if (std.mem.eql(u8, sub, "run")) {
         return runBuild(gpa, io, env, stdout, stderr, rest, true);
+    } else if (std.mem.eql(u8, sub, "cache-clean")) {
+        return runCacheClean(gpa, io, env, stdout, stderr, rest);
     } else if (std.mem.eql(u8, sub, "update")) {
         return runSdkUpdate(gpa, io, env, stdout, stderr, rest);
     } else {
@@ -1505,6 +1623,8 @@ fn runBuild(
 ) !u8 {
     var should_run = always_run;
     var force_rebuild = false;
+    var rebuild_plugins = false;
+    var allow_build_scripts = false;
     var run_args_start: usize = args.len;
     var cli_sdk_dir: ?[]const u8 = null;
     var target_specs: std.ArrayList([]const u8) = .empty;
@@ -1519,6 +1639,11 @@ fn runBuild(
             return 0;
         } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
             force_rebuild = true;
+        } else if (std.mem.eql(u8, a, "--rebuild-plugins")) {
+            rebuild_plugins = true;
+            force_rebuild = true;
+        } else if (std.mem.eql(u8, a, "--allow-build-scripts")) {
+            allow_build_scripts = true;
         } else if (std.mem.startsWith(u8, a, "--sdk-dir=")) {
             cli_sdk_dir = a["--sdk-dir=".len..];
         } else if (std.mem.eql(u8, a, "--sdk-dir")) {
@@ -1628,9 +1753,33 @@ fn runBuild(
         embed_assets = try collectEmbeddedAssets(gpa, io, cfg, stdout);
     }
 
+    var third_party_plugins = try resolveThirdPartyPlugins(gpa, io, env, toml_text, stdout, stderr);
+    defer {
+        for (third_party_plugins.items) |*tp| tp.deinit(gpa);
+        third_party_plugins.deinit(gpa);
+    }
+
+    // Automatically activate/deactivate third-party plugins by scanning JS/TS usage of each plugin's `global`,
+    // respecting `# pin` (force_on) and `# off` (force_off) inline overrides in `zrun.toml`.
+    if (third_party_plugins.items.len > 0) {
+        try evaluateThirdPartyPluginActivation(gpa, io, cfg.script, third_party_plugins.items);
+        for (third_party_plugins.items) |tp| {
+            if (!tp.active) {
+                const reason = if (tp.activation == .force_off)
+                    "disabled via # off"
+                else
+                    "unused in JS/TS; add # pin in zrun.toml to force";
+                try stdout.print("  plugin '{s}' (global '{s}', lang '{s}'): skipped ({s})\n", .{
+                    tp.name, tp.global, tp.lang, reason,
+                });
+            }
+        }
+        try stdout.flush();
+    }
+
     // Emit per-project config.zig inside .zig-cache/ only when its contents changed
     // so global ~/.z-run/sdk/ stays read-only & shareable without touching mtime unnecessarily.
-    const config_src = try renderConfigZigWithAssets(gpa, cfg, embed_assets.items);
+    const config_src = try renderConfigZigFull(gpa, cfg, embed_assets.items, third_party_plugins.items);
     defer gpa.free(config_src);
     try std.Io.Dir.cwd().createDirPath(io, ".zig-cache");
     const need_write_cfg = blk_cfg: {
@@ -1798,6 +1947,128 @@ fn runBuild(
             }
         }
 
+        // Link active third-party plugins declared in `[plugins]` of `zrun.toml`.
+        var third_party_needs_libc = false;
+        for (third_party_plugins.items) |tp| {
+            if (!tp.active) continue;
+            if (tp.libc) third_party_needs_libc = true;
+            const tp_filename = try sdk_plugins.resolveStaticLibFilename(gpa, tp.lib_name, is_windows);
+            defer gpa.free(tp_filename);
+            const tp_lib_dir = try std.fmt.allocPrint(gpa, "{s}/lib/{s}", .{ tp.plugin_dir, resolved_target });
+            defer gpa.free(tp_lib_dir);
+            const tp_lib_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ tp_lib_dir, tp_filename });
+            var lib_exists = if (std.Io.Dir.cwd().access(io, tp_lib_path, .{})) |_| true else |_| false;
+
+            // For GitHub plugins distributed with `--per-target`, fetch the archive for this specific target on demand.
+            if (!lib_exists and !rebuild_plugins) {
+                if (tp.github_owner) |gh_owner| {
+                    if (tp.github_repo) |gh_repo| {
+                        const gh_ver = tp.github_version orelse "latest";
+                        _ = try downloadPluginArchiveForTarget(gpa, io, env, stdout, stderr, gh_owner, gh_repo, gh_ver, resolved_target, tp.plugin_dir);
+                        lib_exists = if (std.Io.Dir.cwd().access(io, tp_lib_path, .{})) |_| true else |_| false;
+                    }
+                }
+            }
+
+            if (!lib_exists or rebuild_plugins) {
+                if (tp.effectiveBuildCommand()) |cmd| {
+                    if (!allow_build_scripts) {
+                        const reason = if (!lib_exists) "missing prebuilt library" else "--rebuild-plugins requested";
+                        try stderr.print(
+                            \\z-run sdk build: cannot build plugin '{s}' automatically ({s}: {s}).
+                            \\  This plugin declares a [build] command (lang = "{s}"):
+                            \\    {s}
+                            \\
+                            \\  If you trust this repository, inspect or run:
+                            \\    cd {s} && z-run sdk plugin build --dry-run
+                            \\    cd {s} && z-run sdk plugin build --target={s}
+                            \\  Or re-run with `--allow-build-scripts` to execute it automatically.
+                            \\
+                        , .{ tp.name, reason, tp_lib_path, tp.build_lang, cmd, tp.plugin_dir, tp.plugin_dir, resolved_target });
+                        try stderr.flush();
+                        gpa.free(tp_lib_path);
+                        return 1;
+                    }
+                }
+                const rc = try buildPluginInDir(
+                    gpa,
+                    io,
+                    env,
+                    stdout,
+                    stderr,
+                    tp.plugin_dir,
+                    resolved_sdk_dir,
+                    resolved_target,
+                    cfg.optimize,
+                    false,
+                );
+                if (rc != 0) {
+                    gpa.free(tp_lib_path);
+                    return rc;
+                }
+                // Verify the build produced the expected output archive.
+                std.Io.Dir.cwd().access(io, tp_lib_path, .{}) catch {
+                    try stderr.print("z-run sdk build: plugin '{s}' build succeeded but did not produce {s}\n", .{
+                        tp.name, tp_lib_path,
+                    });
+                    try stderr.flush();
+                    gpa.free(tp_lib_path);
+                    return 1;
+                };
+            }
+            try plugin_args.append(gpa, tp_lib_path);
+
+            // Link self-contained native libraries declared in `[native].libs` from `<plugin_dir>/lib/<target>/`.
+            if (tp.native_libs_raw.len > 0) {
+                var native_list = try parseTomlStringArray(gpa, tp.native_libs_raw);
+                defer native_list.deinit(gpa);
+                for (native_list.items) |logical_native| {
+                    const found = try sdk_plugins.findNativeLibInDir(gpa, io, tp_lib_dir, logical_native, is_windows);
+                    if (found) |native_path| {
+                        try plugin_args.append(gpa, native_path);
+                    } else {
+                        const expected_name = try sdk_plugins.resolveStaticLibFilename(gpa, logical_native, is_windows);
+                        defer gpa.free(expected_name);
+                        try stderr.print(
+                            \\z-run sdk build: plugin '{s}' requires native library '{s}/{s}' (not found).
+                            \\  Run `cd {s} && z-run sdk plugin build --target={s}` to collect native libraries into lib/{s}/.
+                            \\
+                        , .{ tp.name, tp_lib_dir, expected_name, tp.plugin_dir, resolved_target, resolved_target });
+                        try stderr.flush();
+                        return 1;
+                    }
+                }
+            }
+
+            // Legacy `[plugin].extra_libs` compatibility path.
+            if (tp.extra_libs_raw.len > 0) {
+                var extra_list = try parseTomlStringArray(gpa, tp.extra_libs_raw);
+                defer extra_list.deinit(gpa);
+                for (extra_list.items) |raw_extra| {
+                    const expanded = try std.mem.replaceOwned(u8, gpa, raw_extra, "{target}", resolved_target);
+                    defer gpa.free(expanded);
+                    const full_extra = if (std.fs.path.isAbsolute(expanded))
+                        try gpa.dupe(u8, expanded)
+                    else
+                        try std.fmt.allocPrint(gpa, "{s}/{s}", .{ tp.plugin_dir, expanded });
+                    std.Io.Dir.cwd().access(io, full_extra, .{}) catch {
+                        try stderr.print(
+                            \\z-run sdk build: plugin '{s}' requires native library '{s}' (not found).
+                            \\  Build the upstream library first (see [build] in {s}/zrun-plugin.toml).
+                            \\
+                        , .{ tp.name, full_extra, tp.plugin_dir });
+                        if (tp.effectiveBuildCommand()) |cmd| {
+                            try stderr.print("  Declared [build] command (lang = \"{s}\"):\n    {s}\n", .{ tp.build_lang, cmd });
+                        }
+                        try stderr.flush();
+                        gpa.free(full_extra);
+                        return 1;
+                    };
+                    try plugin_args.append(gpa, full_extra);
+                }
+            }
+        }
+
         const out_subdir = if (explicit_targets)
             try std.fmt.allocPrint(gpa, "{s}/{s}", .{ cfg.out_dir, resolved_target })
         else
@@ -1824,6 +2095,8 @@ fn runBuild(
         if (cfg.strip) try argv.append(gpa, "-fstrip");
         if (is_dynamic) {
             try argv.appendSlice(gpa, &.{ "-lc", "-L", lib_dir });
+        } else if (third_party_needs_libc) {
+            try argv.append(gpa, "-lc");
         }
         try argv.appendSlice(gpa, &.{
             "--dep",    "zrun_sdk",
@@ -1869,8 +2142,13 @@ fn runBuild(
             embed_assets.items,
         );
 
+        const c = Ansi.init(env);
         if (!force_rebuild and isBuildUpToDate(gpa, io, bin_rel, stamp_path, &fingerprint)) {
-            try stdout.print("✓ Up to date ./{s}\n", .{bin_rel});
+            var sz_buf: [32]u8 = undefined;
+            const sz_str = formatBinarySize(io, bin_rel, &sz_buf);
+            try stdout.print("{s}✓{s} Up to date {s}./{s}{s}{s}{s}{s}\n", .{
+                c.green, c.reset, c.bold, bin_rel, c.reset, c.dim, sz_str, c.reset,
+            });
             try stdout.flush();
             if (is_host_target and host_exe_path == null) {
                 host_exe_path = try std.fmt.allocPrint(gpa, "./{s}", .{bin_rel});
@@ -1878,12 +2156,18 @@ fn runBuild(
             continue;
         }
 
-        try stdout.print("==> Building ./{s} ({s}, {s}, {s}, {d} plugin(s))...\n", .{
+        try stdout.print("{s}▸{s} Building {s}./{s}{s} {s}({s}, {s}, {s}, {d} plugin(s)){s}\n", .{
+            c.cyan,
+            c.reset,
+            c.bold,
             bin_rel,
+            c.reset,
+            c.dim,
             resolved_target,
             cfg.optimize,
             cfg.linkage,
             plugin_args.items.len,
+            c.reset,
         });
         try stdout.flush();
 
@@ -1912,7 +2196,11 @@ fn runBuild(
             try copyPortableSharedLibs(gpa, io, lib_dir, dst_lib_dir, needed_so_bases.items);
             try stdout.print("✓ Built ./{s} (+ portable libs in ./{s}/)\n", .{ bin_rel, dst_lib_dir });
         } else {
-            try stdout.print("✓ Built ./{s}\n", .{bin_rel});
+            var sz_buf: [32]u8 = undefined;
+            const sz_str = formatBinarySize(io, bin_rel, &sz_buf);
+            try stdout.print("{s}✓{s} Built {s}./{s}{s}{s}{s}{s}\n", .{
+                c.green, c.reset, c.bold, bin_rel, c.reset, c.dim, sz_str, c.reset,
+            });
         }
         try stdout.flush();
 
@@ -1957,6 +2245,74 @@ fn runBuild(
         .exited => |code| code,
         else => 1,
     };
+}
+
+fn dirSizeBytes(gpa: Allocator, io: Io, path: []const u8) u64 {
+    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch return 0;
+    defer dir.close(io);
+    var walker = dir.walk(gpa) catch return 0;
+    defer walker.deinit();
+    var total: u64 = 0;
+    while (walker.next(io) catch null) |entry| {
+        if (entry.kind == .file) {
+            const st = entry.dir.statFile(io, entry.basename, .{ .follow_symlinks = false }) catch continue;
+            total += st.size;
+        }
+    }
+    return total;
+}
+
+fn runCacheClean(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    for (args) |a| {
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll("Usage: z-run sdk cache-clean\nRemoves local project caches (.zig-cache/, .zrun-cache/, zig-out/).\n");
+            try stdout.flush();
+            return 0;
+        } else {
+            try stderr.print("z-run sdk cache-clean: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        }
+    }
+
+    const c = Ansi.init(env);
+    const cache_dirs = [_][]const u8{ ".zig-cache", ".zrun-cache", "zig-out" };
+    var total_freed: u64 = 0;
+    var removed_count: usize = 0;
+
+    for (cache_dirs) |d| {
+        std.Io.Dir.cwd().access(io, d, .{}) catch continue;
+        const bytes = dirSizeBytes(gpa, io, d);
+        std.Io.Dir.cwd().deleteTree(io, d) catch |err| {
+            try stderr.print("{s}✗{s} Failed to remove {s}/: {t}\n", .{ c.red, c.reset, d, err });
+            try stderr.flush();
+            return 1;
+        };
+        var sz_buf: [32]u8 = undefined;
+        const sz_str = formatBytes(bytes, &sz_buf);
+        try stdout.print("  {s}- {s}/{s}{s}{s}{s}\n", .{ c.red, d, c.reset, c.dim, sz_str, c.reset });
+        total_freed += bytes;
+        removed_count += 1;
+    }
+
+    if (removed_count == 0) {
+        try stdout.print("{s}✓{s} Project cache is already clean\n", .{ c.green, c.reset });
+        try stdout.flush();
+        return 0;
+    }
+
+    var tot_buf: [32]u8 = undefined;
+    const tot_str = formatBytes(total_freed, &tot_buf);
+    try stdout.print("{s}✓{s} Cleaned project cache{s}{s}{s}\n", .{ c.green, c.reset, c.dim, tot_str, c.reset });
+    try stdout.flush();
+    return 0;
 }
 
 fn runSdkUpdate(
@@ -2069,10 +2425,22 @@ pub fn scanJsSource(
     out: *DetectedFeatures,
     imports_out: ?*std.ArrayList([]u8),
 ) !void {
+    return scanJsSourceEx(gpa, src, out, imports_out, &.{}, null);
+}
+
+pub fn scanJsSourceEx(
+    gpa: Allocator,
+    src: []const u8,
+    out: *DetectedFeatures,
+    imports_out: ?*std.ArrayList([]u8),
+    extra_globals: []const []const u8,
+    extra_found: ?[]bool,
+) !void {
     var i: usize = 0;
     var prev_can_end_expr = false;
     var prev_dot = false;
     var prev_was_os = false;
+    var prev_was_global_this = false;
     var prev_was_ctrl_kw = false;
     var expect_import_str = false;
 
@@ -2137,6 +2505,7 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             continue;
         }
@@ -2168,6 +2537,7 @@ pub fn scanJsSource(
             prev_can_end_expr = !entered_interp;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             expect_import_str = false;
             continue;
@@ -2201,6 +2571,7 @@ pub fn scanJsSource(
             prev_can_end_expr = !entered_interp;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             expect_import_str = false;
             continue;
@@ -2226,6 +2597,7 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             continue;
         }
@@ -2282,6 +2654,17 @@ pub fn scanJsSource(
                 }
             }
 
+            // Detect third-party plugin globals (bare `Rut` or `globalThis.Rut`; ignore `other.Rut`).
+            if (extra_found) |found| {
+                if (!prev_dot or prev_was_global_this) {
+                    for (extra_globals, 0..) |g, gi| {
+                        if (g.len > 0 and std.mem.eql(u8, ident, g)) {
+                            found[gi] = true;
+                        }
+                    }
+                }
+            }
+
             if (!prev_dot and (std.mem.eql(u8, ident, "from") or std.mem.eql(u8, ident, "import"))) {
                 expect_import_str = true;
             } else {
@@ -2289,6 +2672,7 @@ pub fn scanJsSource(
             }
 
             prev_was_os = !prev_dot and std.mem.eql(u8, ident, "os");
+            prev_was_global_this = !prev_dot and std.mem.eql(u8, ident, "globalThis");
             prev_was_ctrl_kw = !prev_dot and isControlHeaderKw(ident);
             prev_dot = false;
             prev_can_end_expr = !isKeywordBeforeRegex(ident);
@@ -2302,6 +2686,7 @@ pub fn scanJsSource(
             prev_can_end_expr = true;
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             expect_import_str = false;
             continue;
@@ -2320,6 +2705,7 @@ pub fn scanJsSource(
             }
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             prev_can_end_expr = false;
         } else if (c == ')') {
@@ -2330,6 +2716,7 @@ pub fn scanJsSource(
             }
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             // After `if (...)` / `while (...)` / `for (...)` / `with (...)`, `/` starts a RegExp!
             prev_can_end_expr = !was_ctrl;
@@ -2342,6 +2729,7 @@ pub fn scanJsSource(
             }
             prev_dot = false;
             prev_was_os = false;
+            prev_was_global_this = false;
             prev_was_ctrl_kw = false;
             prev_can_end_expr = (c == ']');
             expect_import_str = false;
@@ -2793,6 +3181,16 @@ fn scanProjectUsage(
     io: Io,
     entry_script: []const u8,
 ) !DetectedFeatures {
+    return scanProjectUsageEx(gpa, io, entry_script, &.{}, null);
+}
+
+fn scanProjectUsageEx(
+    gpa: Allocator,
+    io: Io,
+    entry_script: []const u8,
+    extra_globals: []const []const u8,
+    extra_found: ?[]bool,
+) !DetectedFeatures {
     var result: DetectedFeatures = .{};
     var visited = std.StringHashMap(void).init(gpa);
     defer {
@@ -2834,7 +3232,7 @@ fn scanProjectUsage(
             for (imports.items) |imp| gpa.free(imp);
             imports.deinit(gpa);
         }
-        try scanJsSource(gpa, content, &result, &imports);
+        try scanJsSourceEx(gpa, content, &result, &imports, extra_globals, extra_found);
 
         if (is_remote) {
             const base_url = remote_final_url orelse path;
@@ -3052,14 +3450,57 @@ fn writeMissingFeatures(
     if (!seen_shell) try w.print("shell = {s}\n", .{if (det.shell) "true" else "false"});
 }
 
+fn evaluateThirdPartyPluginActivation(
+    gpa: Allocator,
+    io: Io,
+    entry_script: []const u8,
+    plugins: []sdk_plugins.ThirdPartyPluginRef,
+) !void {
+    if (plugins.len == 0) return;
+
+    var auto_globals: std.ArrayList([]const u8) = .empty;
+    defer auto_globals.deinit(gpa);
+    var auto_indices: std.ArrayList(usize) = .empty;
+    defer auto_indices.deinit(gpa);
+
+    for (plugins, 0..) |*tp, idx| {
+        switch (tp.activation) {
+            .force_on => tp.active = true,
+            .force_off => tp.active = false,
+            .auto => {
+                if (tp.global.len == 0) {
+                    tp.active = true;
+                } else {
+                    tp.active = false;
+                    try auto_globals.append(gpa, tp.global);
+                    try auto_indices.append(gpa, idx);
+                }
+            },
+        }
+    }
+
+    if (auto_globals.items.len == 0) return;
+
+    const found = try gpa.alloc(bool, auto_globals.items.len);
+    defer gpa.free(found);
+    @memset(found, false);
+
+    _ = try scanProjectUsageEx(gpa, io, entry_script, auto_globals.items, found);
+    for (auto_indices.items, 0..) |plugin_idx, gi| {
+        plugins[plugin_idx].active = found[gi];
+    }
+}
+
 fn runCheck(
     gpa: Allocator,
     io: Io,
+    env: *const std.process.Environ.Map,
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
     args: []const [:0]const u8,
 ) !u8 {
     var dry_run = false;
+    var show_all = false;
     for (args) |a| {
         if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
             try stdout.writeAll(usage_text);
@@ -3067,6 +3508,8 @@ fn runCheck(
             return 0;
         } else if (std.mem.eql(u8, a, "--dry-run")) {
             dry_run = true;
+        } else if (std.mem.eql(u8, a, "--all") or std.mem.eql(u8, a, "-a")) {
+            show_all = true;
         } else {
             try stderr.print("z-run sdk check: unknown option '{s}'\n", .{a});
             try stderr.flush();
@@ -3074,15 +3517,17 @@ fn runCheck(
         }
     }
 
+    const c = Ansi.init(env);
+
     const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
-        try stderr.writeAll("z-run sdk check: zrun.toml not found in current directory.\n");
+        try stderr.print("{s}✗{s} z-run sdk check: zrun.toml not found in current directory.\n", .{ c.red, c.reset });
         try stderr.flush();
         return 1;
     };
     defer gpa.free(toml_text);
 
     const cfg = parseToml(toml_text) catch {
-        try stderr.writeAll("z-run sdk check: invalid syntax in zrun.toml\n");
+        try stderr.print("{s}✗{s} z-run sdk check: invalid syntax in zrun.toml\n", .{ c.red, c.reset });
         try stderr.flush();
         return 1;
     };
@@ -3092,7 +3537,9 @@ fn runCheck(
     defer gpa.free(updated);
     const next_cfg = parseToml(updated) catch cfg;
 
-    try stdout.print("==> Scanned {d} file(s) starting from '{s}':\n", .{ det.files_scanned, cfg.script });
+    try stdout.print("{s}▸{s} Scanned {s}{d}{s} file(s) {s}({s}){s}\n", .{
+        c.cyan, c.reset, c.bold, det.files_scanned, c.reset, c.dim, cfg.script, c.reset,
+    });
 
     const rows = .{
         .{ "regex", cfg.feat_regex, next_cfg.feat_regex, det.regex },
@@ -3111,6 +3558,7 @@ fn runCheck(
         .{ "shell", cfg.feat_shell, next_cfg.feat_shell, det.shell },
     };
     var changed: usize = 0;
+    var printed_any = false;
     inline for (rows) |row| {
         const name = row[0];
         const prev = row[1];
@@ -3118,28 +3566,79 @@ fn runCheck(
         const scanned = row[3];
         if (prev != next) {
             changed += 1;
-            try stdout.print("  {s:<8}: {s} -> {s}\n", .{ name, if (prev) "true" else "false", if (next) "true" else "false" });
+            printed_any = true;
+            if (next) {
+                try stdout.print("  {s}+ {s}{s}\n", .{ c.green, name, c.reset });
+            } else {
+                try stdout.print("  {s}- {s}{s}\n", .{ c.red, name, c.reset });
+            }
+        } else if (next) {
+            printed_any = true;
+            if (next != scanned) {
+                try stdout.print("  {s}+ {s}{s} {s}(pinned){s}\n", .{ c.green, name, c.reset, c.yellow, c.reset });
+            } else {
+                try stdout.print("  {s}+ {s}{s}\n", .{ c.green, name, c.reset });
+            }
         } else if (next != scanned) {
-            try stdout.print("  {s:<8}: {s} (pinned)\n", .{ name, if (next) "true" else "false" });
-        } else {
-            try stdout.print("  {s:<8}: {s}\n", .{ name, if (next) "true" else "false" });
+            printed_any = true;
+            try stdout.print("  {s}- {s}{s} {s}(pinned){s}\n", .{ c.red, name, c.reset, c.yellow, c.reset });
+        } else if (show_all) {
+            printed_any = true;
+            try stdout.print("  {s}· {s}{s}\n", .{ c.dim, name, c.reset });
         }
     }
 
+    // Report third-party plugins in the exact same unified green/red format.
+    if (resolveThirdPartyPlugins(gpa, io, env, toml_text, stdout, stderr)) |tp_list_val| {
+        var tp_list = tp_list_val;
+        defer {
+            for (tp_list.items) |*tp| tp.deinit(gpa);
+            tp_list.deinit(gpa);
+        }
+        if (tp_list.items.len > 0) {
+            try evaluateThirdPartyPluginActivation(gpa, io, cfg.script, tp_list.items);
+            for (tp_list.items) |tp| {
+                switch (tp.activation) {
+                    .force_on => {
+                        printed_any = true;
+                        try stdout.print("  {s}+ {s}{s} {s}(pinned){s}\n", .{ c.green, tp.name, c.reset, c.yellow, c.reset });
+                    },
+                    .force_off => {
+                        printed_any = true;
+                        try stdout.print("  {s}- {s}{s} {s}(disabled){s}\n", .{ c.red, tp.name, c.reset, c.dim, c.reset });
+                    },
+                    .auto => {
+                        if (tp.active) {
+                            printed_any = true;
+                            try stdout.print("  {s}+ {s}{s}\n", .{ c.green, tp.name, c.reset });
+                        } else if (show_all) {
+                            printed_any = true;
+                            try stdout.print("  {s}· {s}{s}\n", .{ c.dim, tp.name, c.reset });
+                        }
+                    },
+                }
+            }
+        }
+    } else |_| {}
+
+    if (!printed_any) {
+        try stdout.print("  {s}(no optional plugins){s}\n", .{ c.dim, c.reset });
+    }
+
     if (changed == 0) {
-        try stdout.writeAll("✓ zrun.toml is already up to date.\n");
+        try stdout.print("{s}✓{s} zrun.toml up to date\n", .{ c.green, c.reset });
         try stdout.flush();
         return 0;
     }
 
     if (dry_run) {
-        try stdout.print("(--dry-run: {d} change(s) not written to zrun.toml)\n", .{changed});
+        try stdout.print("{s}(--dry-run: {d} change(s) not written to zrun.toml){s}\n", .{ c.yellow, changed, c.reset });
         try stdout.flush();
         return 0;
     }
 
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
-    try stdout.print("✓ Updated zrun.toml ({d} change(s)).\n", .{changed});
+    try stdout.print("{s}✓{s} Updated zrun.toml {s}({d} change(s)){s}\n", .{ c.green, c.reset, c.dim, changed, c.reset });
     try stdout.flush();
     return 0;
 }
@@ -3295,6 +3794,1144 @@ test "scanJsSource: detects KDL, Markdown, and XML plugins" {
     try std.testing.expect(!det.dom);
 }
 
+// ============================================================================
+// Third-party plugin commands: plugin init|build|test|pack, add, remove
+// ============================================================================
+
+fn runPluginInit(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var plugin_name: ?[]const u8 = null;
+    var force = false;
+
+    for (args) |a| {
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll("Usage: z-run sdk plugin-zig init <name> [-f|--force]\n");
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "-f") or std.mem.eql(u8, a, "--force")) {
+            force = true;
+        } else if (a.len > 0 and a[0] == '-') {
+            try stderr.print("z-run sdk plugin-zig init: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        } else {
+            plugin_name = a;
+        }
+    }
+
+    const name = plugin_name orelse {
+        try stderr.writeAll("z-run sdk plugin-zig init: missing plugin name (usage: z-run sdk plugin-zig init <name>)\n");
+        try stderr.flush();
+        return 1;
+    };
+
+    try stdout.print("==> Initializing z-run SDK Zig plugin '{s}'...\n", .{name});
+    try sdk_plugins.scaffoldPlugin(gpa, io, std.Io.Dir.cwd(), name, zrun_version, force, stdout);
+    try stdout.print("\nDone! Next steps:\n  zig build test\n  z-run sdk plugin test\n  z-run sdk plugin build --target=all\n  z-run sdk plugin pack\n", .{});
+    try stdout.flush();
+    return 0;
+}
+
+fn buildPluginInDir(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    plugin_dir: []const u8,
+    resolved_sdk_dir: []const u8,
+    resolved_target: []const u8,
+    optimize: []const u8,
+    dry_run: bool,
+) !u8 {
+    const manifest_path = if (std.mem.eql(u8, plugin_dir, "."))
+        try gpa.dupe(u8, "zrun-plugin.toml")
+    else
+        try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{plugin_dir});
+    defer gpa.free(manifest_path);
+
+    const manifest_text = std.Io.Dir.cwd().readFileAlloc(io, manifest_path, gpa, .limited(256 * 1024)) catch {
+        try stderr.print("z-run sdk plugin build: {s} not found\n", .{manifest_path});
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(manifest_text);
+
+    const manifest = sdk_plugins.parsePluginManifest(manifest_text) catch {
+        try stderr.print("z-run sdk plugin build: invalid {s}\n", .{manifest_path});
+        try stderr.flush();
+        return 1;
+    };
+
+    const plugin_lang = manifest.effectiveLang();
+    if (!sdk_plugins.isSupportedLang(plugin_lang)) {
+        try stderr.print(
+            "z-run sdk plugin build: unsupported plugin lang '{s}' in {s} (supported: zig, c, cpp, cmake, ninja, rust, nim, crystal, custom)\n",
+            .{ plugin_lang, manifest_path },
+        );
+        try stderr.flush();
+        return 1;
+    }
+
+    const sdk_zig_path = try std.fmt.allocPrint(gpa, "{s}/sdk/zrun_sdk.zig", .{resolved_sdk_dir});
+    defer gpa.free(sdk_zig_path);
+    const sdk_inc_dir = try std.fmt.allocPrint(gpa, "{s}/include", .{resolved_sdk_dir});
+    defer gpa.free(sdk_inc_dir);
+
+    const is_windows = std.mem.indexOf(u8, resolved_target, "windows") != null;
+    const out_filename = try sdk_plugins.resolveStaticLibFilename(gpa, manifest.lib_name, is_windows);
+    defer gpa.free(out_filename);
+    const out_rel_dir = try std.fmt.allocPrint(gpa, "lib/{s}", .{resolved_target});
+    defer gpa.free(out_rel_dir);
+    const out_rel_file = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ out_rel_dir, out_filename });
+    defer gpa.free(out_rel_file);
+
+    const full_out_dir = if (std.mem.eql(u8, plugin_dir, "."))
+        try gpa.dupe(u8, out_rel_dir)
+    else
+        try std.fmt.allocPrint(gpa, "{s}/{s}", .{ plugin_dir, out_rel_dir });
+    defer gpa.free(full_out_dir);
+
+    if (!dry_run) {
+        try std.Io.Dir.cwd().createDirPath(io, full_out_dir);
+    }
+
+    if (manifest.effectiveBuildCommand()) |cmd| {
+        if (dry_run) {
+            try stdout.print(
+                \\[dry-run] plugin '{s}' (lang = "{s}", cwd = "{s}"):
+                \\  ZRUN_TARGET={s}
+                \\  ZRUN_OPTIMIZE={s}
+                \\  ZRUN_SDK_DIR={s}
+                \\  ZRUN_SDK_ZIG={s}
+                \\  ZRUN_INCLUDE_DIR={s}
+                \\  ZRUN_OUT_LIB={s}
+                \\  command: {s}
+                \\
+            , .{ manifest.name, manifest.build_lang, plugin_dir, resolved_target, optimize, resolved_sdk_dir, sdk_zig_path, sdk_inc_dir, out_rel_file, cmd });
+            try stdout.flush();
+            return 0;
+        }
+
+        var child_env = try env.clone(gpa);
+        defer child_env.deinit();
+        try child_env.put("ZRUN_TARGET", resolved_target);
+        try child_env.put("ZRUN_OPTIMIZE", optimize);
+        try child_env.put("ZRUN_SDK_DIR", resolved_sdk_dir);
+        try child_env.put("ZRUN_SDK_ZIG", sdk_zig_path);
+        try child_env.put("ZRUN_INCLUDE_DIR", sdk_inc_dir);
+        try child_env.put("ZRUN_OUT_LIB", out_rel_file);
+
+        try stdout.print("==> Building plugin '{s}' via [{s}]: {s}\n", .{ manifest.name, manifest.build_lang, cmd });
+        try stdout.flush();
+
+        const shell_argv: []const []const u8 = if (builtin.os.tag == .windows)
+            &.{ "cmd.exe", "/C", cmd }
+        else
+            &.{ "/bin/sh", "-c", cmd };
+
+        var child = std.process.spawn(io, .{
+            .argv = shell_argv,
+            .cwd = if (std.mem.eql(u8, plugin_dir, ".")) .inherit else .{ .path = plugin_dir },
+            .environ_map = &child_env,
+        }) catch |err| {
+            try stderr.print("z-run sdk plugin build: failed to spawn build command: {t}\n", .{err});
+            try stderr.flush();
+            return 1;
+        };
+        const term = child.wait(io) catch return 1;
+        const rc: u8 = switch (term) {
+            .exited => |code| code,
+            else => 1,
+        };
+        if (rc != 0) return rc;
+        try stdout.print("✓ Built {s}\n", .{out_rel_file});
+        const collect_rc = try collectNativeLibsForTarget(gpa, io, stdout, stderr, plugin_dir, manifest, resolved_target, full_out_dir, is_windows, false);
+        if (collect_rc != 0) return collect_rc;
+        try stdout.flush();
+        return 0;
+    }
+
+    // Prefer the plugin's own transparent `build.zig` when present (standard `lib-zig` layout).
+    const build_zig_path = if (std.mem.eql(u8, plugin_dir, "."))
+        try gpa.dupe(u8, "build.zig")
+    else
+        try std.fmt.allocPrint(gpa, "{s}/build.zig", .{plugin_dir});
+    defer gpa.free(build_zig_path);
+
+    if (std.Io.Dir.cwd().access(io, build_zig_path, .{})) |_| {
+        std.Io.Dir.cwd().access(io, sdk_zig_path, .{}) catch {
+            try stderr.print("z-run sdk plugin build: {s} not found (run `z-run sdk install` or pass --sdk-dir)\n", .{sdk_zig_path});
+            try stderr.flush();
+            return 1;
+        };
+
+        const target_flag = try std.fmt.allocPrint(gpa, "-Dtarget={s}", .{resolved_target});
+        defer gpa.free(target_flag);
+        const opt_flag = try std.fmt.allocPrint(gpa, "-Doptimize={s}", .{optimize});
+        defer gpa.free(opt_flag);
+        const sdk_flag = try std.fmt.allocPrint(gpa, "-Dsdk-dir={s}", .{resolved_sdk_dir});
+        defer gpa.free(sdk_flag);
+        const out_target_flag = try std.fmt.allocPrint(gpa, "-Dout-target={s}", .{resolved_target});
+        defer gpa.free(out_target_flag);
+
+        const zig_argv = [_][]const u8{
+            "zig",    "build",         target_flag, opt_flag,
+            sdk_flag, out_target_flag, "--prefix",  ".",
+        };
+
+        if (dry_run) {
+            try stdout.print("[dry-run] plugin '{s}' via build.zig (cwd = \"{s}\"):\n  ", .{ manifest.name, plugin_dir });
+            for (zig_argv, 0..) |a, idx| {
+                if (idx > 0) try stdout.writeByte(' ');
+                try stdout.writeAll(a);
+            }
+            try stdout.writeByte('\n');
+            try stdout.flush();
+            return 0;
+        }
+
+        try stdout.print("==> Building {s} via build.zig ({s}, {s})...\n", .{ out_rel_file, resolved_target, optimize });
+        try stdout.flush();
+
+        var child = std.process.spawn(io, .{
+            .argv = &zig_argv,
+            .cwd = if (std.mem.eql(u8, plugin_dir, ".")) .inherit else .{ .path = plugin_dir },
+            .environ_map = env,
+        }) catch |err| {
+            try stderr.print("z-run sdk plugin build: failed to spawn zig build: {t}\n", .{err});
+            try stderr.flush();
+            return 1;
+        };
+        const term = child.wait(io) catch return 1;
+        const rc: u8 = switch (term) {
+            .exited => |code| code,
+            else => 1,
+        };
+        if (rc != 0) return rc;
+        try stdout.print("✓ Built {s}\n", .{out_rel_file});
+        const collect_rc = try collectNativeLibsForTarget(gpa, io, stdout, stderr, plugin_dir, manifest, resolved_target, full_out_dir, is_windows, false);
+        if (collect_rc != 0) return collect_rc;
+        try stdout.flush();
+        return 0;
+    } else |_| {}
+
+    // Legacy fallback when no `build.zig` is present (`zig build-lib`).
+    std.Io.Dir.cwd().access(io, sdk_zig_path, .{}) catch {
+        try stderr.print("z-run sdk plugin build: {s} not found (run `z-run sdk install` or pass --sdk-dir)\n", .{sdk_zig_path});
+        try stderr.flush();
+        return 1;
+    };
+
+    var extra_mods = try parseTomlStringArray(gpa, manifest.modules_raw);
+    defer extra_mods.deinit(gpa);
+
+    var mod_names: std.ArrayList([]const u8) = .empty;
+    defer mod_names.deinit(gpa);
+    var mod_flags: std.ArrayList([]u8) = .empty;
+    defer {
+        for (mod_flags.items) |f| gpa.free(f);
+        mod_flags.deinit(gpa);
+    }
+    for (extra_mods.items) |spec| {
+        const eq = std.mem.indexOfScalar(u8, spec, '=') orelse continue;
+        const m_name = std.mem.trim(u8, spec[0..eq], " \t");
+        const m_path = std.mem.trim(u8, spec[eq + 1 ..], " \t");
+        if (m_name.len == 0 or m_path.len == 0) continue;
+        try mod_names.append(gpa, m_name);
+        try mod_flags.append(gpa, try std.fmt.allocPrint(gpa, "-M{s}={s}", .{ m_name, m_path }));
+    }
+
+    const opt_flag = try std.fmt.allocPrint(gpa, "-O{s}", .{optimize});
+    defer gpa.free(opt_flag);
+    const mroot_flag = try std.fmt.allocPrint(gpa, "-Mroot={s}", .{manifest.entry});
+    defer gpa.free(mroot_flag);
+    const msdk_flag = try std.fmt.allocPrint(gpa, "-Mzrun_sdk={s}", .{sdk_zig_path});
+    defer gpa.free(msdk_flag);
+    const emit_flag = try std.fmt.allocPrint(gpa, "-femit-bin={s}", .{out_rel_file});
+    defer gpa.free(emit_flag);
+
+    var argv: std.ArrayList([]const u8) = .empty;
+    defer argv.deinit(gpa);
+    try argv.appendSlice(gpa, &.{
+        "zig",     "build-lib",     opt_flag, "-fPIC",    "-static",
+        "-target", resolved_target, "--dep",  "zrun_sdk",
+    });
+    if (manifest.libc) {
+        try argv.append(gpa, "-lc");
+    }
+    for (mod_names.items) |mn| {
+        try argv.appendSlice(gpa, &.{ "--dep", mn });
+    }
+    try argv.appendSlice(gpa, &.{ mroot_flag, msdk_flag });
+    for (mod_flags.items) |mf| {
+        try argv.append(gpa, mf);
+    }
+    try argv.append(gpa, emit_flag);
+
+    if (dry_run) {
+        try stdout.print("[dry-run] plugin '{s}' (lang = \"zig\", cwd = \"{s}\"):\n  ", .{ manifest.name, plugin_dir });
+        for (argv.items, 0..) |a, idx| {
+            if (idx > 0) try stdout.writeByte(' ');
+            try stdout.writeAll(a);
+        }
+        try stdout.writeByte('\n');
+        _ = try collectNativeLibsForTarget(gpa, io, stdout, stderr, plugin_dir, manifest, resolved_target, full_out_dir, is_windows, true);
+        try stdout.flush();
+        return 0;
+    }
+
+    try stdout.print("==> Building {s} ({s}, {s})...\n", .{ out_rel_file, resolved_target, optimize });
+    try stdout.flush();
+
+    var child = std.process.spawn(io, .{
+        .argv = argv.items,
+        .cwd = if (std.mem.eql(u8, plugin_dir, ".")) .inherit else .{ .path = plugin_dir },
+        .environ_map = env,
+    }) catch |err| {
+        try stderr.print("z-run sdk plugin build: failed to spawn zig: {t}\n", .{err});
+        try stderr.flush();
+        return 1;
+    };
+    const term = child.wait(io) catch return 1;
+    const rc: u8 = switch (term) {
+        .exited => |code| code,
+        else => 1,
+    };
+    if (rc != 0) return rc;
+    try stdout.print("✓ Built {s}\n", .{out_rel_file});
+    const collect_rc = try collectNativeLibsForTarget(gpa, io, stdout, stderr, plugin_dir, manifest, resolved_target, full_out_dir, is_windows, false);
+    if (collect_rc != 0) return collect_rc;
+    try stdout.flush();
+    return 0;
+}
+
+/// Copies upstream native libraries declared in `[native].libs` from `[native].source_dir`
+/// into `<plugin_dir>/lib/<target>/` so the plugin directory and packed tarball are 100% self-contained.
+fn collectNativeLibsForTarget(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    plugin_dir: []const u8,
+    manifest: sdk_plugins.PluginManifest,
+    resolved_target: []const u8,
+    full_out_dir: []const u8,
+    is_windows: bool,
+    dry_run: bool,
+) !u8 {
+    if (manifest.native_libs_raw.len == 0) return 0;
+
+    var native_libs = try parseTomlStringArray(gpa, manifest.native_libs_raw);
+    defer native_libs.deinit(gpa);
+    if (native_libs.items.len == 0) return 0;
+
+    const src_dir: ?[]u8 = if (manifest.native_source_dir.len > 0) blk: {
+        const expanded = try std.mem.replaceOwned(u8, gpa, manifest.native_source_dir, "{target}", resolved_target);
+        if (std.fs.path.isAbsolute(expanded) or std.mem.eql(u8, plugin_dir, ".")) {
+            break :blk expanded;
+        }
+        defer gpa.free(expanded);
+        break :blk try std.fmt.allocPrint(gpa, "{s}/{s}", .{ plugin_dir, expanded });
+    } else null;
+    defer if (src_dir) |d| gpa.free(d);
+
+    for (native_libs.items) |logical_name| {
+        if (src_dir) |sd| {
+            const found = try sdk_plugins.findNativeLibInDir(gpa, io, sd, logical_name, is_windows);
+            if (found) |src_path| {
+                defer gpa.free(src_path);
+                const base_name = std.fs.path.basename(src_path);
+                const dst_path = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ full_out_dir, base_name });
+                defer gpa.free(dst_path);
+                if (dry_run) {
+                    try stdout.print("  [native] copy {s} -> {s}\n", .{ src_path, dst_path });
+                    continue;
+                }
+                const bytes = try std.Io.Dir.cwd().readFileAlloc(io, src_path, gpa, .limited(256 * 1024 * 1024));
+                defer gpa.free(bytes);
+                try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = dst_path, .data = bytes });
+                try stdout.print("  ✓ Collected {s} -> {s}\n", .{ src_path, dst_path });
+                continue;
+            }
+        }
+
+        // If already present inside `lib/<target>/` (e.g. pre-bundled tarball), accept it.
+        const existing = try sdk_plugins.findNativeLibInDir(gpa, io, full_out_dir, logical_name, is_windows);
+        if (existing) |p| {
+            gpa.free(p);
+            continue;
+        }
+
+        const expected_name = try sdk_plugins.resolveStaticLibFilename(gpa, logical_name, is_windows);
+        defer gpa.free(expected_name);
+        if (dry_run) {
+            try stdout.print("  [native] MISSING {s} in {s}\n", .{ expected_name, src_dir orelse full_out_dir });
+            continue;
+        }
+        try stderr.print(
+            \\z-run sdk plugin build: native library '{s}' not found for target '{s}'.
+            \\  Expected '{s}' inside '{s}' (from [native].source_dir).
+            \\  Build the upstream native library first, then re-run `z-run sdk plugin build`.
+            \\
+        , .{ logical_name, resolved_target, expected_name, src_dir orelse full_out_dir });
+        try stderr.flush();
+        return 1;
+    }
+    return 0;
+}
+
+fn runPluginTest(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var cli_sdk_dir: ?[]const u8 = null;
+    var optimize: []const u8 = "ReleaseFast";
+
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = args[i];
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll("Usage: z-run sdk plugin test [--sdk-dir <dir>] [--optimize=<mode>]\n");
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.startsWith(u8, a, "--sdk-dir=")) {
+            cli_sdk_dir = a["--sdk-dir=".len..];
+        } else if (std.mem.eql(u8, a, "--sdk-dir")) {
+            if (i + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk plugin test: --sdk-dir requires a path\n");
+                try stderr.flush();
+                return 1;
+            }
+            i += 1;
+            cli_sdk_dir = args[i];
+        } else if (std.mem.startsWith(u8, a, "--optimize=")) {
+            optimize = a["--optimize=".len..];
+        } else {
+            try stderr.print("z-run sdk plugin test: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        }
+    }
+
+    const host_target = detectTarget() orelse {
+        try stderr.writeAll("z-run sdk plugin test: unsupported host target\n");
+        try stderr.flush();
+        return 1;
+    };
+    const resolved_sdk_dir = try resolveSdkDir(gpa, io, env, cli_sdk_dir, "", zrun_version);
+    defer gpa.free(resolved_sdk_dir);
+
+    const build_rc = try buildPluginInDir(
+        gpa,
+        io,
+        env,
+        stdout,
+        stderr,
+        ".",
+        resolved_sdk_dir,
+        host_target,
+        optimize,
+        false,
+    );
+    if (build_rc != 0) return build_rc;
+
+    std.Io.Dir.cwd().access(io, "zrun.toml", .{}) catch {
+        try stderr.writeAll("z-run sdk plugin test: zrun.toml not found (run `z-run sdk plugin-zig init <name>`)\n");
+        try stderr.flush();
+        return 1;
+    };
+
+    const self_exe = std.process.executablePathAlloc(io, gpa) catch try gpa.dupe(u8, "z-run");
+    defer gpa.free(self_exe);
+
+    var argv: std.ArrayList([]const u8) = .empty;
+    defer argv.deinit(gpa);
+    try argv.appendSlice(gpa, &.{ self_exe, "sdk", "build", "--force", "--sdk-dir", resolved_sdk_dir, "run" });
+
+    try stdout.print("==> Running local plugin test (main.zig + src/app.js)...\n", .{});
+    try stdout.flush();
+
+    var child = std.process.spawn(io, .{
+        .argv = argv.items,
+        .environ_map = env,
+    }) catch |err| {
+        try stderr.print("z-run sdk plugin test: failed to launch local test: {t}\n", .{err});
+        try stderr.flush();
+        return 1;
+    };
+    const term = child.wait(io) catch return 1;
+    return switch (term) {
+        .exited => |code| code,
+        else => 1,
+    };
+}
+
+fn runPluginBuild(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var cli_sdk_dir: ?[]const u8 = null;
+    var optimize: []const u8 = "ReleaseFast";
+    var dry_run = false;
+    var target_specs: std.ArrayList([]const u8) = .empty;
+    defer target_specs.deinit(gpa);
+
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const a = args[i];
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll(usage_text);
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "--dry-run")) {
+            dry_run = true;
+        } else if (std.mem.startsWith(u8, a, "--sdk-dir=")) {
+            cli_sdk_dir = a["--sdk-dir=".len..];
+        } else if (std.mem.eql(u8, a, "--sdk-dir")) {
+            if (i + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk plugin build: --sdk-dir requires a path\n");
+                try stderr.flush();
+                return 1;
+            }
+            i += 1;
+            cli_sdk_dir = args[i];
+        } else if (std.mem.startsWith(u8, a, "--optimize=")) {
+            optimize = a["--optimize=".len..];
+        } else if (std.mem.startsWith(u8, a, "--target=")) {
+            try target_specs.append(gpa, a["--target=".len..]);
+        } else if (std.mem.startsWith(u8, a, "target=")) {
+            try target_specs.append(gpa, a["target=".len..]);
+        } else if (std.mem.eql(u8, a, "--target")) {
+            if (i + 1 >= args.len) {
+                try stderr.writeAll("z-run sdk plugin build: --target requires a value\n");
+                try stderr.flush();
+                return 1;
+            }
+            i += 1;
+            try target_specs.append(gpa, args[i]);
+        } else {
+            try stderr.print("z-run sdk plugin build: unknown argument '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        }
+    }
+
+    var targets = if (target_specs.items.len > 0)
+        resolveTargets(gpa, target_specs.items, false) catch {
+            try stderr.writeAll("z-run sdk plugin build: unknown target\n");
+            try stderr.flush();
+            return 1;
+        }
+    else blk: {
+        var single: std.ArrayList([]const u8) = .empty;
+        const ht = detectTarget() orelse {
+            try stderr.writeAll("z-run sdk plugin build: unsupported host target; pass --target=<triple>\n");
+            try stderr.flush();
+            return 1;
+        };
+        try single.append(gpa, ht);
+        break :blk single;
+    };
+    defer targets.deinit(gpa);
+
+    const resolved_sdk_dir = try resolveSdkDir(gpa, io, env, cli_sdk_dir, "", zrun_version);
+    defer gpa.free(resolved_sdk_dir);
+
+    for (targets.items) |resolved_target| {
+        const rc = try buildPluginInDir(
+            gpa,
+            io,
+            env,
+            stdout,
+            stderr,
+            ".",
+            resolved_sdk_dir,
+            resolved_target,
+            optimize,
+            dry_run,
+        );
+        if (rc != 0) return rc;
+    }
+
+    return 0;
+}
+
+fn packArchiveAndHash(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    archive_name: []const u8,
+    tar_inputs: []const []const u8,
+    sums_writer: *std.Io.Writer,
+) !u8 {
+    const archive_path = try std.fmt.allocPrint(gpa, "dist/{s}", .{archive_name});
+    defer gpa.free(archive_path);
+
+    var tar_argv: std.ArrayList([]const u8) = .empty;
+    defer tar_argv.deinit(gpa);
+    try tar_argv.appendSlice(gpa, &.{ "tar", "-czf", archive_path });
+    for (tar_inputs) |inp| {
+        try tar_argv.append(gpa, inp);
+    }
+
+    var tar_child = std.process.spawn(io, .{
+        .argv = tar_argv.items,
+    }) catch |err| {
+        try stderr.print("z-run sdk plugin pack: failed to run tar: {t}\n", .{err});
+        try stderr.flush();
+        return 1;
+    };
+    const tar_term = tar_child.wait(io) catch return 1;
+    if (tar_term != .exited or tar_term.exited != 0) {
+        try stderr.print("z-run sdk plugin pack: tar failed while creating {s}\n", .{archive_path});
+        try stderr.flush();
+        return 1;
+    }
+
+    const archive_bytes = try std.Io.Dir.cwd().readFileAlloc(io, archive_path, gpa, .limited(256 * 1024 * 1024));
+    defer gpa.free(archive_bytes);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(archive_bytes, &digest, .{});
+    const hex = std.fmt.bytesToHex(digest, .lower);
+    try sums_writer.print("{s}  {s}\n", .{ hex, archive_name });
+
+    try stdout.print("✓ Packed {s} ({d} KiB)\n", .{
+        archive_path, (archive_bytes.len + 1023) / 1024,
+    });
+    return 0;
+}
+
+fn runPluginPack(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    var mode_per_target = false;
+    var mode_bundle = false;
+    var mode_source = false;
+
+    for (args) |a| {
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll(
+                \\Usage: z-run sdk plugin pack [options]
+                \\
+                \\Options (combinable; default is --per-target):
+                \\  --per-target   One small tarball per compiled target (zero dead weight)
+                \\  --bundle       One universal tarball containing all compiled targets in lib/
+                \\  --source       Source-only tarball (zrun-plugin.toml + src/, 0 bytes of binaries)
+                \\  --all          Generate all three (--per-target --bundle --source)
+                \\
+            );
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "--per-target")) {
+            mode_per_target = true;
+        } else if (std.mem.eql(u8, a, "--bundle")) {
+            mode_bundle = true;
+        } else if (std.mem.eql(u8, a, "--source")) {
+            mode_source = true;
+        } else if (std.mem.eql(u8, a, "--all")) {
+            mode_per_target = true;
+            mode_bundle = true;
+            mode_source = true;
+        } else {
+            try stderr.print("z-run sdk plugin pack: unknown option '{s}' (use --per-target, --bundle, --source, or --all)\n", .{a});
+            try stderr.flush();
+            return 1;
+        }
+    }
+
+    // Default to `--per-target` when no mode flag is provided so authors never ship dead weight by accident.
+    if (!mode_per_target and !mode_bundle and !mode_source) {
+        mode_per_target = true;
+    }
+
+    const manifest_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun-plugin.toml", gpa, .limited(256 * 1024)) catch {
+        try stderr.writeAll("z-run sdk plugin pack: zrun-plugin.toml not found\n");
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(manifest_text);
+    const manifest = sdk_plugins.parsePluginManifest(manifest_text) catch {
+        try stderr.writeAll("z-run sdk plugin pack: invalid zrun-plugin.toml\n");
+        try stderr.flush();
+        return 1;
+    };
+
+    const has_entry = if (manifest.entry.len > 0) (if (std.Io.Dir.cwd().access(io, manifest.entry, .{})) |_| true else |_| false) else false;
+    const has_build_zig = if (std.Io.Dir.cwd().access(io, "build.zig", .{})) |_| true else |_| false;
+    const has_build_zon = if (std.Io.Dir.cwd().access(io, "build.zig.zon", .{})) |_| true else |_| false;
+
+    // Collect compiled target directories under `lib/<target>/` that contain real `.a`/`.lib` files.
+    var compiled_targets: std.ArrayList([]u8) = .empty;
+    defer {
+        for (compiled_targets.items) |t| gpa.free(t);
+        compiled_targets.deinit(gpa);
+    }
+    if (mode_per_target or mode_bundle) {
+        if (std.Io.Dir.cwd().openDir(io, "lib", .{ .iterate = true })) |lib_dir_val| {
+            var lib_dir = lib_dir_val;
+            defer lib_dir.close(io);
+            var it = lib_dir.iterate();
+            while (it.next(io) catch null) |entry| {
+                if (entry.kind != .directory) continue;
+                var has_archive = false;
+                if (lib_dir.openDir(io, entry.name, .{ .iterate = true })) |sub_val| {
+                    var sub_dir = sub_val;
+                    defer sub_dir.close(io);
+                    var sub_it = sub_dir.iterate();
+                    while (sub_it.next(io) catch null) |f| {
+                        if (f.kind == .file and (std.mem.endsWith(u8, f.name, ".a") or std.mem.endsWith(u8, f.name, ".lib"))) {
+                            has_archive = true;
+                            break;
+                        }
+                    }
+                } else |_| {}
+                if (has_archive) {
+                    try compiled_targets.append(gpa, try gpa.dupe(u8, entry.name));
+                }
+            }
+        } else |_| {}
+
+        if (compiled_targets.items.len == 0) {
+            try stderr.writeAll("z-run sdk plugin pack: no compiled .a/.lib files found under lib/<target>/ (run `z-run sdk plugin build` first, or use `--source`)\n");
+            try stderr.flush();
+            return 1;
+        }
+        std.mem.sort([]u8, compiled_targets.items, {}, struct {
+            fn lessThan(_: void, a: []u8, b: []u8) bool {
+                return std.mem.order(u8, a, b) == .lt;
+            }
+        }.lessThan);
+    }
+
+    try std.Io.Dir.cwd().createDirPath(io, "dist");
+    var sums_buf: std.Io.Writer.Allocating = .init(gpa);
+    defer sums_buf.deinit();
+
+    // 1. Per-target archives: `dist/zrun-plugin-<name>-v<ver>-<target>.tar.gz`
+    if (mode_per_target) {
+        for (compiled_targets.items) |tgt| {
+            const archive_name = try std.fmt.allocPrint(gpa, "zrun-plugin-{s}-v{s}-{s}.tar.gz", .{
+                manifest.name, manifest.version, tgt,
+            });
+            defer gpa.free(archive_name);
+            const lib_target_dir = try std.fmt.allocPrint(gpa, "lib/{s}", .{tgt});
+            defer gpa.free(lib_target_dir);
+
+            var inputs: std.ArrayList([]const u8) = .empty;
+            defer inputs.deinit(gpa);
+            try inputs.appendSlice(gpa, &.{ "zrun-plugin.toml", lib_target_dir });
+            if (has_build_zig) try inputs.append(gpa, "build.zig");
+            if (has_build_zon) try inputs.append(gpa, "build.zig.zon");
+            if (has_entry) try inputs.append(gpa, manifest.entry);
+
+            const rc = try packArchiveAndHash(gpa, io, stdout, stderr, archive_name, inputs.items, &sums_buf.writer);
+            if (rc != 0) return rc;
+        }
+    }
+
+    // 2. Universal bundle: `dist/zrun-plugin-<name>-v<ver>.tar.gz`
+    if (mode_bundle) {
+        const archive_name = try std.fmt.allocPrint(gpa, "zrun-plugin-{s}-v{s}.tar.gz", .{
+            manifest.name, manifest.version,
+        });
+        defer gpa.free(archive_name);
+
+        var inputs: std.ArrayList([]const u8) = .empty;
+        defer inputs.deinit(gpa);
+        try inputs.appendSlice(gpa, &.{ "zrun-plugin.toml", "lib" });
+        if (has_build_zig) try inputs.append(gpa, "build.zig");
+        if (has_build_zon) try inputs.append(gpa, "build.zig.zon");
+        if (has_entry) try inputs.append(gpa, manifest.entry);
+
+        const rc = try packArchiveAndHash(gpa, io, stdout, stderr, archive_name, inputs.items, &sums_buf.writer);
+        if (rc != 0) return rc;
+    }
+
+    // 3. Source-only archive: `dist/zrun-plugin-<name>-v<ver>-src.tar.gz` (0 bytes of binaries, excludes zrun.toml/main.zig/src/app.js)
+    if (mode_source) {
+        const archive_name = try std.fmt.allocPrint(gpa, "zrun-plugin-{s}-v{s}-src.tar.gz", .{
+            manifest.name, manifest.version,
+        });
+        defer gpa.free(archive_name);
+
+        var inputs: std.ArrayList([]const u8) = .empty;
+        defer inputs.deinit(gpa);
+        try inputs.append(gpa, "zrun-plugin.toml");
+        if (has_build_zig) try inputs.append(gpa, "build.zig");
+        if (has_build_zon) try inputs.append(gpa, "build.zig.zon");
+        if (has_entry) try inputs.append(gpa, manifest.entry);
+
+        const rc = try packArchiveAndHash(gpa, io, stdout, stderr, archive_name, inputs.items, &sums_buf.writer);
+        if (rc != 0) return rc;
+    }
+
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "dist/SHA256SUMS.txt", .data = sums_buf.written() });
+    try stdout.writeAll("✓ Wrote dist/SHA256SUMS.txt\n");
+    try stdout.flush();
+    return 0;
+}
+
+fn defaultPluginsRoot(gpa: Allocator, env: *const std.process.Environ.Map) ![]u8 {
+    if (env.get("HOME")) |home| {
+        if (home.len > 0) return std.fmt.allocPrint(gpa, "{s}/.z-run/plugins", .{home});
+    }
+    return gpa.dupe(u8, ".zrun-plugins");
+}
+
+/// Downloads a plugin archive from GitHub Releases trying in order:
+///   1. Per-target archive (`zrun-plugin-<repo>-<ver>-<target>.tar.gz`) — zero dead weight
+///   2. Universal bundle (`zrun-plugin-<repo>-<ver>.tar.gz`)
+///   3. Source-only archive (`zrun-plugin-<repo>-<ver>-src.tar.gz`)
+/// Verifies SHA256 against `SHA256SUMS.txt` when present and extracts into `dest_dir`.
+fn downloadPluginArchiveForTarget(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    owner: []const u8,
+    repo: []const u8,
+    version: []const u8,
+    target_hint: ?[]const u8,
+    dest_dir: []const u8,
+) !u8 {
+    const is_latest = std.mem.eql(u8, version, "latest") or version.len == 0;
+    const tag = if (is_latest)
+        "latest"
+    else if (version[0] == 'v')
+        version
+    else
+        try std.fmt.allocPrint(gpa, "v{s}", .{version});
+    defer if (!is_latest and version[0] != 'v') gpa.free(tag);
+
+    const repo_slug = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ owner, repo });
+    defer gpa.free(repo_slug);
+
+    const base_url = if (is_latest)
+        try std.fmt.allocPrint(gpa, "https://github.com/{s}/releases/latest/download", .{repo_slug})
+    else
+        try std.fmt.allocPrint(gpa, "https://github.com/{s}/releases/download/{s}", .{ repo_slug, tag });
+    defer gpa.free(base_url);
+
+    // Build candidate archive list: per-target -> bundle -> source-only.
+    var cand_buf: std.Io.Writer.Allocating = .init(gpa);
+    defer cand_buf.deinit();
+    const cw = &cand_buf.writer;
+
+    if (target_hint) |tgt| {
+        if (is_latest) {
+            try cw.print("zrun-plugin-{s}-{s}.tar.gz ", .{ repo, tgt });
+        } else {
+            try cw.print("zrun-plugin-{s}-{s}-{s}.tar.gz ", .{ repo, tag, tgt });
+        }
+    }
+    if (is_latest) {
+        try cw.print("zrun-plugin-{s}.tar.gz zrun-plugin-{s}-src.tar.gz", .{ repo, repo });
+    } else {
+        try cw.print("zrun-plugin-{s}-{s}.tar.gz zrun-plugin-{s}-{s}-src.tar.gz", .{ repo, tag, repo, tag });
+    }
+
+    try stdout.print("==> Fetching plugin from {s} ({s})...\n", .{ repo_slug, tag });
+    try stdout.flush();
+
+    const script = try std.fmt.allocPrint(gpa,
+        \\set -euo pipefail
+        \\TMP="$(mktemp -d)"
+        \\trap 'rm -rf "$TMP"' EXIT
+        \\FOUND=""
+        \\for ARCHIVE in {0s}; do
+        \\  if curl -fsSL -o "$TMP/$ARCHIVE" "{1s}/$ARCHIVE" 2>/dev/null; then
+        \\    FOUND="$ARCHIVE"
+        \\    break
+        \\  fi
+        \\done
+        \\if [ -z "$FOUND" ]; then
+        \\  echo "z-run sdk: no plugin release archive found in {2s} ({3s})" >&2
+        \\  exit 1
+        \\fi
+        \\echo "==> Downloaded $FOUND"
+        \\if curl -fsSL -o "$TMP/SHA256SUMS.txt" "{1s}/SHA256SUMS.txt" 2>/dev/null; then
+        \\  EXPECTED="$(grep "  $FOUND$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
+        \\  if [ -n "$EXPECTED" ]; then
+        \\    if command -v sha256sum >/dev/null 2>&1; then
+        \\      ACTUAL="$(sha256sum "$TMP/$FOUND" | awk '{{print $1}}')"
+        \\    else
+        \\      ACTUAL="$(shasum -a 256 "$TMP/$FOUND" | awk '{{print $1}}')"
+        \\    fi
+        \\    if [ "$EXPECTED" != "$ACTUAL" ]; then
+        \\      echo "z-run sdk: SHA256 mismatch for $FOUND!" >&2
+        \\      exit 1
+        \\    fi
+        \\    echo "✓ SHA256 verified ($FOUND)"
+        \\  fi
+        \\fi
+        \\mkdir -p "{4s}"
+        \\tar -xzf "$TMP/$FOUND" -C "{4s}"
+        \\echo "✓ Extracted into {4s}/"
+    , .{ cand_buf.written(), base_url, repo_slug, tag, dest_dir });
+    defer gpa.free(script);
+
+    var child = std.process.spawn(io, .{
+        .argv = &.{ "bash", "-c", script },
+        .environ_map = env,
+    }) catch |err| {
+        try stderr.print("z-run sdk: failed to spawn bash/curl: {t}\n", .{err});
+        try stderr.flush();
+        return 1;
+    };
+    const term = child.wait(io) catch return 1;
+    return switch (term) {
+        .exited => |code| code,
+        else => 1,
+    };
+}
+
+fn ensureGithubPluginCached(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    owner: []const u8,
+    repo: []const u8,
+    version: []const u8,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+) !?[]u8 {
+    const root = try defaultPluginsRoot(gpa, env);
+    defer gpa.free(root);
+    const dest_dir = try std.fmt.allocPrint(gpa, "{s}/{s}/{s}/{s}", .{ root, owner, repo, version });
+    errdefer gpa.free(dest_dir);
+
+    const manifest_path = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{dest_dir});
+    defer gpa.free(manifest_path);
+    if (std.Io.Dir.cwd().access(io, manifest_path, .{})) |_| {
+        return dest_dir;
+    } else |_| {}
+
+    const rc = try downloadPluginArchiveForTarget(
+        gpa,
+        io,
+        env,
+        stdout,
+        stderr,
+        owner,
+        repo,
+        version,
+        detectTarget(),
+        dest_dir,
+    );
+    if (rc != 0) {
+        gpa.free(dest_dir);
+        return null;
+    }
+    return dest_dir;
+}
+
+fn runAddPlugin(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    if (args.len == 0 or std.mem.eql(u8, args[0], "-h") or std.mem.eql(u8, args[0], "--help")) {
+        try stdout.writeAll("Usage: z-run sdk add <path|https://github.com/owner/repo[@vX.Y.Z]>\n");
+        try stdout.flush();
+        return 0;
+    }
+
+    const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
+        try stderr.writeAll("z-run sdk add: zrun.toml not found (run `z-run sdk init` first)\n");
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(toml_text);
+
+    const spec = sdk_plugins.parsePluginSpec(args[0]) catch {
+        try stderr.print("z-run sdk add: invalid plugin source '{s}'\n", .{args[0]});
+        try stderr.flush();
+        return 1;
+    };
+
+    const plugin_dir: []u8 = switch (spec) {
+        .local_path => |p| try gpa.dupe(u8, p),
+        .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, stdout, stderr)) orelse return 1,
+    };
+    defer gpa.free(plugin_dir);
+
+    const manifest_path = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{plugin_dir});
+    defer gpa.free(manifest_path);
+    const manifest_text = std.Io.Dir.cwd().readFileAlloc(io, manifest_path, gpa, .limited(256 * 1024)) catch {
+        try stderr.print("z-run sdk add: {s} not found\n", .{manifest_path});
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(manifest_text);
+
+    const manifest = sdk_plugins.parsePluginManifest(manifest_text) catch {
+        try stderr.print("z-run sdk add: invalid {s}\n", .{manifest_path});
+        try stderr.flush();
+        return 1;
+    };
+    if (manifest.abi != 1) {
+        try stderr.print("z-run sdk add: unsupported plugin ABI v{d} (expected v1)\n", .{manifest.abi});
+        try stderr.flush();
+        return 1;
+    }
+
+    const spec_value = switch (spec) {
+        .local_path => |p| try std.fmt.allocPrint(gpa, "path:{s}", .{p}),
+        .github => |gh| try std.fmt.allocPrint(gpa, "github:{s}/{s}@{s}", .{ gh.owner, gh.repo, gh.version }),
+    };
+    defer gpa.free(spec_value);
+
+    const updated = try sdk_plugins.upsertPluginInToml(gpa, toml_text, manifest.name, spec_value);
+    defer gpa.free(updated);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
+
+    const c = Ansi.init(env);
+    try stdout.print("{s}✓{s} Added {s}{s}{s} {s}(v{s}, global '{s}') -> zrun.toml{s}\n", .{
+        c.green, c.reset, c.bold, manifest.name, c.reset, c.dim, manifest.version, manifest.global, c.reset,
+    });
+    try stdout.flush();
+    return 0;
+}
+
+fn runRemovePlugin(
+    gpa: Allocator,
+    io: Io,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+    args: []const [:0]const u8,
+) !u8 {
+    if (args.len == 0) {
+        try stderr.writeAll("Usage: z-run sdk remove <plugin-name>\n");
+        try stderr.flush();
+        return 1;
+    }
+    const name = args[0];
+    const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
+        try stderr.writeAll("z-run sdk remove: zrun.toml not found\n");
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(toml_text);
+
+    const updated = (try sdk_plugins.removePluginFromToml(gpa, toml_text, name)) orelse {
+        try stderr.print("z-run sdk remove: plugin '{s}' not found in [plugins]\n", .{name});
+        try stderr.flush();
+        return 1;
+    };
+    defer gpa.free(updated);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = "zrun.toml", .data = updated });
+    try stdout.print("✓ Removed plugin '{s}' from zrun.toml\n", .{name});
+    try stdout.flush();
+    return 0;
+}
+
+fn resolveThirdPartyPlugins(
+    gpa: Allocator,
+    io: Io,
+    env: *const std.process.Environ.Map,
+    toml_text: []const u8,
+    stdout: *std.Io.Writer,
+    stderr: *std.Io.Writer,
+) !std.ArrayList(sdk_plugins.ThirdPartyPluginRef) {
+    var out: std.ArrayList(sdk_plugins.ThirdPartyPluginRef) = .empty;
+    errdefer {
+        for (out.items) |*tp| tp.deinit(gpa);
+        out.deinit(gpa);
+    }
+
+    var in_plugins = false;
+    var lines = std.mem.splitScalar(u8, toml_text, '\n');
+    while (lines.next()) |raw_line| {
+        const line = stripCommentAndTrim(raw_line);
+        if (line.len == 0) continue;
+        if (line[0] == '[' and line[line.len - 1] == ']') {
+            const sec = std.mem.trim(u8, line[1 .. line.len - 1], " \t");
+            in_plugins = std.mem.eql(u8, sec, "plugins");
+            continue;
+        }
+        if (!in_plugins) continue;
+
+        const activation = sdk_plugins.parseActivationComment(raw_line);
+        const eq = std.mem.indexOfScalar(u8, line, '=') orelse continue;
+        const val_raw = std.mem.trim(u8, line[eq + 1 ..], " \t");
+        const spec_str = unquote(val_raw) catch continue;
+        const spec = sdk_plugins.parsePluginSpec(spec_str) catch continue;
+
+        const plugin_dir: []u8 = switch (spec) {
+            .local_path => |p| try gpa.dupe(u8, p),
+            .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, stdout, stderr)) orelse return error.PluginFetchFailed,
+        };
+        errdefer gpa.free(plugin_dir);
+
+        const manifest_path = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{plugin_dir});
+        defer gpa.free(manifest_path);
+        const manifest_text = std.Io.Dir.cwd().readFileAlloc(io, manifest_path, gpa, .limited(256 * 1024)) catch {
+            try stderr.print("z-run sdk build: plugin manifest not found: {s}\n", .{manifest_path});
+            try stderr.flush();
+            return error.PluginManifestNotFound;
+        };
+        defer gpa.free(manifest_text);
+
+        const manifest = sdk_plugins.parsePluginManifest(manifest_text) catch return error.InvalidPluginManifest;
+        const gh_owner: ?[]u8 = switch (spec) {
+            .github => |gh| try gpa.dupe(u8, gh.owner),
+            .local_path => null,
+        };
+        const gh_repo: ?[]u8 = switch (spec) {
+            .github => |gh| try gpa.dupe(u8, gh.repo),
+            .local_path => null,
+        };
+        const gh_ver: ?[]u8 = switch (spec) {
+            .github => |gh| try gpa.dupe(u8, gh.version),
+            .local_path => null,
+        };
+        try out.append(gpa, .{
+            .name = try gpa.dupe(u8, manifest.name),
+            .lang = try gpa.dupe(u8, manifest.effectiveLang()),
+            .global = try gpa.dupe(u8, manifest.global),
+            .init_symbol = try gpa.dupe(u8, manifest.init_symbol),
+            .lib_name = try gpa.dupe(u8, manifest.lib_name),
+            .plugin_dir = plugin_dir,
+            .libc = manifest.libc,
+            .activation = activation,
+            .active = activation != .force_off,
+            .build_lang = try gpa.dupe(u8, manifest.build_lang),
+            .build_command = try gpa.dupe(u8, manifest.build_command),
+            .native_libs_raw = try gpa.dupe(u8, manifest.native_libs_raw),
+            .native_source_dir = try gpa.dupe(u8, manifest.native_source_dir),
+            .extra_libs_raw = try gpa.dupe(u8, manifest.extra_libs_raw),
+            .github_owner = gh_owner,
+            .github_repo = gh_repo,
+            .github_version = gh_ver,
+        });
+    }
+
+    return out;
+}
+
 test "updateTomlFeatures: preserves # pin and # keep overrides" {
     const alloc = std.testing.allocator;
     const toml =
@@ -3308,4 +4945,64 @@ test "updateTomlFeatures: preserves # pin and # keep overrides" {
     defer alloc.free(updated);
     try std.testing.expect(std.mem.indexOf(u8, updated, "regex = true # pin") != null);
     try std.testing.expect(std.mem.indexOf(u8, updated, "yaml = false") != null);
+}
+
+test "scanJsSourceEx detects third-party globals and ignores comments, strings, and other.Global" {
+    const alloc = std.testing.allocator;
+    const globals = [_][]const u8{ "Rut", "UnusedLib", "ViaGlobalThis" };
+    var found = [_]bool{ false, false, false };
+    var det: DetectedFeatures = .{};
+
+    const src =
+        \\// UnusedLib.call() in line comment
+        \\/* UnusedLib.call() in block comment */
+        \\const s = "UnusedLib";
+        \\const other = {};
+        \\console.log(other.UnusedLib);
+        \\console.log(Rut.check("12345678-5"));
+        \\console.log(globalThis.ViaGlobalThis.version());
+    ;
+    try scanJsSourceEx(alloc, src, &det, null, &globals, &found);
+    try std.testing.expect(found[0]); // Rut detected
+    try std.testing.expect(!found[1]); // UnusedLib ignored in comments/strings/other.UnusedLib
+    try std.testing.expect(found[2]); // globalThis.ViaGlobalThis detected
+}
+
+test "renderConfigZigFull omits inactive third-party plugins" {
+    const alloc = std.testing.allocator;
+    const cfg: SdkConfig = .{};
+    const plugins = [_]sdk_plugins.ThirdPartyPluginRef{
+        .{
+            .name = @constCast("rut"),
+            .lang = @constCast("zig"),
+            .global = @constCast("Rut"),
+            .init_symbol = @constCast("zrun_plugin_rut_init"),
+            .lib_name = @constCast("rut"),
+            .plugin_dir = @constCast("."),
+            .active = true,
+            .build_lang = @constCast("zig"),
+            .build_command = @constCast(""),
+            .native_libs_raw = @constCast(""),
+            .native_source_dir = @constCast(""),
+            .extra_libs_raw = @constCast(""),
+        },
+        .{
+            .name = @constCast("unused"),
+            .lang = @constCast("zig"),
+            .global = @constCast("Unused"),
+            .init_symbol = @constCast("zrun_plugin_unused_init"),
+            .lib_name = @constCast("unused"),
+            .plugin_dir = @constCast("."),
+            .active = false,
+            .build_lang = @constCast("zig"),
+            .build_command = @constCast(""),
+            .native_libs_raw = @constCast(""),
+            .native_source_dir = @constCast(""),
+            .extra_libs_raw = @constCast(""),
+        },
+    };
+    const rendered = try renderConfigZigFull(alloc, cfg, &.{}, &plugins);
+    defer alloc.free(rendered);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "zrun_plugin_rut_init") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "zrun_plugin_unused_init") == null);
 }

@@ -10,6 +10,7 @@ pub const payload = @import("payload.zig");
 pub const compile_cmd = @import("compile_cmd.zig");
 pub const manage_cmd = @import("manage_cmd.zig");
 pub const sdk_cmd = @import("sdk_cmd.zig");
+pub const sdk_plugins = @import("sdk_plugins.zig");
 pub const cli_args = @import("cli_args.zig");
 pub const ts_strip = @import("ts_strip.zig");
 pub const url_cache = @import("url_cache.zig");
@@ -213,4 +214,5 @@ test {
     _ = @import("ts_strip.zig");
     _ = @import("url_cache.zig");
     _ = @import("embed_vfs.zig");
+    _ = @import("sdk_plugins.zig");
 }
