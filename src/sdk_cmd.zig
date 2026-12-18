@@ -172,6 +172,7 @@ pub const SdkConfig = struct {
 
     feat_ts: bool = true,
     feat_regex: bool = true,
+    feat_json: bool = true,
     feat_temporal: bool = false,
     feat_yaml: bool = false,
     feat_toml: bool = false,
@@ -334,6 +335,8 @@ pub fn parseToml(text: []const u8) !SdkConfig {
                     cfg.feat_ts = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "regex")) {
                     cfg.feat_regex = try parseBool(val_raw);
+                } else if (std.mem.eql(u8, key, "json")) {
+                    cfg.feat_json = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "temporal")) {
                     cfg.feat_temporal = try parseBool(val_raw);
                 } else if (std.mem.eql(u8, key, "yaml")) {
@@ -521,6 +524,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\# Only enabled plugins are linked into your binary.
         \\ts = true                # TypeScript support (.ts/.mts/.cts via z-ts)
         \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
+        \\json = true              # ECMA-262 JSON + JSON modules (libzjson_builtin; false links ~1.5 KB stub)
         \\temporal = false         # TC39 Temporal + IANA TZDB (false links ~2 KB stub saving ~1.8 MB)
         \\yaml = {s}               # Plugin libzyaml (YAML.parse / parseAll / stringify / validate)
         \\toml = {s}               # Plugin libztoml (TOML.parse / stringify / validate)
@@ -1867,15 +1871,20 @@ fn runBuild(
         try needed_so_bases.append(gpa, engine_base);
 
         if (is_modular) {
+            const need_json = cfg.feat_json or cfg.feat_dom;
             const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
+            const json_base = if (need_json) "libzjson_builtin" else "libzjson_stub";
             const temporal_base = if (cfg.feat_temporal) "libztemporal_builtin" else "libztemporal_stub";
             try needed_so_bases.append(gpa, regex_base);
+            try needed_so_bases.append(gpa, json_base);
             try needed_so_bases.append(gpa, temporal_base);
 
             if (is_dynamic) {
                 const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
+                const json_flag = if (need_json) "-needed-lzjson_builtin" else "-needed-lzjson_stub";
                 const temporal_flag = if (cfg.feat_temporal) "-needed-lztemporal_builtin" else "-needed-lztemporal_stub";
                 try plugin_args.append(gpa, try gpa.dupe(u8, regex_flag));
+                try plugin_args.append(gpa, try gpa.dupe(u8, json_flag));
                 try plugin_args.append(gpa, try gpa.dupe(u8, temporal_flag));
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
@@ -1913,6 +1922,9 @@ fn runBuild(
                 const regex_file = if (is_windows) std.mem.trimStart(u8, regex_base, "lib") else regex_base;
                 const regex_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, regex_file, ext });
                 try plugin_args.append(gpa, regex_path);
+                const json_file = if (is_windows) std.mem.trimStart(u8, json_base, "lib") else json_base;
+                const json_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, json_file, ext });
+                try plugin_args.append(gpa, json_path);
                 const temporal_file = if (is_windows) std.mem.trimStart(u8, temporal_base, "lib") else temporal_base;
                 const temporal_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, temporal_file, ext });
                 try plugin_args.append(gpa, temporal_path);
@@ -2372,6 +2384,7 @@ fn runSdkUpdate(
 
 pub const DetectedFeatures = struct {
     regex: bool = false,
+    json: bool = false,
     temporal: bool = false,
     yaml: bool = false,
     toml: bool = false,
@@ -2447,6 +2460,7 @@ pub fn scanJsSourceEx(
     var prev_was_global_this = false;
     var prev_was_ctrl_kw = false;
     var expect_import_str = false;
+    var json_attr_state: enum { none, after_with, in_brace, after_type, expect_type_str } = .none;
 
     var brace_depth: usize = 0;
     var tpl_brace_depths: [32]usize = @splat(0);
@@ -2493,7 +2507,15 @@ pub fn scanJsSourceEx(
                 i += 1;
             }
             const lit = src[start..@min(i, src.len)];
+            if (json_attr_state == .expect_type_str) {
+                if (std.mem.eql(u8, lit, "json")) out.json = true;
+                json_attr_state = .none;
+            }
             if (expect_import_str) {
+                const path_part = if (std.mem.indexOfAny(u8, lit, "?#")) |q| lit[0..q] else lit;
+                if (std.mem.endsWith(u8, path_part, ".json")) {
+                    out.json = true;
+                }
                 if (imports_out) |list| {
                     if (std.mem.startsWith(u8, lit, "./") or
                         std.mem.startsWith(u8, lit, "../") or
@@ -2632,10 +2654,15 @@ pub fn scanJsSourceEx(
                 if (std.mem.eql(u8, ident, "XML")) out.xml = true;
                 if (std.mem.eql(u8, ident, "Shell") or std.mem.eql(u8, ident, "ShellError")) out.shell = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+                if (prev_was_global_this and std.mem.eql(u8, ident, "JSON")) out.json = true;
                 if (std.mem.eql(u8, ident, "Temporal") or std.mem.eql(u8, ident, "toTemporalInstant")) out.temporal = true;
                 // Implicit String methods that compile RegExp internally even with string args
                 if ((std.mem.eql(u8, ident, "match") or std.mem.eql(u8, ident, "matchAll") or std.mem.eql(u8, ident, "search")) and nextNonWsIsLParen(src, i)) {
                     out.regex = true;
+                }
+                // Response.prototype.json() / ShellOutput.prototype.json()
+                if (std.mem.eql(u8, ident, "json") and nextNonWsIsLParen(src, i)) {
+                    out.json = true;
                 }
             } else {
                 if (std.mem.eql(u8, ident, "YAML")) out.yaml = true;
@@ -2651,11 +2678,22 @@ pub fn scanJsSourceEx(
                 if (std.mem.eql(u8, ident, "XML")) out.xml = true;
                 if (std.mem.eql(u8, ident, "Shell") or std.mem.eql(u8, ident, "ShellError")) out.shell = true;
                 if (std.mem.eql(u8, ident, "RegExp")) out.regex = true;
+                if (std.mem.eql(u8, ident, "JSON")) out.json = true;
                 if (std.mem.eql(u8, ident, "Temporal")) out.temporal = true;
-                // Dynamic code execution may evaluate arbitrary regexes at runtime
+                // Dynamic code execution may evaluate arbitrary regexes or JSON at runtime
                 if ((std.mem.eql(u8, ident, "eval") or std.mem.eql(u8, ident, "Function")) and nextNonWsIsLParen(src, i)) {
                     out.regex = true;
+                    out.json = true;
                 }
+            }
+
+            // Track `with { type: "json" }` / `assert { type: "json" }` import attributes
+            if (!prev_dot and (std.mem.eql(u8, ident, "with") or std.mem.eql(u8, ident, "assert"))) {
+                json_attr_state = .after_with;
+            } else if (json_attr_state == .in_brace and std.mem.eql(u8, ident, "type")) {
+                json_attr_state = .after_type;
+            } else if (json_attr_state != .none) {
+                json_attr_state = .none;
             }
 
             // Detect third-party plugin globals (bare `Rut` or `globalThis.Rut`; ignore `other.Rut`).
@@ -2728,8 +2766,14 @@ pub fn scanJsSourceEx(
         } else {
             if (c == '{') {
                 brace_depth += 1;
+                if (json_attr_state == .after_with) json_attr_state = .in_brace;
             } else if (c == '}' and brace_depth > 0) {
                 brace_depth -= 1;
+                json_attr_state = .none;
+            } else if (c == ':') {
+                if (json_attr_state == .after_type) json_attr_state = .expect_type_str;
+            } else if (c == ';' or c == '}') {
+                json_attr_state = .none;
             }
             prev_dot = false;
             prev_was_os = false;
@@ -2741,8 +2785,11 @@ pub fn scanJsSourceEx(
         i += 1;
     }
 
-    // `dom_plugin.zig` uses `/\s+/` internally (`getElementsByClassName`) and DOM libraries use RegExp.
-    if (out.dom) out.regex = true;
+    // `dom_plugin.zig` uses `/\s+/` and `JSON.parse`/`JSON.stringify` internally.
+    if (out.dom) {
+        out.regex = true;
+        out.json = true;
+    }
 }
 
 fn readModuleWithFallback(gpa: Allocator, io: Io, path: []const u8) ?[]u8 {
@@ -3295,6 +3342,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     var in_features = false;
     var seen_regex = false;
+    var seen_json = false;
     var seen_temporal = false;
     var seen_yaml = false;
     var seen_toml = false;
@@ -3318,8 +3366,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
         const trimmed = std.mem.trim(u8, raw_line, " \t\r");
         if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
             if (in_features) {
-                try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
+                try writeMissingFeatures(w, det, seen_regex, seen_json, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
                 seen_regex = true;
+                seen_json = true;
                 seen_temporal = true;
                 seen_yaml = true;
                 seen_toml = true;
@@ -3347,6 +3396,9 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
                     if (std.mem.eql(u8, key, "regex")) {
                         seen_regex = true;
                         break :blk det.regex;
+                    } else if (std.mem.eql(u8, key, "json")) {
+                        seen_json = true;
+                        break :blk det.json;
                     } else if (std.mem.eql(u8, key, "temporal")) {
                         seen_temporal = true;
                         break :blk det.temporal;
@@ -3414,7 +3466,7 @@ pub fn updateTomlFeatures(gpa: Allocator, toml_text: []const u8, det: DetectedFe
 
     if (in_features) {
         try w.writeByte('\n');
-        try writeMissingFeatures(w, det, seen_regex, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
+        try writeMissingFeatures(w, det, seen_regex, seen_json, seen_temporal, seen_yaml, seen_toml, seen_crypto, seen_args, seen_voca, seen_qr, seen_fetch, seen_dom, seen_kdl, seen_md, seen_xml, seen_shell);
     }
 
     return out.toOwnedSlice();
@@ -3424,6 +3476,7 @@ fn writeMissingFeatures(
     w: *std.Io.Writer,
     det: DetectedFeatures,
     seen_regex: bool,
+    seen_json: bool,
     seen_temporal: bool,
     seen_yaml: bool,
     seen_toml: bool,
@@ -3439,6 +3492,7 @@ fn writeMissingFeatures(
     seen_shell: bool,
 ) !void {
     if (!seen_regex) try w.print("regex = {s}\n", .{if (det.regex) "true" else "false"});
+    if (!seen_json) try w.print("json = {s}\n", .{if (det.json) "true" else "false"});
     if (!seen_temporal) try w.print("temporal = {s}\n", .{if (det.temporal) "true" else "false"});
     if (!seen_yaml) try w.print("yaml = {s}\n", .{if (det.yaml) "true" else "false"});
     if (!seen_toml) try w.print("toml = {s}\n", .{if (det.toml) "true" else "false"});
@@ -3547,6 +3601,7 @@ fn runCheck(
 
     const rows = .{
         .{ "regex", cfg.feat_regex, next_cfg.feat_regex, det.regex },
+        .{ "json", cfg.feat_json, next_cfg.feat_json, det.json },
         .{ "temporal", cfg.feat_temporal, next_cfg.feat_temporal, det.temporal },
         .{ "yaml", cfg.feat_yaml, next_cfg.feat_yaml, det.yaml },
         .{ "toml", cfg.feat_toml, next_cfg.feat_toml, det.toml },
@@ -5056,4 +5111,73 @@ test "renderConfigZigFull omits inactive third-party plugins" {
     defer alloc.free(rendered);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "zrun_plugin_rut_init") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "zrun_plugin_unused_init") == null);
+}
+
+test "scanJsSource detects JSON usage accurately without false positives" {
+    const alloc = std.testing.allocator;
+
+    // 1. False-positive traps (lowercase json var/fn/call, obj.json prop, obj.JSON, comments, strings)
+    {
+        var det: DetectedFeatures = .{};
+        const no_json =
+            \\// JSON.parse("{}") in line comment
+            \\/* JSON.stringify({}) in block comment */
+            \\const s1 = "JSON.parse";
+            \\const s2 = `JSON`;
+            \\const json = 123;
+            \\function json(x) { return x; }
+            \\const y = json(42);
+            \\const other = { json: 1 };
+            \\console.log(other.json, other.JSON);
+        ;
+        try scanJsSource(alloc, no_json, &det, null);
+        try std.testing.expect(!det.json);
+    }
+
+    // 2. Direct JSON global
+    {
+        var det: DetectedFeatures = .{};
+        try scanJsSource(alloc, "const a = JSON.parse('{\"x\":1}');", &det, null);
+        try std.testing.expect(det.json);
+    }
+
+    // 3. globalThis.JSON
+    {
+        var det: DetectedFeatures = .{};
+        try scanJsSource(alloc, "const a = globalThis.JSON.stringify({ ok: true });", &det, null);
+        try std.testing.expect(det.json);
+    }
+
+    // 4. Template interpolation `${JSON.stringify(...)}`
+    {
+        var det: DetectedFeatures = .{};
+        try scanJsSource(alloc, "const s = `val=${JSON.stringify(1)}`;", &det, null);
+        try std.testing.expect(det.json);
+    }
+
+    // 5. JSON ES module import (`./data.json` and `with { type: "json" }`)
+    {
+        var det1: DetectedFeatures = .{};
+        try scanJsSource(alloc, "import data from './data.json';", &det1, null);
+        try std.testing.expect(det1.json);
+
+        var det2: DetectedFeatures = .{};
+        try scanJsSource(alloc, "import cfg from './cfg' with { type: 'json' };", &det2, null);
+        try std.testing.expect(det2.json);
+    }
+
+    // 6. Response.prototype.json() / ShellOutput.prototype.json()
+    {
+        var det: DetectedFeatures = .{};
+        try scanJsSource(alloc, "const data = await res.json();", &det, null);
+        try std.testing.expect(det.json);
+    }
+
+    // 7. Implicit DOM dependency
+    {
+        var det: DetectedFeatures = .{};
+        try scanJsSource(alloc, "const doc = DOM.parse('<p>hi</p>');", &det, null);
+        try std.testing.expect(det.dom);
+        try std.testing.expect(det.json);
+    }
 }

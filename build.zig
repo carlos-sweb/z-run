@@ -43,6 +43,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const enable_regex = b.option(bool, "regex", "Enable RegExp engine via z-regex (default true; false uses lightweight stub saving ~1.6 MB)") orelse true;
     const enable_temporal = b.option(bool, "temporal", "Enable TC39 Temporal global (default true; false links ~2 KB stub saving ~1.8 MB)") orelse true;
+    const enable_json = b.option(bool, "json", "Enable native JSON global (default true; false links ~1.5 KB stub)") orelse true;
     const regex_sdk_dir = b.option([]const u8, "regex-sdk-dir", "Path to precompiled z-regex prefix containing lib/libzregex.a and sdk/zregex_sdk.zig");
     const core_lib_dir = b.option([]const u8, "core-lib-dir", "Link z-run CLI against precompiled libzrun-core (.a/.so) in this directory (~3s build)");
     const plugins_dir = b.option([]const u8, "plugins-dir", "Directory containing precompiled plugin libraries (libzyaml/libztoml/libzvoca/libzargs/libzcrypto); defaults to core-lib-dir") orelse core_lib_dir;
@@ -212,6 +213,11 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.linkSystemLibrary("ztemporal_stub", .{ .needed = true });
             }
+            if (enable_json) {
+                exe_module.linkSystemLibrary("zjson_builtin", .{ .needed = true });
+            } else {
+                exe_module.linkSystemLibrary("zjson_stub", .{ .needed = true });
+            }
             if (enable_yaml) exe_module.linkSystemLibrary("zyaml", .{});
             if (enable_toml) exe_module.linkSystemLibrary("ztoml", .{});
             if (enable_voca) exe_module.linkSystemLibrary("zvoca", .{});
@@ -232,6 +238,11 @@ pub fn build(b: *std.Build) void {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztemporal_builtin.{s}", .{ core_dir, pfx, sext }) });
             } else {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztemporal_stub.{s}", .{ core_dir, pfx, sext }) });
+            }
+            if (enable_json) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson_builtin.{s}", .{ core_dir, pfx, sext }) });
+            } else {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson_stub.{s}", .{ core_dir, pfx, sext }) });
             }
             if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml.{s}", .{ pdir, pfx, sext }) });
             if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml.{s}", .{ pdir, pfx, sext }) });
@@ -431,6 +442,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .@"temporal-external" = true,
+            .@"json-external" = true,
             .toml = false,
             .yaml = false,
             .args = false,
@@ -449,8 +461,11 @@ pub fn build(b: *std.Build) void {
         const core_interp_mod = core_interp_dep.module("zinterpreter");
         const temporal_builtin_abi_mod = core_interp_dep.module("temporal_builtin_abi");
         const temporal_stub_abi_mod = core_interp_dep.module("temporal_stub_abi");
+        const json_builtin_abi_mod = core_interp_dep.module("json_builtin_abi");
+        const json_stub_abi_mod = core_interp_dep.module("json_stub_abi");
         if (zregex_sdk_mod) |sdk_mod| {
             overrideImportGraph(b.allocator, temporal_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
+            overrideImportGraph(b.allocator, json_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
         }
 
         const core_zrun_mod = b.createModule(.{
@@ -646,6 +661,36 @@ pub fn build(b: *std.Build) void {
                 .linkage = .static,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(ts_static, .{}).step);
+
+            const jb_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/zjson_builtin_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            jb_static_mod.addImport("json_builtin_abi", json_builtin_abi_mod);
+            const jb_static = b.addLibrary(.{
+                .name = "zjson_builtin",
+                .root_module = jb_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(jb_static, .{}).step);
+
+            const js_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/zjson_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            js_static_mod.addImport("json_stub_abi", json_stub_abi_mod);
+            const js_static = b.addLibrary(.{
+                .name = "zjson_stub",
+                .root_module = js_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(js_static, .{}).step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -829,6 +874,38 @@ pub fn build(b: *std.Build) void {
                 .linkage = .dynamic,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(ts_shared, .{}).step);
+
+            const jb_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/zjson_builtin_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            jb_shared_mod.addImport("json_builtin_abi", json_builtin_abi_mod);
+            const jb_shared = b.addLibrary(.{
+                .name = "zjson_builtin",
+                .root_module = jb_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(jb_shared, .{}).step);
+
+            const js_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/zjson_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            js_shared_mod.addImport("json_stub_abi", json_stub_abi_mod);
+            const js_shared = b.addLibrary(.{
+                .name = "zjson_stub",
+                .root_module = js_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(js_shared, .{}).step);
         }
     }
 
