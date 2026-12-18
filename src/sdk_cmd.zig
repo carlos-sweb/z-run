@@ -834,7 +834,7 @@ fn downloadReleaseArchive(
         \\set -euo pipefail
         \\TMP="$(mktemp -d)"
         \\trap 'rm -rf "$TMP"' EXIT
-        \\curl -fsSL -o "$TMP/{0s}" "{1s}/{0s}"
+        \\curl -fL -# -o "$TMP/{0s}" "{1s}/{0s}"
         \\if curl -fsSL -o "$TMP/SHA256SUMS.txt" "{1s}/SHA256SUMS.txt" 2>/dev/null; then
         \\  EXPECTED="$(grep "  {0s}$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
         \\  if [ -n "$EXPECTED" ]; then
@@ -4666,7 +4666,7 @@ fn downloadPluginArchiveForTarget(
         \\trap 'rm -rf "$TMP"' EXIT
         \\FOUND=""
         \\for ARCHIVE in {0s}; do
-        \\  if curl -fsSL -o "$TMP/$ARCHIVE" "{1s}/$ARCHIVE" 2>/dev/null; then
+        \\  if curl -fsIL "{1s}/$ARCHIVE" >/dev/null 2>&1; then
         \\    FOUND="$ARCHIVE"
         \\    break
         \\  fi
@@ -4676,6 +4676,7 @@ fn downloadPluginArchiveForTarget(
         \\  exit 1
         \\fi
         \\printf '  \033[36m↓\033[0m %s\n' "$FOUND"
+        \\curl -fL -# -o "$TMP/$FOUND" "{1s}/$FOUND"
         \\if curl -fsSL -o "$TMP/SHA256SUMS.txt" "{1s}/SHA256SUMS.txt" 2>/dev/null; then
         \\  EXPECTED="$(grep "  $FOUND$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
         \\  if [ -n "$EXPECTED" ]; then
