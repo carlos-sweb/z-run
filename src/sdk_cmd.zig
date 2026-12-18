@@ -888,11 +888,12 @@ fn downloadSdkBundle(
     sdk_dir: []const u8,
     version: []const u8,
 ) !u8 {
-    const ver_tag = if (std.mem.startsWith(u8, version, "v")) version else try std.fmt.allocPrint(gpa, "v{s}", .{version});
-    defer if (!std.mem.startsWith(u8, version, "v")) gpa.free(ver_tag);
+    const eff_ver = if (version.len == 0 or std.mem.eql(u8, version, "latest")) zrun_version else version;
+    const ver_tag = try formatVersionTag(gpa, eff_ver);
+    defer gpa.free(ver_tag);
     const archive = try std.fmt.allocPrint(gpa, "zrun-sdk-{s}.tar.gz", .{ver_tag});
     defer gpa.free(archive);
-    return downloadReleaseArchive(gpa, io, env, stdout, stderr, "carlos-sweb/z-run", version, archive, sdk_dir);
+    return downloadReleaseArchive(gpa, io, env, stdout, stderr, "carlos-sweb/z-run", eff_ver, archive, sdk_dir);
 }
 
 fn downloadEngineSdk(
@@ -2339,7 +2340,7 @@ fn runSdkUpdate(
     stderr: *std.Io.Writer,
     args: []const [:0]const u8,
 ) !u8 {
-    var target_ver: []const u8 = "latest";
+    var target_ver: []const u8 = zrun_version;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
@@ -2362,6 +2363,11 @@ fn runSdkUpdate(
         }
     }
 
+    if (target_ver.len == 0 or std.mem.eql(u8, target_ver, "latest")) {
+        target_ver = zrun_version;
+    }
+    const clean_ver = std.mem.trimStart(u8, target_ver, "v");
+
     var cfg_sdk_dir: []const u8 = "";
     var toml_owned: ?[]u8 = null;
     defer if (toml_owned) |t| gpa.free(t);
@@ -2373,9 +2379,26 @@ fn runSdkUpdate(
         } else |_| {}
     } else |_| {}
 
-    const sdk_dir = try resolveSdkDir(gpa, io, env, null, cfg_sdk_dir, target_ver);
+    const sdk_dir = try resolveSdkDir(gpa, io, env, null, cfg_sdk_dir, clean_ver);
     defer gpa.free(sdk_dir);
-    return downloadSdkBundle(gpa, io, env, stdout, stderr, sdk_dir, target_ver);
+    const rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, sdk_dir, clean_ver);
+    if (rc != 0) return rc;
+
+    if (toml_owned) |toml_text| {
+        const updated = try updateTomlSdkVersion(gpa, toml_text, clean_ver);
+        defer gpa.free(updated);
+        if (!std.mem.eql(u8, toml_text, updated)) {
+            const f = try std.Io.Dir.cwd().createFile(io, "zrun.toml", .{ .truncate = true });
+            defer f.close(io);
+            try f.writeStreamingAll(io, updated);
+            const c = Ansi.init(env);
+            try stdout.print("{s}✓{s} Updated {s}zrun.toml{s} -> sdk v{s}\n", .{
+                c.green, c.reset, c.bold, c.reset, clean_ver,
+            });
+            try stdout.flush();
+        }
+    }
+    return 0;
 }
 
 // ============================================================================
@@ -3756,6 +3779,65 @@ pub fn updateTomlLinkage(gpa: Allocator, toml_text: []const u8, new_linkage: []c
         seen_linkage = true;
     } else if (!seen_linkage) {
         try w.print("\n[sdk]\nlinkage = \"{s}\"\n", .{new_linkage});
+    }
+
+    return out.toOwnedSlice();
+}
+
+/// Rewrites `version = "..."` inside `[sdk]` in `zrun.toml` while preserving
+/// comments and all other sections. Appends `version = "<val>"` under `[sdk]`
+/// if the key was absent.
+pub fn updateTomlSdkVersion(gpa: Allocator, toml_text: []const u8, new_version: []const u8) ![]u8 {
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    errdefer out.deinit();
+    const w = &out.writer;
+
+    var in_sdk = false;
+    var seen_version = false;
+
+    var lines = std.mem.splitScalar(u8, toml_text, '\n');
+    var first_line = true;
+    while (lines.next()) |raw_line| {
+        if (!first_line) try w.writeByte('\n');
+        first_line = false;
+
+        const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+        if (trimmed.len >= 2 and trimmed[0] == '[' and trimmed[trimmed.len - 1] == ']') {
+            if (in_sdk and !seen_version) {
+                try w.print("version = \"{s}\"\n", .{new_version});
+                seen_version = true;
+            }
+            const sec = std.mem.trim(u8, trimmed[1 .. trimmed.len - 1], " \t");
+            in_sdk = std.mem.eql(u8, sec, "sdk");
+            try w.writeAll(raw_line);
+            continue;
+        }
+
+        if (in_sdk and trimmed.len > 0 and trimmed[0] != '#') {
+            if (std.mem.indexOfScalar(u8, raw_line, '=')) |eq| {
+                const key = std.mem.trim(u8, raw_line[0..eq], " \t");
+                if (std.mem.eql(u8, key, "version")) {
+                    seen_version = true;
+                    const comment_idx = std.mem.indexOfScalar(u8, raw_line[eq + 1 ..], '#');
+                    if (comment_idx) |cidx| {
+                        const comment = raw_line[eq + 1 + cidx ..];
+                        try w.print("version = \"{s}\"  {s}", .{ new_version, comment });
+                    } else {
+                        try w.print("version = \"{s}\"", .{new_version});
+                    }
+                    continue;
+                }
+            }
+        }
+
+        try w.writeAll(raw_line);
+    }
+
+    if (in_sdk and !seen_version) {
+        try w.print("\nversion = \"{s}\"\n", .{new_version});
+        seen_version = true;
+    } else if (!seen_version) {
+        try w.print("\n[sdk]\nversion = \"{s}\"\n", .{new_version});
     }
 
     return out.toOwnedSlice();

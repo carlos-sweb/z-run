@@ -439,3 +439,25 @@ test "computeBuildFingerprintHex is deterministic and invalidates on config chan
     try testing.expectEqualStrings(&h1, &h2);
     try testing.expect(!std.mem.eql(u8, &h1, &h3));
 }
+
+test "updateTomlSdkVersion rewrites [sdk].version while preserving comments and other sections" {
+    const gpa = testing.allocator;
+    const src =
+        \\[app]
+        \\name = "demo"
+        \\
+        \\[sdk]
+        \\version = "0.1.51" # pinned
+        \\linkage = "static"
+        \\
+        \\[features]
+        \\json = true
+        \\
+    ;
+    const out = try sdk_cmd.updateTomlSdkVersion(gpa, src, "0.1.53");
+    defer gpa.free(out);
+
+    try testing.expect(std.mem.indexOf(u8, out, "version = \"0.1.53\"  # pinned") != null);
+    try testing.expect(std.mem.indexOf(u8, out, "linkage = \"static\"") != null);
+    try testing.expect(std.mem.indexOf(u8, out, "json = true") != null);
+}
