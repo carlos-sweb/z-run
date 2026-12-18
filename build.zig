@@ -214,7 +214,7 @@ pub fn build(b: *std.Build) void {
                 exe_module.linkSystemLibrary("ztemporal_stub", .{ .needed = true });
             }
             if (enable_json) {
-                exe_module.linkSystemLibrary("zjson_builtin", .{ .needed = true });
+                exe_module.linkSystemLibrary("zjson", .{ .needed = true });
             } else {
                 exe_module.linkSystemLibrary("zjson_stub", .{ .needed = true });
             }
@@ -240,7 +240,7 @@ pub fn build(b: *std.Build) void {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztemporal_stub.{s}", .{ core_dir, pfx, sext }) });
             }
             if (enable_json) {
-                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson_builtin.{s}", .{ core_dir, pfx, sext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson.{s}", .{ pdir, pfx, sext }) });
             } else {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson_stub.{s}", .{ core_dir, pfx, sext }) });
             }
@@ -461,11 +461,9 @@ pub fn build(b: *std.Build) void {
         const core_interp_mod = core_interp_dep.module("zinterpreter");
         const temporal_builtin_abi_mod = core_interp_dep.module("temporal_builtin_abi");
         const temporal_stub_abi_mod = core_interp_dep.module("temporal_stub_abi");
-        const json_builtin_abi_mod = core_interp_dep.module("json_builtin_abi");
         const json_stub_abi_mod = core_interp_dep.module("json_stub_abi");
         if (zregex_sdk_mod) |sdk_mod| {
             overrideImportGraph(b.allocator, temporal_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
-            overrideImportGraph(b.allocator, json_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
         }
 
         const core_zrun_mod = b.createModule(.{
@@ -661,21 +659,6 @@ pub fn build(b: *std.Build) void {
                 .linkage = .static,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(ts_static, .{}).step);
-
-            const jb_static_mod = b.createModule(.{
-                .root_source_file = b.path("src/zjson_builtin_entry.zig"),
-                .target = target,
-                .optimize = optimize,
-                .strip = strip_lib,
-                .pic = true,
-            });
-            jb_static_mod.addImport("json_builtin_abi", json_builtin_abi_mod);
-            const jb_static = b.addLibrary(.{
-                .name = "zjson_builtin",
-                .root_module = jb_static_mod,
-                .linkage = .static,
-            });
-            lib_core_step.dependOn(&b.addInstallArtifact(jb_static, .{}).step);
 
             const js_static_mod = b.createModule(.{
                 .root_source_file = b.path("src/zjson_stub_entry.zig"),
@@ -874,22 +857,6 @@ pub fn build(b: *std.Build) void {
                 .linkage = .dynamic,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(ts_shared, .{}).step);
-
-            const jb_shared_mod = b.createModule(.{
-                .root_source_file = b.path("src/zjson_builtin_entry.zig"),
-                .target = target,
-                .optimize = optimize,
-                .strip = strip_lib,
-                .pic = true,
-                .link_libc = true,
-            });
-            jb_shared_mod.addImport("json_builtin_abi", json_builtin_abi_mod);
-            const jb_shared = b.addLibrary(.{
-                .name = "zjson_builtin",
-                .root_module = jb_shared_mod,
-                .linkage = .dynamic,
-            });
-            lib_core_step.dependOn(&b.addInstallArtifact(jb_shared, .{}).step);
 
             const js_shared_mod = b.createModule(.{
                 .root_source_file = b.path("src/zjson_stub_entry.zig"),

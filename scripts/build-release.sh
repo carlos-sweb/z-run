@@ -24,6 +24,7 @@ ZREGEX_VERSION="${ZREGEX_VERSION:-1.0.1}"
 
 PLUGIN_SPECS=(
   "z-regex:v${ZREGEX_VERSION}:libzregex"
+  "z-json:v1.0.0:libzjson"
   "z-yaml:v0.3.4:libzyaml"
   "z-toml:v0.3.4:libztoml"
   "z-voca:v0.3.0:libzvoca"
@@ -203,7 +204,6 @@ for target in "${TARGETS[@]}"; do
       cp -a "${CORE_PREFIX}/lib/"*zshell_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_builtin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*ztemporal_stub* "${SDK_STAGE}/lib/${target}/"
-      cp -a "${CORE_PREFIX}/lib/"*zjson_builtin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zjson_stub* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/sdk/zrun_sdk.zig" "${SDK_STAGE}/sdk/"
       cp -a "${CORE_PREFIX}/include/zrun.h" "${SDK_STAGE}/include/"
@@ -305,7 +305,6 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       cp -a "${DYN_CORE_PREFIX}/lib"/libzshell_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_builtin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libztemporal_stub.so* "${SDK_STAGE}/lib/${target}/"
-      cp -a "${DYN_CORE_PREFIX}/lib"/libzjson_builtin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzjson_stub.so* "${SDK_STAGE}/lib/${target}/"
       BUILT_DYN+=("core:${target}")
       dyn_core_ok=1

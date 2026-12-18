@@ -524,7 +524,7 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\# Only enabled plugins are linked into your binary.
         \\ts = true                # TypeScript support (.ts/.mts/.cts via z-ts)
         \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
-        \\json = true              # ECMA-262 JSON + JSON modules (libzjson_builtin; false links ~1.5 KB stub)
+        \\json = true              # ECMA-262 JSON + JSON modules (libzjson; false links ~1.2 KB stub)
         \\temporal = false         # TC39 Temporal + IANA TZDB (false links ~2 KB stub saving ~1.8 MB)
         \\yaml = {s}               # Plugin libzyaml (YAML.parse / parseAll / stringify / validate)
         \\toml = {s}               # Plugin libztoml (TOML.parse / stringify / validate)
@@ -1873,7 +1873,7 @@ fn runBuild(
         if (is_modular) {
             const need_json = cfg.feat_json or cfg.feat_dom;
             const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
-            const json_base = if (need_json) "libzjson_builtin" else "libzjson_stub";
+            const json_base = if (need_json) "libzjson" else "libzjson_stub";
             const temporal_base = if (cfg.feat_temporal) "libztemporal_builtin" else "libztemporal_stub";
             try needed_so_bases.append(gpa, regex_base);
             try needed_so_bases.append(gpa, json_base);
@@ -1881,7 +1881,7 @@ fn runBuild(
 
             if (is_dynamic) {
                 const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
-                const json_flag = if (need_json) "-needed-lzjson_builtin" else "-needed-lzjson_stub";
+                const json_flag = if (need_json) "-needed-lzjson" else "-needed-lzjson_stub";
                 const temporal_flag = if (cfg.feat_temporal) "-needed-lztemporal_builtin" else "-needed-lztemporal_stub";
                 try plugin_args.append(gpa, try gpa.dupe(u8, regex_flag));
                 try plugin_args.append(gpa, try gpa.dupe(u8, json_flag));
