@@ -105,7 +105,8 @@ test "scaffoldProject writes starter files and respects --force" {
     // Second call without force skips existing files.
     out.clearRetainingCapacity();
     try sdk_cmd.scaffoldProject(gpa, testing.io, tmp.dir, "other-app", false, false, "0.1.38", false, &out.writer);
-    try testing.expect(std.mem.indexOf(u8, out.written(), "skip  zrun.toml") != null);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "zrun.toml") != null);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "exists; use --force") != null);
 }
 
 test "z-run sdk -h prints usage and exits 0" {
