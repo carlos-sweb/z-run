@@ -695,7 +695,7 @@
       "t2_h1": "What it does",
       "t2_r_install": "Downloads and caches the unified SDK once into `~/.z-run/sdk/v<ver>/` (or `$ZRUN_SDK_ROOT`) with SHA256 verification. Shared read-only across all your projects.",
       "t2_r_manage": "Lists installed SDK versions (`list`), prints the resolved SDK path (`path`), or removes old versions (`uninstall <ver>`).",
-      "t2_r0": "Scaffolds `zrun.toml`, `main.zig`, `src/app.js` (`--ts` for `src/app.ts`), and `.gitignore` reusing the global `~/.z-run/sdk/v0.1.52/` cache (pass `--local` to vendor into `./zrun-sdk/`).",
+      "t2_r0": "Scaffolds `zrun.toml`, `main.zig`, `src/app.js` (`--ts` for `src/app.ts`), and `.gitignore` reusing the global `~/.z-run/sdk/v0.1.53/` cache (pass `--local` to vendor into `./zrun-sdk/`).",
       "t2_r_check": "Scans `app.js`/`app.ts` + local imports (with or without extensions, including `${...}`, `if (...) /re/`, `.match()`/`.search()`, `JSON.*`, `.json()`, `import ... with { type: \"json\" }`, and `dom → regex + json`) and updates `[features]` in `zrun.toml`. Pin any flag with `# pin` or `# keep` (e.g. `json = true # pin`).",
       "t2_r_chkbuild": "Runs `check` (updates `zrun.toml`), builds `./bin/<app.name>`, and optionally runs it (also supports `check build-static` / `check build-dynamic`).",
       "t2_r1": "Builds into `./bin/<app.name>` obeying `zrun.toml` as-is without modifying it (alias: `z-run sdk run`).",
