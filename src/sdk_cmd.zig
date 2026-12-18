@@ -741,12 +741,12 @@ const starter_app_ts =
 fn writeFileIfAllowed(io: Io, dir: std.Io.Dir, path: []const u8, data: []const u8, force: bool, stdout: *std.Io.Writer) !void {
     if (!force) {
         if (dir.access(io, path, .{})) |_| {
-            try stdout.print("  skip  {s} (already exists; use --force to overwrite)\n", .{path});
+            try stdout.print("  \x1b[33m~\x1b[0m {s} \x1b[2m(exists; use --force)\x1b[0m\n", .{path});
             return;
         } else |_| {}
     }
     try dir.writeFile(io, .{ .sub_path = path, .data = data });
-    try stdout.print("  write {s}\n", .{path});
+    try stdout.print("  \x1b[32m+\x1b[0m {s}\n", .{path});
 }
 
 /// Scaffolds `zrun.toml`, `main.zig`, `app.js`/`app.ts`, and `.gitignore` inside `dir`.
@@ -824,7 +824,10 @@ fn downloadReleaseArchive(
         try std.fmt.allocPrint(gpa, "https://github.com/{s}/releases/download/{s}", .{ repo, tag });
     defer gpa.free(base_url);
 
-    try stdout.print("==> Downloading {s} ({s} {s})...\n", .{ archive, repo, tag });
+    const c = Ansi.init(env);
+    try stdout.print("{s}▸{s} Fetching {s}{s}{s} {s}({s} {s}){s}\n", .{
+        c.yellow, c.reset, c.bold, archive, c.reset, c.dim, repo, tag, c.reset,
+    });
     try stdout.flush();
 
     const script = try std.fmt.allocPrint(gpa,
@@ -841,15 +844,15 @@ fn downloadReleaseArchive(
         \\      ACTUAL="$(shasum -a 256 "$TMP/{0s}" | awk '{{print $1}}')"
         \\    fi
         \\    if [ "$EXPECTED" != "$ACTUAL" ]; then
-        \\      echo "z-run sdk: SHA256 mismatch for {0s}!" >&2
+        \\      printf '\033[31m✗\033[0m z-run sdk: SHA256 mismatch for {0s}!\n' >&2
         \\      exit 1
         \\    fi
-        \\    echo "✓ SHA256 verified ({0s})"
+        \\    printf '  \033[32m✓\033[0m SHA256 verified \033[2m({0s})\033[0m\n'
         \\  fi
         \\fi
         \\mkdir -p "{2s}"
         \\tar -xzf "$TMP/{0s}" -C "{2s}"
-        \\echo "✓ Extracted into {2s}/"
+        \\printf '  \033[32m✓\033[0m Extracted -> \033[1m{2s}/\033[0m\n'
     , .{ archive, base_url, dest_dir });
     defer gpa.free(script);
 
@@ -1355,7 +1358,8 @@ fn runInit(
         }
     }
 
-    try stdout.print("==> Initializing z-run SDK project '{s}'...\n", .{app_name});
+    const c = Ansi.init(env);
+    try stdout.print("{s}▸{s} Creating project {s}{s}{s}\n", .{ c.cyan, c.reset, c.bold, app_name, c.reset });
     try scaffoldProjectEx(gpa, io, std.Io.Dir.cwd(), app_name, use_ts, false, sdk_ver, local_sdk, force, stdout);
     try stdout.flush();
 
@@ -1363,7 +1367,7 @@ fn runInit(
         const dest = try resolveSdkDir(gpa, io, env, null, if (local_sdk) "zrun-sdk" else "", sdk_ver);
         defer gpa.free(dest);
         if (!force and sdkDirInstalled(io, gpa, dest)) {
-            try stdout.print("✓ Reusing cached SDK at {s}\n", .{dest});
+            try stdout.print("  {s}✓{s} SDK cached {s}({s}){s}\n", .{ c.green, c.reset, c.dim, dest, c.reset });
             try stdout.flush();
         } else {
             const rc = try downloadSdkBundle(gpa, io, env, stdout, stderr, dest, sdk_ver);
@@ -1371,7 +1375,7 @@ fn runInit(
         }
     }
 
-    try stdout.writeAll("\nDone! Next steps:\n  z-run sdk build run\n");
+    try stdout.print("{s}✓ Done!{s} Next: {s}z-run sdk build run{s}\n", .{ c.green, c.reset, c.cyan, c.reset });
     try stdout.flush();
     return 0;
 }
@@ -3830,9 +3834,9 @@ fn runPluginInit(
         return 1;
     };
 
-    try stdout.print("==> Initializing z-run SDK Zig plugin '{s}'...\n", .{name});
+    try stdout.print("\x1b[36m▸\x1b[0m Creating Zig plugin \x1b[1m{s}\x1b[0m\n", .{name});
     try sdk_plugins.scaffoldPlugin(gpa, io, std.Io.Dir.cwd(), name, zrun_version, force, stdout);
-    try stdout.print("\nDone! Next steps:\n  zig build test\n  z-run sdk plugin test\n  z-run sdk plugin build --target=all\n  z-run sdk plugin pack\n", .{});
+    try stdout.print("\x1b[32m✓ Done!\x1b[0m Next:\n  \x1b[36mzig build test\x1b[0m\n  \x1b[36mz-run sdk plugin test\x1b[0m\n  \x1b[36mz-run sdk plugin build --target=all\x1b[0m\n  \x1b[36mz-run sdk plugin pack\x1b[0m\n", .{});
     try stdout.flush();
     return 0;
 }
@@ -4650,7 +4654,10 @@ fn downloadPluginArchiveForTarget(
         try cw.print("zrun-plugin-{s}-{s}.tar.gz zrun-plugin-{s}-{s}-src.tar.gz", .{ repo, tag, repo, tag });
     }
 
-    try stdout.print("==> Fetching plugin from {s} ({s})...\n", .{ repo_slug, tag });
+    const c = Ansi.init(env);
+    try stdout.print("{s}▸{s} Fetching {s}{s}{s} {s}({s}){s}\n", .{
+        c.yellow, c.reset, c.bold, repo_slug, c.reset, c.dim, tag, c.reset,
+    });
     try stdout.flush();
 
     const script = try std.fmt.allocPrint(gpa,
@@ -4665,10 +4672,10 @@ fn downloadPluginArchiveForTarget(
         \\  fi
         \\done
         \\if [ -z "$FOUND" ]; then
-        \\  echo "z-run sdk: no plugin release archive found in {2s} ({3s})" >&2
+        \\  printf '\033[31m✗\033[0m z-run sdk: no plugin release archive found in {2s} ({3s})\n' >&2
         \\  exit 1
         \\fi
-        \\echo "==> Downloaded $FOUND"
+        \\printf '  \033[36m↓\033[0m %s\n' "$FOUND"
         \\if curl -fsSL -o "$TMP/SHA256SUMS.txt" "{1s}/SHA256SUMS.txt" 2>/dev/null; then
         \\  EXPECTED="$(grep "  $FOUND$" "$TMP/SHA256SUMS.txt" | awk '{{print $1}}')"
         \\  if [ -n "$EXPECTED" ]; then
@@ -4678,15 +4685,15 @@ fn downloadPluginArchiveForTarget(
         \\      ACTUAL="$(shasum -a 256 "$TMP/$FOUND" | awk '{{print $1}}')"
         \\    fi
         \\    if [ "$EXPECTED" != "$ACTUAL" ]; then
-        \\      echo "z-run sdk: SHA256 mismatch for $FOUND!" >&2
+        \\      printf '\033[31m✗\033[0m z-run sdk: SHA256 mismatch for %s!\n' "$FOUND" >&2
         \\      exit 1
         \\    fi
-        \\    echo "✓ SHA256 verified ($FOUND)"
+        \\    printf '  \033[32m✓\033[0m SHA256 verified \033[2m(%s)\033[0m\n' "$FOUND"
         \\  fi
         \\fi
         \\mkdir -p "{4s}"
         \\tar -xzf "$TMP/$FOUND" -C "{4s}"
-        \\echo "✓ Extracted into {4s}/"
+        \\printf '  \033[32m✓\033[0m Extracted -> \033[1m{4s}/\033[0m\n'
     , .{ cand_buf.written(), base_url, repo_slug, tag, dest_dir });
     defer gpa.free(script);
 

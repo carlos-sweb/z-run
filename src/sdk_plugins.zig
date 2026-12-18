@@ -409,12 +409,12 @@ pub fn parsePluginSpec(raw_in: []const u8) !PluginSpec {
 fn writeFileIfAllowed(io: Io, dir: std.Io.Dir, path: []const u8, data: []const u8, force: bool, stdout: *std.Io.Writer) !void {
     if (!force) {
         if (dir.access(io, path, .{})) |_| {
-            try stdout.print("  skip  {s} (already exists; use --force to overwrite)\n", .{path});
+            try stdout.print("  \x1b[33m~\x1b[0m {s} \x1b[2m(exists; use --force)\x1b[0m\n", .{path});
             return;
         } else |_| {}
     }
     try dir.writeFile(io, .{ .sub_path = path, .data = data });
-    try stdout.print("  write {s}\n", .{path});
+    try stdout.print("  \x1b[32m+\x1b[0m {s}\n", .{path});
 }
 
 /// Computes a valid Zig 0.17 `build.zig.zon` package fingerprint (`checksum << 32 | id`)
