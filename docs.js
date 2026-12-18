@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.53",
+      badge: "v0.1.54",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -1679,8 +1679,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.53"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.53 (or $ZRUN_SDK_ROOT)
+version = "0.1.54"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.54 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
@@ -1750,8 +1750,8 @@ max_file_mb = 10`,
           code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.53/zrun-sdk-v0.1.53.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.53 && tar -xzf zrun-sdk-v0.1.53.tar.gz -C ~/.z-run/sdk/v0.1.53`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.54/zrun-sdk-v0.1.54.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.54 && tar -xzf zrun-sdk-v0.1.54.tar.gz -C ~/.z-run/sdk/v0.1.54`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1800,11 +1800,11 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.53/sdk/zrun_sdk.zig \\
-  $HOME/.z-run/sdk/v0.1.53/lib/x86_64-linux-musl/libzrun-core.a \\
-  $HOME/.z-run/sdk/v0.1.53/lib/x86_64-linux-musl/libzregex-stub.a \\
-  $HOME/.z-run/sdk/v0.1.53/lib/x86_64-linux-musl/libzjson_stub.a \\
-  $HOME/.z-run/sdk/v0.1.53/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.54/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzjson_stub.a \\
+  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libztemporal_stub.a \\
   -femit-bin=./my-app
 
 ./my-app
@@ -2161,10 +2161,10 @@ command = ""`,
 
 fn defaultSdkDir(b: *std.Build) []const u8 {
     if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
-        if (root.len > 0) return b.fmt("{s}/v0.1.53", .{root});
+        if (root.len > 0) return b.fmt("{s}/v0.1.54", .{root});
     }
     if (b.graph.environ_map.get("HOME")) |home| {
-        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.53", .{home});
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.54", .{home});
     }
     return "zrun-sdk";
 }
