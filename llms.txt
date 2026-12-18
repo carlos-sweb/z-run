@@ -47,4 +47,10 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 - Web Scraping Guide: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
 - Modular Zig SDK & `[embed]` (local assets + offline HTTPS ESM via `@embedFile`, `os.readFileBytes`, `os.embeddedFiles`): https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
 - Native Zig Extensions: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
+## Third-Party Plugins (C-ABI v1)
+- Author workflow: `z-run sdk plugin-zig init <name>`, `z-run sdk plugin test`, `z-run sdk plugin build [--target=all] [--dry-run]`, `z-run sdk plugin pack [--per-target|--bundle|--source|--all]`
+- Consumer workflow: `z-run sdk add <path|github-url>`, `z-run sdk check`, `z-run sdk build run`, `z-run sdk remove <name>`
+- Tree-shaking: plugins listed in `[plugins]` are linked only when their `global` is used in JS/TS (override with `# pin` / `# off`); `-lc` is only passed if an active plugin declares `libc = true`.
+- Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/plugins
+
 - Releases & Binaries: https://github.com/carlos-sweb/z-run/releases

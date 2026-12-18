@@ -162,8 +162,10 @@ html.light :not(.terminal-dark):not(.terminal-dark *)[class*="text-[#38BDF8]"] {
 .token.entity,
 .token.url { color: #E879F9; }
 .token.property,
+.token.key,
 .token.tag,
 .token.variable { color: #F4F5F7; }
+.token.table { display: inline; }
 .token.regex,
 .token.important { color: #F87171; }
 
@@ -190,6 +192,7 @@ html.light .token.operator,
 html.light .token.entity,
 html.light .token.url { color: #9333EA; }
 html.light .token.property,
+html.light .token.key,
 html.light .token.tag,
 html.light .token.variable { color: #111827; }
 html.light .token.regex,

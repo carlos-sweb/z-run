@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.50",
+      badge: "v0.1.51",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -1679,8 +1679,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.50"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.50 (or $ZRUN_SDK_ROOT)
+version = "0.1.51"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.51 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
@@ -1723,6 +1723,7 @@ max_file_mb = 10`,
             ["z-run sdk build-static [run]", "{{t2_r_static}}"],
             ["z-run sdk build-dynamic [run]", "{{t2_r_dyn}}"],
             ["z-run sdk build --target=all", "{{t2_r_target}}"],
+            ["z-run sdk cache-clean", "{{t2_r_clean}}"],
             ["z-run sdk update", "{{t2_r3}}"],
           ],
         },
@@ -1748,8 +1749,8 @@ max_file_mb = 10`,
           code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.50/zrun-sdk-v0.1.50.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.50 && tar -xzf zrun-sdk-v0.1.50.tar.gz -C ~/.z-run/sdk/v0.1.50`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.51/zrun-sdk-v0.1.51.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.51 && tar -xzf zrun-sdk-v0.1.51.tar.gz -C ~/.z-run/sdk/v0.1.51`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1798,10 +1799,10 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.50/sdk/zrun_sdk.zig \\
-  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libzrun-core.a \\
-  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libzregex-stub.a \\
-  $HOME/.z-run/sdk/v0.1.50/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.51/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.51/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.51/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.51/lib/x86_64-linux-musl/libztemporal_stub.a \\
   -femit-bin=./my-app
 
 ./my-app
@@ -2034,6 +2035,423 @@ console.log(greet(data.app), ppIs.isString("offline"), logo.length, os.embeddedF
             ["{{b_r3}}", "~45 s", "0.000 ms", "2.580 ms", "0.754 ms"],
             ["{{b_r4}}", "—", "11.415 ms", "3.244 ms", "0.793 ms"],
             ["{{b_r5}}", "—", "19.027 ms", "6.422 ms", "1.212 ms"],
+          ],
+        },
+      ],
+    },
+
+    // 20. PLUGINS (THIRD-PARTY C-ABI v1)
+    {
+      id: "plugins",
+      group: "engine",
+      badge: "C-ABI v1",
+      blocks: [
+        { type: "prose", text: "{{p_intro}}" },
+        {
+          type: "cards",
+          items: [
+            { title: "{{c1_title}}", desc: "{{c1_desc}}" },
+            { title: "{{c2_title}}", desc: "{{c2_desc}}" },
+            { title: "{{c3_title}}", desc: "{{c3_desc}}" },
+            { title: "{{c4_title}}", desc: "{{c4_desc}}" },
+          ],
+        },
+        { type: "heading", text: "{{h_diff}}" },
+        { type: "prose", text: "{{p_diff}}" },
+        {
+          type: "table",
+          headers: ["{{td_h0}}", "{{td_h1}}", "{{td_h2}}", "{{td_h3}}"],
+          rows: [
+            ["{{td_r0_0}}", "`libmath_c.a`, `libsqlite3.a`, `libzshell.a`", "{{td_r0_2}}", "{{td_r0_3}}"],
+            ["{{td_r1_0}}", "`libhello.a`, `libzshell_plugin.a`", "{{td_r1_2}}", "`zrun_plugin_<name>_init(*zrun.Engine) callconv(.c) c_int`"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_layout}}" },
+        { type: "prose", text: "{{p_layout}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_init_cmd}}
+mkdir my-plugin && cd my-plugin
+z-run sdk plugin-zig init hello`,
+        },
+        {
+          type: "code",
+          lang: "text",
+          code: `my-plugin/
+├── zrun-plugin.toml        # {{f_manifest}}
+├── build.zig               # {{f_buildzig}}
+├── build.zig.zon           # {{f_buildzon}}
+├── plugin.zig              # {{f_pluginzig}}
+├── lib/<target>/           # {{f_libdir}}
+├── zrun.toml               # {{f_zruntoml}}
+├── main.zig                # {{f_mainzig}}
+├── src/
+│   └── app.js              # {{f_appjs}}
+└── .zig-cache/
+    └── zrun_config.zig     # {{f_zrunconfig}}`,
+        },
+        {
+          type: "table",
+          headers: ["{{tl_h0}}", "{{tl_h1}}", "{{tl_h2}}", "{{tl_h3}}"],
+          rows: [
+            ["`zrun-plugin.toml`", "`sdk_plugins.parsePluginManifest()`", "{{tl_r0_2}}", "{{tl_yes}}"],
+            ["`build.zig`", "`zig build` (`buildPluginInDir()`)", "{{tl_r1_2}}", "{{tl_yes}}"],
+            ["`build.zig.zon`", "`zig build` / `zig fetch --save`", "{{tl_r2_2}}", "{{tl_yes}}"],
+            ["`plugin.zig`", "`build.zig` (`b.addLibrary` / `b.addTest`)", "{{tl_r3_2}}", "{{tl_yes}}"],
+            ["`lib/<target>/`", "`runBuild()` + `zig build-exe`", "{{tl_r4_2}}", "{{tl_pack_bin}}"],
+            ["`zrun.toml`", "`z-run sdk plugin test` / `z-run sdk run`", "{{tl_r5_2}}", "{{tl_no}}"],
+            ["`main.zig`", "`zig build-exe` (local)", "{{tl_r6_2}}", "{{tl_no}}"],
+            ["`src/app.js`", "`engine.evalFile(config.script)` (local)", "{{tl_r7_2}}", "{{tl_no}}"],
+            ["`.zig-cache/zrun_config.zig`", "`renderConfigZigFull()`", "{{tl_r8_2}}", "{{tl_no}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_f1}}" },
+        { type: "prose", text: "{{p_f1}}" },
+        {
+          type: "code",
+          lang: "toml",
+          code: `[plugin]
+name = "hello"
+version = "0.1.0"
+abi = 1
+lang = "zig"
+global = "Hello"
+init = "zrun_plugin_hello_init"
+lib = "hello"
+entry = "plugin.zig"
+libc = false
+
+[native]
+# {{c_native_libs}}
+# libs = ["math_c"]
+
+[build]
+# {{c_build_cmd}}
+command = ""`,
+        },
+        {
+          type: "table",
+          headers: ["{{tm_h0}}", "{{tm_h1}}", "{{tm_h2}}"],
+          rows: [
+            ["`[plugin].name`", "`runAddPlugin()` / `runPluginPack()`", "{{tm_r0}}"],
+            ["`[plugin].version`", "`ensureGithubPluginCached()` / `runPluginPack()`", "{{tm_r1}}"],
+            ["`[plugin].abi`", "`runAddPlugin()` (`abi == 1`)", "{{tm_r2}}"],
+            ["`[plugin].lang`", "`manifest.effectiveLang()` + `isSupportedLang()`", "{{tm_r3}}"],
+            ["`[plugin].global`", "`scanJsSourceEx()` + `evaluateThirdPartyPluginActivation()`", "{{tm_r4}}"],
+            ["`[plugin].init`", "`renderConfigZigFull()` (`extern fn`)", "{{tm_r5}}"],
+            ["`[plugin].lib`", "`resolveStaticLibFilename()` (POSIX `.a` / Win `.lib`)", "{{tm_r6}}"],
+            ["`[plugin].entry`", "`runPluginPack()`", "{{tm_r7}}"],
+            ["`[plugin].libc`", "`runBuild()` (`-lc`)", "{{tm_r8}}"],
+            ["`[native].libs`", "`findNativeLibInDir()` (`lib/<target>/`)", "{{tm_r9}}"],
+            ["`[build].command`", "`effectiveBuildCommand()` (`--allow-build-scripts`)", "{{tm_r10}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_f2}}" },
+        { type: "prose", text: "{{p_f2}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+
+fn defaultSdkDir(b: *std.Build) []const u8 {
+    if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
+        if (root.len > 0) return b.fmt("{s}/v0.1.51", .{root});
+    }
+    if (b.graph.environ_map.get("HOME")) |home| {
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.51", .{home});
+    }
+    return "zrun-sdk";
+}
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const sdk_dir = b.option([]const u8, "sdk-dir", "Path to z-run SDK directory") orelse
+        defaultSdkDir(b);
+    const out_target = b.option([]const u8, "out-target", "Target subdirectory under lib/") orelse
+        (target.result.zigTriple(b.allocator) catch @panic("OOM"));
+
+    const zrun_sdk_mod = b.createModule(.{
+        .root_source_file = .{ .cwd_relative = b.fmt("{s}/sdk/zrun_sdk.zig", .{sdk_dir}) },
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const plugin_mod = b.createModule(.{
+        .root_source_file = b.path("plugin.zig"),
+        .target = target,
+        .optimize = optimize,
+        .pic = true,
+        .strip = optimize != .debug,
+        .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
+    });
+
+    const lib = b.addLibrary(.{ .linkage = .static, .name = "hello", .root_module = plugin_mod });
+    const out_dir: std.Build.InstallDir = .{ .custom = b.fmt("lib/{s}", .{out_target}) };
+    const install_lib = b.addInstallArtifact(lib, .{
+        .dest_dir = .{ .override = out_dir },
+        .h_dir = .disabled,
+    });
+    b.getInstallStep().dependOn(&install_lib.step);
+
+    // {{c_native_opt}}
+    // const is_win = target.result.os.tag == .windows;
+    // const native_name = if (is_win) "math_c.lib" else "libmath_c.a";
+    // const native_path = b.option([]const u8, "native-lib", "Path to libmath_c") orelse
+    //     b.fmt("../zig-out/dist/lib/{s}/{s}", .{ out_target, native_name });
+    // b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = native_path }, out_dir, native_name).step);
+
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("plugin.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
+    });
+    const tests = b.addTest(.{ .root_module = test_mod });
+    // tests.addObjectFile(.{ .cwd_relative = native_path }); // {{c_test_obj}}
+    b.step("test", "Run plugin unit tests").dependOn(&b.addRunArtifact(tests).step);
+}`,
+        },
+        {
+          type: "table",
+          headers: ["{{tb_h0}}", "{{tb_h1}}"],
+          rows: [
+            ["`defaultSdkDir(b)`", "{{tb_r0}}"],
+            ["`b.option(\"sdk-dir\")` / `b.option(\"out-target\")`", "{{tb_r1}}"],
+            ["`b.createModule` (`zrun_sdk_mod`)", "{{tb_r2}}"],
+            ["`b.createModule` (`plugin_mod`, `.pic = true`)", "{{tb_r3}}"],
+            ["`b.addLibrary(.static)` + `b.addInstallArtifact`", "{{tb_r4}}"],
+            ["`b.addInstallFileWithDir` (opcional)", "{{tb_r5}}"],
+            ["`b.addTest` + `tests.addObjectFile`", "{{tb_r6}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_f3}}" },
+        { type: "prose", text: "{{p_f3}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `.{
+    .name = .hello,
+    .version = "0.1.0",
+    .fingerprint = 0x3610a6865a727574, // {{c_fp}}
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // {{c_fetch_dep}}
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "zrun-plugin.toml", "plugin.zig" },
+}`,
+        },
+
+        { type: "heading", text: "{{h_f4}}" },
+        { type: "prose", text: "{{p_f4}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `const std = @import("std");
+const builtin = @import("builtin");
+const zrun = @import("zrun_sdk");
+
+// {{c_extern_note}}
+// extern fn math_add(a: i32, b: i32) callconv(.c) i32;
+
+pub fn formatGreeting(name: []const u8, buf: []u8) ?[]const u8 {
+    const prefix = "Hello from hello, ";
+    if (prefix.len + name.len + 1 > buf.len) return null;
+    @memcpy(buf[0..prefix.len], prefix);
+    @memcpy(buf[prefix.len..][0..name.len], name);
+    buf[prefix.len + name.len] = '!';
+    return buf[0 .. prefix.len + name.len + 1];
+}
+
+fn helloFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc < 1) return engine.throwTypeError("Hello.hello(name): expected string");
+    const name = args[0].asString() orelse
+        return engine.throwTypeError("Hello.hello(name): expected string");
+    var buf: [256]u8 = undefined;
+    const out = formatGreeting(name, &buf) orelse
+        return engine.throwRangeError("Hello.hello(name): input too long");
+    return engine.newString(out);
+}
+
+fn initPlugin(engine: *zrun.Engine) callconv(.c) c_int {
+    const obj = engine.newObject();
+    engine.setProp(obj, "hello", engine.newFunction("hello", 1, helloFn, null)) catch return 1;
+    engine.defineGlobal("Hello", obj) catch return 1;
+    return 0;
+}
+
+// {{c_comptime_export}}
+comptime {
+    if (!builtin.is_test) {
+        @export(&initPlugin, .{ .name = "zrun_plugin_hello_init" });
+    }
+}
+
+test "formatGreeting formats plugin greeting" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("Hello from hello, z-run!", formatGreeting("z-run", &buf).?);
+}`,
+        },
+        {
+          type: "table",
+          headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}"],
+          rows: [
+            ["`extern fn math_add(...) callconv(.c)`", "{{tp_r0_1}}", "{{tp_r0_2}}"],
+            ["`formatGreeting(...)`", "`zig build test` / `helloFn`", "{{tp_r1_2}}"],
+            ["`args[0].asString()`", "`zrun_string_slice` (`libzrun-core.a`)", "{{tp_r2_2}}"],
+            ["`engine.newString()` / `throwTypeError()`", "`zrun_new_string` / `zrun_throw_type_error`", "{{tp_r3_2}}"],
+            ["`initPlugin(engine)`", "`config.registerPlugins(engine)`", "{{tp_r4_2}}"],
+            ["`comptime { if (!builtin.is_test) @export(...) }`", "{{tp_r5_1}}", "{{tp_r5_2}}"],
+          ],
+        },
+        { type: "callout", kind: "info", title: "{{call_extern_title}}", text: "{{call_extern_text}}" },
+
+        { type: "heading", text: "{{h_f567}}" },
+        { type: "prose", text: "{{p_f567}}" },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// main.zig ({{c_main_excl}})
+const zrun = @import("zrun_sdk");
+const config = @import("zrun_config");
+
+pub fn main() !void {
+    const engine = try zrun.Engine.initWithFeatures(config.features); // 1. {{c_m1}}
+    defer engine.deinit();                                            // 2. {{c_m2}}
+
+    try config.registerPlugins(engine);                               // 3. {{c_m3}}
+    try engine.evalFile(config.script);                               // 4. {{c_m4}}
+}`,
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// .zig-cache/zrun_config.zig ({{c_cfg_gen}})
+extern fn zrun_plugin_hello_init(engine: *zrun.Engine) callconv(.c) c_int;
+
+pub fn registerPlugins(engine: *zrun.Engine) !void {
+    if (zrun_plugin_hello_init(engine) != 0) return error.PluginInitFailed;
+}`,
+        },
+
+        { type: "heading", text: "{{h_tests}}" },
+        { type: "prose", text: "{{p_tests}}" },
+        {
+          type: "table",
+          headers: ["{{tt_h0}}", "{{tt_h1}}", "{{tt_h2}}", "{{tt_h3}}"],
+          rows: [
+            ["`zig build test`", "`b.addTest` → `test \"...\"` en `plugin.zig`", "{{tt_r0_2}}", "{{tt_r0_3}}"],
+            ["`z-run sdk plugin test`", "`runPluginTest()` → `buildPluginInDir()` → `z-run sdk build --force run`", "{{tt_r1_2}}", "{{tt_r1_3}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_build_pack}}" },
+        { type: "prose", text: "{{p_build_pack}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_dryrun}}
+z-run sdk plugin build --dry-run
+
+# {{c_build_all}}
+z-run sdk plugin build --target=all
+
+# {{c_pack_modes}}
+z-run sdk plugin pack                 # {{c_pack_def}}
+z-run sdk plugin pack --bundle        # {{c_pack_bun}}
+z-run sdk plugin pack --source        # {{c_pack_src}}
+z-run sdk plugin pack --all           # {{c_pack_all}}`,
+        },
+        {
+          type: "table",
+          headers: ["{{tk_h0}}", "{{tk_h1}}", "{{tk_h2}}", "{{tk_h3}}"],
+          rows: [
+            ["`--per-target` ({{tk_def}})", "`zrun-plugin-<n>-v<v>-<target>.tar.gz`", "`zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig`, `lib/<target>/`", "{{tk_r0}}"],
+            ["`--bundle`", "`zrun-plugin-<n>-v<v>.tar.gz`", "`zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig`, `lib/`", "{{tk_r1}}"],
+            ["`--source`", "`zrun-plugin-<n>-v<v>-src.tar.gz`", "`zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig` (`0 B`)", "{{tk_r2}}"],
+            ["`--all`", "{{tk_r3_1}}", "{{tk_r3_2}}", "{{tk_r3_3}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_consumer}}" },
+        { type: "prose", text: "{{p_consumer}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_add_gh}}
+z-run sdk add https://github.com/owner/hello-plugin@v0.1.0
+
+# {{c_add_local}}
+z-run sdk add ../my-plugin
+
+# {{c_check_status}}
+z-run sdk check
+
+# {{c_build_run}}
+z-run sdk build run
+
+# {{c_remove}}
+z-run sdk remove hello`,
+        },
+        {
+          type: "code",
+          lang: "toml",
+          code: `# zrun.toml ({{c_overrides}})
+[plugins]
+hello = "github:owner/hello-plugin@v0.1.0"         # {{c_ov_auto}}
+extra = "path:../my-extra"                 # pin   # {{c_ov_pin}}
+old   = "path:../my-old"                   # off   # {{c_ov_off}}`,
+        },
+        {
+          type: "table",
+          headers: ["{{tc_h0}}", "{{tc_h1}}", "{{tc_h2}}"],
+          rows: [
+            ["1. `runAddPlugin()`", "`parsePluginSpec()` → `ensureGithubPluginCached()` → `downloadPluginArchiveForTarget()`", "{{tc_r0}}"],
+            ["2. `resolveThirdPartyPlugins()`", "`parseActivationComment()` + `parsePluginManifest()`", "{{tc_r1}}"],
+            ["3. `evaluateThirdPartyPluginActivation()`", "`scanProjectUsageEx()` → `scanJsSourceEx()`", "{{tc_r2}}"],
+            ["4. `renderConfigZigFull()`", "{{tc_r3_1}}", "{{tc_r3_2}}"],
+            ["5. `runBuild()` (`zig build-exe`)", "`resolveStaticLibFilename()` + `findNativeLibInDir()` + `-lc`", "{{tc_r4}}"],
+          ],
+        },
+        { type: "callout", kind: "warning", title: "{{call_sec_title}}", text: "{{call_sec_text}}" },
+
+        { type: "heading", text: "{{h_libc}}" },
+        { type: "prose", text: "{{p_libc}}" },
+        {
+          type: "table",
+          headers: ["{{tlib_h0}}", "{{tlib_h1}}", "{{tlib_h2}}", "{{tlib_h3}}"],
+          rows: [
+            ["{{tlib_r0_0}}", "`false` / `true`", "{{tlib_r0_2}}", "{{tlib_r0_3}}"],
+            ["{{tlib_r1_0}}", "`false`", "`build-static` / `build-dynamic`", "{{tlib_r1_3}}"],
+            ["{{tlib_r2_0}}", "`true`", "`build-static` (`*-musl`)", "{{tlib_r2_3}}"],
+            ["{{tlib_r3_0}}", "`true`", "`build-dynamic` (`*-gnu`)", "{{tlib_r3_3}}"],
+          ],
+        },
+
+        { type: "heading", text: "{{h_ref}}" },
+        {
+          type: "table",
+          headers: ["{{tr_h0}}", "{{tr_h1}}", "{{tr_h2}}"],
+          rows: [
+            ["`z-run sdk plugin-zig init <name> [-f]`", "{{tr_role_a}}", "{{tr_r0}}"],
+            ["`z-run sdk plugin build [--target=all] [--dry-run]`", "{{tr_role_a}}", "{{tr_r1}}"],
+            ["`z-run sdk plugin test`", "{{tr_role_a}}", "{{tr_r2}}"],
+            ["`z-run sdk plugin pack [--per-target|--bundle|--source|--all]`", "{{tr_role_a}}", "{{tr_r3}}"],
+            ["`z-run sdk add <path|github-url>`", "{{tr_role_c}}", "{{tr_r4}}"],
+            ["`z-run sdk remove <name>`", "{{tr_role_c}}", "{{tr_r5}}"],
+            ["`z-run sdk check`", "{{tr_role_c}}", "{{tr_r6}}"],
+            ["`z-run sdk build [--rebuild-plugins] [--allow-build-scripts]`", "{{tr_role_c}}", "{{tr_r7}}"],
           ],
         },
       ],
