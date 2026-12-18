@@ -15,4 +15,5 @@ All documentation, benchmarks, API references, and guides live on the official w
 ## Quick Install
 
 ```bash
-curl -fsSL [https://carlos-sweb.github.io/z-run/install.sh](https://carlos-sweb.github.io/z-run/install.sh) | bash
+curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
+```
