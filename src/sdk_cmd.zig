@@ -63,7 +63,7 @@ pub const usage_text =
     \\  plugin build [opts]    Build plugin into lib/<target>/ (reads `lang` from zrun-plugin.toml)
     \\  plugin test [opts]     Build plugin for host & run local main.zig + src/app.js
     \\  plugin pack [opts]     Package plugin (--per-target [default], --bundle, --source, --all)
-    \\  add <url|path>        Install & register a third-party plugin in zrun.toml ([plugins])
+    \\  add [-g] <url|path>   Install plugin into ./plugins/<name>/ (-g for global ~/.z-run/plugins/)
     \\  remove <name>         Remove a third-party plugin from zrun.toml ([plugins])
     \\  check [build|run]     Scan JS/TS files, update zrun.toml (also check build-static/dynamic)
     \\  build [run]           Build using zrun.toml as-is (~3s in ReleaseFast)
@@ -2795,7 +2795,7 @@ fn hasDotDotSegment(path: []const u8) bool {
 
 fn isHardExcludedDir(name: []const u8, out_dir: []const u8) bool {
     const hard_dirs = [_][]const u8{
-        ".git", ".zig-cache", "zig-out", "bin", "node_modules", ".zrun-cache",
+        ".git", ".zig-cache", "zig-out", "bin", "plugins", "node_modules", ".zrun-cache",
     };
     for (hard_dirs) |d| {
         if (std.mem.eql(u8, name, d)) return true;
@@ -4590,7 +4590,7 @@ fn runPluginPack(
     return 0;
 }
 
-fn defaultPluginsRoot(gpa: Allocator, env: *const std.process.Environ.Map) ![]u8 {
+fn globalPluginsRoot(gpa: Allocator, env: *const std.process.Environ.Map) ![]u8 {
     if (env.get("HOME")) |home| {
         if (home.len > 0) return std.fmt.allocPrint(gpa, "{s}/.z-run/plugins", .{home});
     }
@@ -4712,19 +4712,43 @@ fn ensureGithubPluginCached(
     owner: []const u8,
     repo: []const u8,
     version: []const u8,
+    use_global: bool,
+    check_global_fallback: bool,
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
 ) !?[]u8 {
-    const root = try defaultPluginsRoot(gpa, env);
-    defer gpa.free(root);
-    const dest_dir = try std.fmt.allocPrint(gpa, "{s}/{s}/{s}/{s}", .{ root, owner, repo, version });
-    errdefer gpa.free(dest_dir);
+    const local_dir = try std.fmt.allocPrint(gpa, "plugins/{s}", .{repo});
+    defer gpa.free(local_dir);
 
-    const manifest_path = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{dest_dir});
-    defer gpa.free(manifest_path);
-    if (std.Io.Dir.cwd().access(io, manifest_path, .{})) |_| {
-        return dest_dir;
-    } else |_| {}
+    const g_root = try globalPluginsRoot(gpa, env);
+    defer gpa.free(g_root);
+    const global_dir = try std.fmt.allocPrint(gpa, "{s}/{s}/{s}/{s}", .{ g_root, owner, repo, version });
+    defer gpa.free(global_dir);
+
+    if (!use_global) {
+        const local_manifest = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{local_dir});
+        defer gpa.free(local_manifest);
+        if (std.Io.Dir.cwd().access(io, local_manifest, .{})) |_| {
+            return try gpa.dupe(u8, local_dir);
+        } else |_| {}
+
+        if (check_global_fallback) {
+            const global_manifest = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{global_dir});
+            defer gpa.free(global_manifest);
+            if (std.Io.Dir.cwd().access(io, global_manifest, .{})) |_| {
+                return try gpa.dupe(u8, global_dir);
+            } else |_| {}
+        }
+    } else {
+        const global_manifest = try std.fmt.allocPrint(gpa, "{s}/zrun-plugin.toml", .{global_dir});
+        defer gpa.free(global_manifest);
+        if (std.Io.Dir.cwd().access(io, global_manifest, .{})) |_| {
+            return try gpa.dupe(u8, global_dir);
+        } else |_| {}
+    }
+
+    const dest_dir = try gpa.dupe(u8, if (use_global) global_dir else local_dir);
+    errdefer gpa.free(dest_dir);
 
     const rc = try downloadPluginArchiveForTarget(
         gpa,
@@ -4753,11 +4777,30 @@ fn runAddPlugin(
     stderr: *std.Io.Writer,
     args: []const [:0]const u8,
 ) !u8 {
-    if (args.len == 0 or std.mem.eql(u8, args[0], "-h") or std.mem.eql(u8, args[0], "--help")) {
-        try stdout.writeAll("Usage: z-run sdk add <path|https://github.com/owner/repo[@vX.Y.Z]>\n");
-        try stdout.flush();
-        return 0;
+    var use_global = false;
+    var source_arg: ?[]const u8 = null;
+
+    for (args) |a| {
+        if (std.mem.eql(u8, a, "-h") or std.mem.eql(u8, a, "--help")) {
+            try stdout.writeAll("Usage: z-run sdk add [-g|--global] <path|https://github.com/owner/repo[@vX.Y.Z]>\n");
+            try stdout.flush();
+            return 0;
+        } else if (std.mem.eql(u8, a, "-g") or std.mem.eql(u8, a, "--global")) {
+            use_global = true;
+        } else if (a.len > 0 and a[0] == '-') {
+            try stderr.print("z-run sdk add: unknown option '{s}'\n", .{a});
+            try stderr.flush();
+            return 1;
+        } else {
+            source_arg = a;
+        }
     }
+
+    const raw_source = source_arg orelse {
+        try stdout.writeAll("Usage: z-run sdk add [-g|--global] <path|https://github.com/owner/repo[@vX.Y.Z]>\n");
+        try stdout.flush();
+        return 1;
+    };
 
     const toml_text = std.Io.Dir.cwd().readFileAlloc(io, "zrun.toml", gpa, .limited(1024 * 1024)) catch {
         try stderr.writeAll("z-run sdk add: zrun.toml not found (run `z-run sdk init` first)\n");
@@ -4766,15 +4809,15 @@ fn runAddPlugin(
     };
     defer gpa.free(toml_text);
 
-    const spec = sdk_plugins.parsePluginSpec(args[0]) catch {
-        try stderr.print("z-run sdk add: invalid plugin source '{s}'\n", .{args[0]});
+    const spec = sdk_plugins.parsePluginSpec(raw_source) catch {
+        try stderr.print("z-run sdk add: invalid plugin source '{s}'\n", .{raw_source});
         try stderr.flush();
         return 1;
     };
 
     const plugin_dir: []u8 = switch (spec) {
         .local_path => |p| try gpa.dupe(u8, p),
-        .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, stdout, stderr)) orelse return 1,
+        .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, use_global, false, stdout, stderr)) orelse return 1,
     };
     defer gpa.free(plugin_dir);
 
@@ -4882,7 +4925,7 @@ fn resolveThirdPartyPlugins(
 
         const plugin_dir: []u8 = switch (spec) {
             .local_path => |p| try gpa.dupe(u8, p),
-            .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, stdout, stderr)) orelse return error.PluginFetchFailed,
+            .github => |gh| (try ensureGithubPluginCached(gpa, io, env, gh.owner, gh.repo, gh.version, false, true, stdout, stderr)) orelse return error.PluginFetchFailed,
         };
         errdefer gpa.free(plugin_dir);
 
