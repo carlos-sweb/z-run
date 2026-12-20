@@ -36,8 +36,12 @@ extern fn zrun_set_prop(engine: *ZRunEngine, obj: ZRunValue, key_ptr: [*]const u
 extern fn zrun_get_prop(engine: *ZRunEngine, obj: ZRunValue, key_ptr: [*]const u8, key_len: usize) callconv(.c) ZRunValue;
 extern fn zrun_new_array(engine: *ZRunEngine) callconv(.c) ZRunValue;
 extern fn zrun_array_push(engine: *ZRunEngine, arr: ZRunValue, val: ZRunValue) callconv(.c) c_int;
-extern fn zrun_throw_type_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
-extern fn zrun_throw_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
+const ZRUN_ERR_GENERIC: u32 = 0;
+const ZRUN_ERR_TYPE: u32 = 1;
+const ZRUN_ERR_RANGE: u32 = 2;
+
+extern fn zrun_new_typed_error(engine: *ZRunEngine, kind: u32, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
+extern fn zrun_throw_value(engine: *ZRunEngine, val: ZRunValue) callconv(.c) ZRunValue;
 
 // --- z-md C-ABI v1 imports (matching include/zmd.h 1:1) ---
 const ZMdDocument = opaque {};
@@ -48,7 +52,23 @@ const ZMdStr = extern struct {
     len: usize,
 };
 
+const ZMdErrorInfo = extern struct {
+    code: u32,
+    name: [*:0]const u8,
+    message: [*:0]const u8,
+    offset: usize,
+    line: u32,
+    column: u32,
+};
+
+const ZMD_ERR_INPUT_TOO_LARGE: u32 = 1;
+const ZMD_ERR_NODE_LIMIT_EXCEEDED: u32 = 2;
+const ZMD_ERR_DEPTH_LIMIT_EXCEEDED: u32 = 3;
+const ZMD_ERR_OUT_OF_MEMORY: u32 = 4;
+const ZMD_ERR_INVALID_ARGUMENT: u32 = 5;
+
 extern fn zmd_version() callconv(.c) [*:0]const u8;
+extern fn zmd_last_error_info(out: ?*ZMdErrorInfo) callconv(.c) bool;
 extern fn zmd_to_html(input: ?[*]const u8, input_len: usize, safe_mode: bool) callconv(.c) ZMdStr;
 extern fn zmd_string_free(s: ZMdStr) callconv(.c) void;
 extern fn zmd_parse(input: ?[*]const u8, input_len: usize) callconv(.c) ?*ZMdDocument;
@@ -80,12 +100,40 @@ inline fn setProp(engine: *ZRunEngine, obj: ZRunValue, key: []const u8, val: ZRu
     _ = zrun_set_prop(engine, obj, key.ptr, key.len, val);
 }
 
-inline fn throwTypeErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
-    return zrun_throw_type_error(engine, msg.ptr, msg.len);
+fn mdErrKind(code: u32) u32 {
+    return switch (code) {
+        ZMD_ERR_INPUT_TOO_LARGE, ZMD_ERR_NODE_LIMIT_EXCEEDED, ZMD_ERR_DEPTH_LIMIT_EXCEEDED, ZMD_ERR_OUT_OF_MEMORY => ZRUN_ERR_RANGE,
+        ZMD_ERR_INVALID_ARGUMENT => ZRUN_ERR_TYPE,
+        else => ZRUN_ERR_GENERIC,
+    };
 }
 
-inline fn throwErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
-    return zrun_throw_error(engine, msg.ptr, msg.len);
+fn throwTypeErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
+    const err = zrun_new_typed_error(engine, ZRUN_ERR_TYPE, msg.ptr, msg.len);
+    setProp(engine, err, "code", makeStr(engine, "INVALID_ARGUMENT"));
+    setProp(engine, err, "format", makeStr(engine, "markdown"));
+    return zrun_throw_value(engine, err);
+}
+
+fn throwMdErr(engine: *ZRunEngine, fallback_msg: []const u8) ZRunValue {
+    var info: ZMdErrorInfo = undefined;
+    if (zmd_last_error_info(&info)) {
+        const msg = std.mem.span(info.message);
+        const name = std.mem.span(info.name);
+        const err = zrun_new_typed_error(engine, mdErrKind(info.code), msg.ptr, msg.len);
+        setProp(engine, err, "code", makeStr(engine, name));
+        setProp(engine, err, "format", makeStr(engine, "markdown"));
+        if (info.line > 0) {
+            setProp(engine, err, "line", zrun_val_number(@floatFromInt(info.line)));
+            setProp(engine, err, "column", zrun_val_number(@floatFromInt(info.column)));
+            setProp(engine, err, "offset", zrun_val_number(@floatFromInt(info.offset)));
+        }
+        return zrun_throw_value(engine, err);
+    }
+    const err = zrun_new_typed_error(engine, ZRUN_ERR_GENERIC, fallback_msg.ptr, fallback_msg.len);
+    setProp(engine, err, "code", makeStr(engine, "OUT_OF_MEMORY"));
+    setProp(engine, err, "format", makeStr(engine, "markdown"));
+    return zrun_throw_value(engine, err);
 }
 
 fn readStringArg(v: ZRunValue) ?[]const u8 {
@@ -182,7 +230,7 @@ fn mdToHtmlFn(
 
     const out = zmd_to_html(input.ptr, input.len, safe);
     defer zmd_string_free(out);
-    if (out.ptr == null) return throwErr(engine, "Markdown.toHtml: failed to render CommonMark input");
+    if (out.ptr == null) return throwMdErr(engine, "Markdown.toHtml: failed to render CommonMark input");
     return makeStr(engine, mdStrSlice(out));
 }
 
@@ -196,10 +244,10 @@ fn mdParseFn(
     if (argc < 1) return throwTypeErr(engine, "Markdown.parse requires a string argument");
     const input = readStringArg(args[0]) orelse return throwTypeErr(engine, "Markdown.parse argument must be a string");
 
-    const doc = zmd_parse(input.ptr, input.len) orelse return throwErr(engine, "Markdown.parse: failed to parse CommonMark input");
+    const doc = zmd_parse(input.ptr, input.len) orelse return throwMdErr(engine, "Markdown.parse: failed to parse CommonMark input");
     defer zmd_free(doc);
 
-    const root = zmd_doc_root(doc) orelse return throwErr(engine, "Markdown.parse: missing document root");
+    const root = zmd_doc_root(doc) orelse return throwMdErr(engine, "Markdown.parse: missing document root");
     return convertNode(engine, root);
 }
 

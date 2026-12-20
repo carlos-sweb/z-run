@@ -974,6 +974,11 @@ pub export fn zrun_throw_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_le
     return throwKind(engine, .generic, msg_ptr, msg_len);
 }
 
+pub const ZRUN_ERR_GENERIC: u32 = 0;
+pub const ZRUN_ERR_TYPE: u32 = 1;
+pub const ZRUN_ERR_RANGE: u32 = 2;
+pub const ZRUN_ERR_SYNTAX: u32 = 3;
+
 pub export fn zrun_new_error_object(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue {
     const obj = engine.interp.gcNewObject() catch {
         engine.pending_throw = true;
@@ -986,6 +991,33 @@ pub export fn zrun_new_error_object(engine: *ZRunEngine, msg_ptr: [*]const u8, m
     const msg_s = engine.interp.gcNewString(msg_ptr[0..msg_len]) catch return fromJS(JSValue.UNDEFINED);
     obj.asObject().value.set("name", name_s) catch {};
     obj.asObject().value.set("message", msg_s) catch {};
+    return fromJS(obj);
+}
+
+pub export fn zrun_new_typed_error(
+    engine: *ZRunEngine,
+    kind: u32,
+    msg_ptr: [*]const u8,
+    msg_len: usize,
+) callconv(.c) ZRunValue {
+    const err_kind: zvalue.ErrorKind = switch (kind) {
+        ZRUN_ERR_TYPE => .type_error,
+        ZRUN_ERR_RANGE => .range_error,
+        ZRUN_ERR_SYNTAX => .syntax_error,
+        else => .generic,
+    };
+    const obj = engine.interp.gcNewObject() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const proto = engine.interp.protos.errorProtoFor(err_kind);
+    if (proto.tag() == .object) {
+        engine.interp.setOwnedPrototype(obj, proto) catch {};
+    }
+    obj.asObject().value.is_error_data = true;
+    const hidden = zvalue.PropertyDescriptor{ .writable = true, .enumerable = false, .configurable = true };
+    const msg_s = engine.interp.gcNewString(msg_ptr[0..msg_len]) catch return fromJS(JSValue.UNDEFINED);
+    obj.asObject().value.defineProperty("message", msg_s, hidden) catch {};
     return fromJS(obj);
 }
 

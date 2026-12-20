@@ -4,6 +4,7 @@
 //!
 //! Exports `zrun_plugin_kdl_init(engine)` registering `globalThis.KDL`:
 //!   - `KDL.parse(input)` -> `Array<{ name, type, args, props, children }>`
+//!   - `KDL.validate(input)` -> `boolean`
 //!   - `KDL.stringify(inputOrNodes, opts?)` -> canonical KDL v2.0.0 `string`
 //!   - `KDL.format(input, opts?)` -> canonical KDL v2.0.0 `string`
 //!   - `KDL.version()` -> `string`
@@ -39,8 +40,12 @@ extern fn zrun_set_prop(engine: *ZRunEngine, obj: ZRunValue, key_ptr: [*]const u
 extern fn zrun_get_prop(engine: *ZRunEngine, obj: ZRunValue, key_ptr: [*]const u8, key_len: usize) callconv(.c) ZRunValue;
 extern fn zrun_new_array(engine: *ZRunEngine) callconv(.c) ZRunValue;
 extern fn zrun_array_push(engine: *ZRunEngine, arr: ZRunValue, val: ZRunValue) callconv(.c) c_int;
-extern fn zrun_throw_type_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
-extern fn zrun_throw_error(engine: *ZRunEngine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
+const ZRUN_ERR_TYPE: u32 = 1;
+const ZRUN_ERR_RANGE: u32 = 2;
+const ZRUN_ERR_SYNTAX: u32 = 3;
+
+extern fn zrun_new_typed_error(engine: *ZRunEngine, kind: u32, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) ZRunValue;
+extern fn zrun_throw_value(engine: *ZRunEngine, val: ZRunValue) callconv(.c) ZRunValue;
 
 // --- z-kdl C-ABI v1 imports (matching include/zkdl.h 1:1) ---
 const ZKdlDocument = opaque {};
@@ -49,6 +54,15 @@ const ZKdlNode = opaque {};
 const ZKdlStr = extern struct {
     ptr: ?[*]const u8,
     len: usize,
+};
+
+const ZKdlErrorInfo = extern struct {
+    code: u32,
+    name: [*:0]const u8,
+    message: [*:0]const u8,
+    offset: usize,
+    line: u32,
+    column: u32,
 };
 
 const ZKDL_VAL_STRING: u32 = 0;
@@ -60,7 +74,15 @@ const ZKDL_VAL_INF: u32 = 5;
 const ZKDL_VAL_NEG_INF: u32 = 6;
 const ZKDL_VAL_NAN: u32 = 7;
 
+const ZKDL_ERR_INPUT_TOO_LARGE: u32 = 1;
+const ZKDL_ERR_DEPTH_LIMIT_EXCEEDED: u32 = 14;
+const ZKDL_ERR_NODE_LIMIT_EXCEEDED: u32 = 15;
+const ZKDL_ERR_OUT_OF_MEMORY: u32 = 16;
+const ZKDL_ERR_INVALID_ARGUMENT: u32 = 17;
+
 extern fn zkdl_version() callconv(.c) [*:0]const u8;
+extern fn zkdl_last_error_info(out: ?*ZKdlErrorInfo) callconv(.c) bool;
+extern fn zkdl_validate(input: ?[*]const u8, input_len: usize) callconv(.c) bool;
 extern fn zkdl_parse(input: ?[*]const u8, input_len: usize) callconv(.c) ?*ZKdlDocument;
 extern fn zkdl_free(doc: ?*ZKdlDocument) callconv(.c) void;
 extern fn zkdl_stringify(doc: ?*const ZKdlDocument, indent_spaces: usize) callconv(.c) ZKdlStr;
@@ -99,12 +121,40 @@ inline fn setProp(engine: *ZRunEngine, obj: ZRunValue, key: []const u8, val: ZRu
     _ = zrun_set_prop(engine, obj, key.ptr, key.len, val);
 }
 
-inline fn throwTypeErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
-    return zrun_throw_type_error(engine, msg.ptr, msg.len);
+fn kdlErrKind(code: u32) u32 {
+    return switch (code) {
+        ZKDL_ERR_INPUT_TOO_LARGE, ZKDL_ERR_DEPTH_LIMIT_EXCEEDED, ZKDL_ERR_NODE_LIMIT_EXCEEDED, ZKDL_ERR_OUT_OF_MEMORY => ZRUN_ERR_RANGE,
+        ZKDL_ERR_INVALID_ARGUMENT => ZRUN_ERR_TYPE,
+        else => ZRUN_ERR_SYNTAX,
+    };
 }
 
-inline fn throwErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
-    return zrun_throw_error(engine, msg.ptr, msg.len);
+fn throwTypeErr(engine: *ZRunEngine, msg: []const u8) ZRunValue {
+    const err = zrun_new_typed_error(engine, ZRUN_ERR_TYPE, msg.ptr, msg.len);
+    setProp(engine, err, "code", makeStr(engine, "INVALID_ARGUMENT"));
+    setProp(engine, err, "format", makeStr(engine, "kdl"));
+    return zrun_throw_value(engine, err);
+}
+
+fn throwKdlErr(engine: *ZRunEngine, fallback_msg: []const u8) ZRunValue {
+    var info: ZKdlErrorInfo = undefined;
+    if (zkdl_last_error_info(&info)) {
+        const msg = std.mem.span(info.message);
+        const name = std.mem.span(info.name);
+        const err = zrun_new_typed_error(engine, kdlErrKind(info.code), msg.ptr, msg.len);
+        setProp(engine, err, "code", makeStr(engine, name));
+        setProp(engine, err, "format", makeStr(engine, "kdl"));
+        if (info.line > 0) {
+            setProp(engine, err, "line", zrun_val_number(@floatFromInt(info.line)));
+            setProp(engine, err, "column", zrun_val_number(@floatFromInt(info.column)));
+            setProp(engine, err, "offset", zrun_val_number(@floatFromInt(info.offset)));
+        }
+        return zrun_throw_value(engine, err);
+    }
+    const err = zrun_new_typed_error(engine, ZRUN_ERR_SYNTAX, fallback_msg.ptr, fallback_msg.len);
+    setProp(engine, err, "code", makeStr(engine, "UNEXPECTED_TOKEN"));
+    setProp(engine, err, "format", makeStr(engine, "kdl"));
+    return zrun_throw_value(engine, err);
 }
 
 fn readStringArg(v: ZRunValue) ?[]const u8 {
@@ -196,6 +246,18 @@ fn readIndentOpt(engine: *ZRunEngine, args: [*]const ZRunValue, argc: usize) usi
     return 4;
 }
 
+fn kdlValidateFn(
+    engine: *ZRunEngine,
+    _: ?*anyopaque,
+    _: ZRunValue,
+    args: [*]const ZRunValue,
+    argc: usize,
+) callconv(.c) ZRunValue {
+    if (argc < 1) return throwTypeErr(engine, "KDL.validate requires a string argument");
+    const input = readStringArg(args[0]) orelse return throwTypeErr(engine, "KDL.validate argument must be a string");
+    return zrun_val_bool(zkdl_validate(input.ptr, input.len));
+}
+
 fn kdlParseFn(
     engine: *ZRunEngine,
     _: ?*anyopaque,
@@ -206,7 +268,7 @@ fn kdlParseFn(
     if (argc < 1) return throwTypeErr(engine, "KDL.parse requires a string argument");
     const input = readStringArg(args[0]) orelse return throwTypeErr(engine, "KDL.parse argument must be a string");
 
-    const doc = zkdl_parse(input.ptr, input.len) orelse return throwErr(engine, "KDL.parse: invalid KDL v2.0.0 input");
+    const doc = zkdl_parse(input.ptr, input.len) orelse return throwKdlErr(engine, "KDL.parse: invalid KDL v2.0.0 input");
     defer zkdl_free(doc);
 
     const arr = zrun_new_array(engine);
@@ -230,11 +292,11 @@ fn kdlFormatFn(
     const input = readStringArg(args[0]) orelse return throwTypeErr(engine, "KDL.format argument must be a string");
     const indent = readIndentOpt(engine, args, argc);
 
-    const doc = zkdl_parse(input.ptr, input.len) orelse return throwErr(engine, "KDL.format: invalid KDL v2.0.0 input");
+    const doc = zkdl_parse(input.ptr, input.len) orelse return throwKdlErr(engine, "KDL.format: invalid KDL v2.0.0 input");
     defer zkdl_free(doc);
 
     const out = zkdl_stringify(doc, indent);
-    if (out.ptr == null) return throwErr(engine, "KDL.format: serialization failed");
+    if (out.ptr == null) return throwKdlErr(engine, "KDL.format: serialization failed");
     defer zkdl_string_free(out);
     return makeStr(engine, kdlStrSlice(out));
 }
@@ -255,6 +317,9 @@ pub export fn zrun_plugin_kdl_init(engine: *ZRunEngine) callconv(.c) c_int {
 
     const parse_fn = zrun_new_function(engine, "parse", 5, 1, kdlParseFn, null);
     setProp(engine, ns, "parse", parse_fn);
+
+    const validate_fn = zrun_new_function(engine, "validate", 8, 1, kdlValidateFn, null);
+    setProp(engine, ns, "validate", validate_fn);
 
     const format_fn = zrun_new_function(engine, "format", 6, 2, kdlFormatFn, null);
     setProp(engine, ns, "format", format_fn);

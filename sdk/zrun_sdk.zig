@@ -15,6 +15,11 @@ pub const FILE_FORCE_MODULE: u32 = 1 << 0;
 pub const FILE_FORCE_SCRIPT: u32 = 1 << 1;
 pub const FILE_FORCE_TS: u32 = 1 << 2;
 pub const FILE_TS_STRIP_ONLY: u32 = 1 << 3;
+
+pub const ERR_GENERIC: u32 = 0;
+pub const ERR_TYPE: u32 = 1;
+pub const ERR_RANGE: u32 = 2;
+pub const ERR_SYNTAX: u32 = 3;
 pub const Finalizer = *const fn (ptr: ?*anyopaque) callconv(.c) void;
 
 pub const NativeFn = *const fn (
@@ -122,6 +127,7 @@ extern fn zrun_throw_type_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: 
 extern fn zrun_throw_range_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
 extern fn zrun_throw_error(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
 extern fn zrun_new_error_object(engine: *Engine, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
+extern fn zrun_new_typed_error(engine: *Engine, kind: u32, msg_ptr: [*]const u8, msg_len: usize) callconv(.c) RawValue;
 extern fn zrun_throw_value(engine: *Engine, val: RawValue) callconv(.c) RawValue;
 
 /// 8-byte NaN-boxed JS value passed directly by value across the C ABI.
@@ -423,6 +429,10 @@ pub const Engine = opaque {
 
     pub fn newErrorObject(self: *Engine, msg: []const u8) Value {
         return .{ .bits = zrun_new_error_object(self, msg.ptr, msg.len) };
+    }
+
+    pub fn newTypedError(self: *Engine, kind: u32, msg: []const u8) Value {
+        return .{ .bits = zrun_new_typed_error(self, kind, msg.ptr, msg.len) };
     }
 
     pub fn throwValue(self: *Engine, val: Value) Value {

@@ -95,3 +95,53 @@ test "Plugin C-ABI v1: zrun_create_ex disables YAML when ZRUN_FEAT_YAML is clear
     ;
     try testing.expectEqual(@as(c_int, 0), c_api.zrun_eval(engine, js.ptr, js.len, false));
 }
+
+fn throwStructuredErrFn(
+    engine: *c_api.ZRunEngine,
+    _: ?*anyopaque,
+    _: c_api.ZRunValue,
+    args: [*]const c_api.ZRunValue,
+    argc: usize,
+) callconv(.c) c_api.ZRunValue {
+    const kind: u32 = if (argc >= 1 and c_api.zrun_val_is_number(args[0]))
+        @intFromFloat(c_api.zrun_val_as_number(args[0]))
+    else
+        c_api.ZRUN_ERR_SYNTAX;
+    const msg = "XML [MISMATCHED_TAG] at 3:6: closing tag does not match opening tag";
+    const err = c_api.zrun_new_typed_error(engine, kind, msg.ptr, msg.len);
+    _ = c_api.zrun_set_prop(engine, err, "code", 4, c_api.zrun_new_string(engine, "MISMATCHED_TAG", 14));
+    _ = c_api.zrun_set_prop(engine, err, "format", 6, c_api.zrun_new_string(engine, "xml", 3));
+    _ = c_api.zrun_set_prop(engine, err, "line", 4, c_api.zrun_val_number(3));
+    _ = c_api.zrun_set_prop(engine, err, "column", 6, c_api.zrun_val_number(6));
+    _ = c_api.zrun_set_prop(engine, err, "offset", 6, c_api.zrun_val_number(18));
+    return c_api.zrun_throw_value(engine, err);
+}
+
+test "Plugin C-ABI v1: zrun_new_typed_error creates SyntaxError/RangeError/TypeError with structured fields" {
+    const engine = c_api.zrun_create() orelse return error.InitFailed;
+    defer c_api.zrun_destroy(engine);
+
+    try testing.expectEqual(@as(c_int, 0), c_api.zrun_define_fn(engine, "throwTyped", 10, 1, throwStructuredErrFn, null));
+
+    const js =
+        \\function check(kind, Ctor, name) {
+        \\  try {
+        \\    throwTyped(kind);
+        \\    throw new Error("expected throw");
+        \\  } catch (e) {
+        \\    if (!(e instanceof Ctor)) throw new Error("wrong instanceof for " + name);
+        \\    if (!(e instanceof Error)) throw new Error("not Error");
+        \\    if (e.name !== name) throw new Error("wrong name: " + e.name);
+        \\    if (e.code !== "MISMATCHED_TAG") throw new Error("wrong code");
+        \\    if (e.format !== "xml") throw new Error("wrong format");
+        \\    if (e.line !== 3 || e.column !== 6 || e.offset !== 18) throw new Error("wrong loc");
+        \\    if (Object.getOwnPropertyDescriptor(e, "message").enumerable !== false) throw new Error("message enumerable");
+        \\  }
+        \\}
+        \\check(0, Error, "Error");
+        \\check(1, TypeError, "TypeError");
+        \\check(2, RangeError, "RangeError");
+        \\check(3, SyntaxError, "SyntaxError");
+    ;
+    try testing.expectEqual(@as(c_int, 0), c_api.zrun_eval(engine, js.ptr, js.len, false));
+}

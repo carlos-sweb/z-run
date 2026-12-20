@@ -139,11 +139,18 @@ ZRunValue zrun_new_string(ZRunEngine *engine, const uint8_t *ptr, size_t len);
 uint8_t *zrun_uint8array_slice(ZRunEngine *engine, ZRunValue v, size_t *out_len);
 ZRunValue zrun_new_uint8array(ZRunEngine *engine, size_t len, uint8_t **out_ptr);
 
+/* Error kinds for zrun_new_typed_error */
+#define ZRUN_ERR_GENERIC 0u
+#define ZRUN_ERR_TYPE    1u
+#define ZRUN_ERR_RANGE   2u
+#define ZRUN_ERR_SYNTAX  3u
+
 /* Catchable JS exceptions */
 ZRunValue zrun_throw_type_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_throw_range_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_throw_error(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_new_error_object(ZRunEngine *engine, const uint8_t *msg_ptr, size_t msg_len);
+ZRunValue zrun_new_typed_error(ZRunEngine *engine, uint32_t kind, const uint8_t *msg_ptr, size_t msg_len);
 ZRunValue zrun_throw_value(ZRunEngine *engine, ZRunValue val);
 
 #ifdef __cplusplus

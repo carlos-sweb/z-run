@@ -45,13 +45,17 @@ test "TOML.stringify round-trips a JS object" {
     try testing.expectEqualStrings("name = \"app\"\nport = 8080\nactive = true\n\n8080\n", ctx.allocating.written());
 }
 
-test "TOML.parse failure is a catchable SyntaxError" {
+test "TOML.parse failure is a catchable structured SyntaxError" {
     var ctx = try Ctx.init();
     defer ctx.deinit();
     _ = try ctx.interp.run(
-        \\try { TOML.parse("= 1"); } catch (e) { console.log(e.name); }
+        \\try {
+        \\  TOML.parse("port = 80\nport = 90\n");
+        \\} catch (e) {
+        \\  console.log(e instanceof SyntaxError, e.name, e.code, e.format, e.line);
+        \\}
     );
-    try testing.expectEqualStrings("SyntaxError\n", ctx.allocating.written());
+    try testing.expectEqualStrings("true SyntaxError DUPLICATE_KEY toml 2\n", ctx.allocating.written());
 }
 
 test "reading a .toml config file end-to-end with os.readFile" {

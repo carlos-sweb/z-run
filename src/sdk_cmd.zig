@@ -109,9 +109,9 @@ pub const official_plugins = [_]PluginSpec{
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
     .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v1.0.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
-    .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.2", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
-    .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v1.0.0", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
-    .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.2", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
+    .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.3", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
+    .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v1.0.1", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
+    .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.3", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
     .{ .feature = "shell", .repo = "carlos-sweb/z-shell", .tag = "v0.1.1", .lib_name = "libzshell_plugin", .init_symbol = "zrun_plugin_shell_init" },
 };
 
@@ -530,9 +530,9 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\qr = false               # Plugin libzqr (Qr.* encoder/decoder/SVG/PNG, Tiers 1-3)
         \\fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
         \\dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
-        \\kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
+        \\kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / validate / format / stringify)
         \\md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
-        \\xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
+        \\xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / validate / format / stringify)
         \\shell = false            # Plugin libzshell (Shell`...` & os.shell: pipelines, builtins, globs, timeouts)
         \\os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
         \\

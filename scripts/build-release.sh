@@ -25,8 +25,8 @@ ZREGEX_VERSION="${ZREGEX_VERSION:-1.0.1}"
 PLUGIN_SPECS=(
   "z-regex:v${ZREGEX_VERSION}:libzregex"
   "z-json:v1.0.1:libzjson"
-  "z-yaml:v1.0.0:libzyaml"
-  "z-toml:v1.0.0:libztoml"
+  "z-yaml:v1.0.1:libzyaml"
+  "z-toml:v1.0.1:libztoml"
   "z-voca:v0.3.0:libzvoca"
   "z-args:v0.3.0:libzargs"
   "z-crypto:v0.2.0:libzcrypto"
@@ -35,9 +35,9 @@ PLUGIN_SPECS=(
   "z-html:v0.1.2:libzhtml"
   "z-css:v1.0.1:libzcss"
   "z-dom:v1.0.0:libzdom"
-  "z-kdl:v0.1.2:libzkdl"
-  "z-md:v1.0.0:libzmd"
-  "z-xml:v0.1.2:libzxml"
+  "z-kdl:v0.1.3:libzkdl"
+  "z-md:v1.0.1:libzmd"
+  "z-xml:v0.1.3:libzxml"
   "z-shell:v0.1.1:libzshell"
 )
 

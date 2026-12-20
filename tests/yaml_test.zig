@@ -45,13 +45,17 @@ test "YAML.stringify round-trips a JS object" {
     try testing.expectEqualStrings("name: app\nport: 8080\nactive: true\n\n8080\n", ctx.allocating.written());
 }
 
-test "YAML.parse failure is a catchable SyntaxError" {
+test "YAML.parse failure is a catchable structured SyntaxError" {
     var ctx = try Ctx.init();
     defer ctx.deinit();
     _ = try ctx.interp.run(
-        \\try { YAML.parse("a:\n\tb: 1"); } catch (e) { console.log(e.name); }
+        \\try {
+        \\  YAML.parse("a:\n\tb: 1");
+        \\} catch (e) {
+        \\  console.log(e instanceof SyntaxError, e.name, e.code, e.format, e.line, e.column, e.offset);
+        \\}
     );
-    try testing.expectEqualStrings("SyntaxError\n", ctx.allocating.written());
+    try testing.expectEqualStrings("true SyntaxError TAB_INDENTATION yaml 2 1 3\n", ctx.allocating.written());
 }
 
 test "YAML 1.2 block scalars, anchors/merge keys, and YAML.parseAll" {
