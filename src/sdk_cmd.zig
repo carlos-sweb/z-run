@@ -103,17 +103,15 @@ pub const PluginSpec = struct {
 };
 
 pub const official_plugins = [_]PluginSpec{
-    .{ .feature = "yaml", .repo = "carlos-sweb/z-yaml", .tag = "v0.3.4", .lib_name = "libzyaml", .init_symbol = "zrun_plugin_yaml_init" },
-    .{ .feature = "toml", .repo = "carlos-sweb/z-toml", .tag = "v0.3.4", .lib_name = "libztoml", .init_symbol = "zrun_plugin_toml_init" },
     .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.3.0", .lib_name = "libzvoca", .init_symbol = "zrun_plugin_voca_init" },
     .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.3.0", .lib_name = "libzargs", .init_symbol = "zrun_plugin_args_init" },
     .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
     .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v1.0.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
-    .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.1", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
-    .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v0.1.1", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
-    .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.1", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
+    .{ .feature = "kdl", .repo = "carlos-sweb/z-kdl", .tag = "v0.1.2", .lib_name = "libzkdl_plugin", .init_symbol = "zrun_plugin_kdl_init" },
+    .{ .feature = "md", .repo = "carlos-sweb/z-md", .tag = "v1.0.0", .lib_name = "libzmd_plugin", .init_symbol = "zrun_plugin_md_init" },
+    .{ .feature = "xml", .repo = "carlos-sweb/z-xml", .tag = "v0.1.2", .lib_name = "libzxml_plugin", .init_symbol = "zrun_plugin_xml_init" },
     .{ .feature = "shell", .repo = "carlos-sweb/z-shell", .tag = "v0.1.1", .lib_name = "libzshell_plugin", .init_symbol = "zrun_plugin_shell_init" },
 };
 
@@ -199,8 +197,6 @@ pub const SdkConfig = struct {
     }
 
     pub fn isPluginEnabled(self: SdkConfig, feature: []const u8) bool {
-        if (std.mem.eql(u8, feature, "yaml")) return self.feat_yaml;
-        if (std.mem.eql(u8, feature, "toml")) return self.feat_toml;
         if (std.mem.eql(u8, feature, "voca")) return self.feat_voca;
         if (std.mem.eql(u8, feature, "args")) return self.feat_args;
         if (std.mem.eql(u8, feature, "crypto")) return self.feat_crypto;
@@ -526,8 +522,8 @@ pub fn renderTomlEx(gpa: Allocator, app_name: []const u8, script: []const u8, sd
         \\regex = true             # RegExp engine (libzregex; false links ~2 KB stub saving ~1.6 MB)
         \\json = true              # ECMA-262 JSON + JSON modules (libzjson; false links ~1.2 KB stub)
         \\temporal = false         # TC39 Temporal + IANA TZDB (false links ~2 KB stub saving ~1.8 MB)
-        \\yaml = {s}               # Plugin libzyaml (YAML.parse / parseAll / stringify / validate)
-        \\toml = {s}               # Plugin libztoml (TOML.parse / stringify / validate)
+        \\yaml = {s}               # YAML 1.2 (libzyaml; false links ~1.2 KB stub)
+        \\toml = {s}               # TOML 1.0 (libztoml; false links ~1.2 KB stub)
         \\crypto = {s}             # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
         \\args = {s}               # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
         \\voca = {s}               # Plugin libzvoca (all 67 Voca.* methods + chain)
@@ -1876,17 +1872,25 @@ fn runBuild(
             const regex_base = if (cfg.feat_regex) "libzregex" else "libzregex-stub";
             const json_base = if (need_json) "libzjson" else "libzjson_stub";
             const temporal_base = if (cfg.feat_temporal) "libztemporal_builtin" else "libztemporal_stub";
+            const yaml_base = if (cfg.feat_yaml) "libzyaml" else "libzyaml_stub";
+            const toml_base = if (cfg.feat_toml) "libztoml" else "libztoml_stub";
             try needed_so_bases.append(gpa, regex_base);
             try needed_so_bases.append(gpa, json_base);
             try needed_so_bases.append(gpa, temporal_base);
+            try needed_so_bases.append(gpa, yaml_base);
+            try needed_so_bases.append(gpa, toml_base);
 
             if (is_dynamic) {
                 const regex_flag = if (cfg.feat_regex) "-needed-lzregex" else "-needed-lzregex-stub";
                 const json_flag = if (need_json) "-needed-lzjson" else "-needed-lzjson_stub";
                 const temporal_flag = if (cfg.feat_temporal) "-needed-lztemporal_builtin" else "-needed-lztemporal_stub";
+                const yaml_flag = if (cfg.feat_yaml) "-needed-lzyaml" else "-needed-lzyaml_stub";
+                const toml_flag = if (cfg.feat_toml) "-needed-lztoml" else "-needed-lztoml_stub";
                 try plugin_args.append(gpa, try gpa.dupe(u8, regex_flag));
                 try plugin_args.append(gpa, try gpa.dupe(u8, json_flag));
                 try plugin_args.append(gpa, try gpa.dupe(u8, temporal_flag));
+                try plugin_args.append(gpa, try gpa.dupe(u8, yaml_flag));
+                try plugin_args.append(gpa, try gpa.dupe(u8, toml_flag));
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
                     try needed_so_bases.append(gpa, p.lib_name);
@@ -1929,6 +1933,12 @@ fn runBuild(
                 const temporal_file = if (is_windows) std.mem.trimStart(u8, temporal_base, "lib") else temporal_base;
                 const temporal_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, temporal_file, ext });
                 try plugin_args.append(gpa, temporal_path);
+                const yaml_file = if (is_windows) std.mem.trimStart(u8, yaml_base, "lib") else yaml_base;
+                const yaml_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, yaml_file, ext });
+                try plugin_args.append(gpa, yaml_path);
+                const toml_file = if (is_windows) std.mem.trimStart(u8, toml_base, "lib") else toml_base;
+                const toml_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, toml_file, ext });
+                try plugin_args.append(gpa, toml_path);
                 for (official_plugins) |p| {
                     if (!cfg.isPluginEnabled(p.feature)) continue;
                     const p_file = if (is_windows) std.mem.trimStart(u8, p.lib_name, "lib") else p.lib_name;

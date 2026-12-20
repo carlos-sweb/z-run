@@ -65,14 +65,18 @@ test "renderToml round-trips through parseToml and renderConfigZig" {
 
     cfg.feat_yaml = true;
     cfg.feat_toml = true;
+    cfg.feat_voca = true;
     cfg.feat_crypto = false;
     const zig_cfg = try sdk_cmd.renderConfigZig(gpa, cfg);
     defer gpa.free(zig_cfg);
 
     try testing.expect(std.mem.indexOf(u8, zig_cfg, ".yaml = true,") != null);
+    try testing.expect(std.mem.indexOf(u8, zig_cfg, ".toml = true,") != null);
     try testing.expect(std.mem.indexOf(u8, zig_cfg, ".crypto = false,") != null);
-    try testing.expect(std.mem.indexOf(u8, zig_cfg, "extern fn zrun_plugin_yaml_init(") != null);
-    try testing.expect(std.mem.indexOf(u8, zig_cfg, "extern fn zrun_plugin_toml_init(") != null);
+    // YAML & TOML are link-time C-ABI v1 libraries (libzyaml/libztoml vs stubs), no init symbol.
+    try testing.expect(std.mem.indexOf(u8, zig_cfg, "zrun_plugin_yaml_init") == null);
+    try testing.expect(std.mem.indexOf(u8, zig_cfg, "zrun_plugin_toml_init") == null);
+    try testing.expect(std.mem.indexOf(u8, zig_cfg, "extern fn zrun_plugin_voca_init(") != null);
     try testing.expect(std.mem.indexOf(u8, zig_cfg, "zrun_plugin_crypto_init") == null);
     try testing.expect(std.mem.indexOf(u8, zig_cfg, "pub const app_name = \"demo-app\";") != null);
 }

@@ -1,6 +1,7 @@
 //! Modular `z-run` CLI driver: links precompiled `libzrun-core.a` / `.so`
-//! plus each enabled C-ABI plugin (`libzyaml`, `libztoml`, `libzvoca`,
-//! `libzargs`, `libzcrypto`) without recompiling `z-interpreter`.
+//! plus engine C-ABI libraries (`libzregex`, `libzjson`, `libzyaml`, `libztoml`)
+//! and each enabled C-ABI plugin (`libzvoca`, `libzargs`, `libzcrypto`) without
+//! recompiling `z-interpreter`.
 const std = @import("std");
 const build_options = @import("build_options");
 const zrun = @import("zrun_sdk");
@@ -11,8 +12,6 @@ const manage_cmd = @import("manage_cmd.zig");
 const sdk_cmd = @import("sdk_cmd.zig");
 const zrun_version = @import("version.zig").version;
 
-extern fn zrun_plugin_yaml_init(engine: *zrun.Engine) callconv(.c) c_int;
-extern fn zrun_plugin_toml_init(engine: *zrun.Engine) callconv(.c) c_int;
 extern fn zrun_plugin_voca_init(engine: *zrun.Engine) callconv(.c) c_int;
 extern fn zrun_plugin_args_init(engine: *zrun.Engine) callconv(.c) c_int;
 extern fn zrun_plugin_crypto_init(engine: *zrun.Engine) callconv(.c) c_int;
@@ -44,12 +43,6 @@ const usage_text =
 ;
 
 fn registerEnabledPlugins(engine: *zrun.Engine) error{PluginInitFailed}!void {
-    if (comptime build_options.enable_yaml) {
-        if (zrun_plugin_yaml_init(engine) != 0) return error.PluginInitFailed;
-    }
-    if (comptime build_options.enable_toml) {
-        if (zrun_plugin_toml_init(engine) != 0) return error.PluginInitFailed;
-    }
     if (comptime build_options.enable_voca) {
         if (zrun_plugin_voca_init(engine) != 0) return error.PluginInitFailed;
     }
@@ -88,8 +81,8 @@ fn createModularEngine(
 ) !*zrun.Engine {
     const engine = try zrun.Engine.initWithFeatures(.{
         .ts = build_options.enable_ts,
-        .yaml = false,
-        .toml = false,
+        .yaml = build_options.enable_yaml,
+        .toml = build_options.enable_toml,
         .crypto = false,
         .args = false,
         .voca = false,

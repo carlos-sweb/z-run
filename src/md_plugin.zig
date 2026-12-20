@@ -182,6 +182,7 @@ fn mdToHtmlFn(
 
     const out = zmd_to_html(input.ptr, input.len, safe);
     defer zmd_string_free(out);
+    if (out.ptr == null) return throwErr(engine, "Markdown.toHtml: failed to render CommonMark input");
     return makeStr(engine, mdStrSlice(out));
 }
 

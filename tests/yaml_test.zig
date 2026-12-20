@@ -87,3 +87,12 @@ test "reading a .yaml config file end-to-end with os.readFile" {
     _ = try ctx.interp.run(script);
     try testing.expectEqualStrings("myapp 3000\n", ctx.allocating.written());
 }
+
+test "YAML.validate returns true/false without throwing" {
+    var ctx = try Ctx.init();
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\console.log(YAML.validate("a: 1\nb: [2, 3]\n"), YAML.validate("a:\n\tb: 1"));
+    );
+    try testing.expectEqualStrings("true false\n", ctx.allocating.written());
+}

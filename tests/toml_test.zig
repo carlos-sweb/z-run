@@ -76,3 +76,12 @@ test "reading a .toml config file end-to-end with os.readFile" {
     _ = try ctx.interp.run(script);
     try testing.expectEqualStrings("myapp 3000\n", ctx.allocating.written());
 }
+
+test "TOML.validate returns true/false without throwing" {
+    var ctx = try Ctx.init();
+    defer ctx.deinit();
+    _ = try ctx.interp.run(
+        \\console.log(TOML.validate("a = 1\n[t]\nb = true\n"), TOML.validate("= 1"));
+    );
+    try testing.expectEqualStrings("true false\n", ctx.allocating.written());
+}

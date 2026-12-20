@@ -148,8 +148,8 @@ fn convertNode(engine: *ZRunEngine, node: *const ZKdlNode) ZRunValue {
     const name = kdlStrSlice(zkdl_node_name(node));
     setProp(engine, obj, "name", makeStr(engine, name));
 
-    const ty = kdlStrSlice(zkdl_node_type(node));
-    setProp(engine, obj, "type", if (ty.len > 0) makeStr(engine, ty) else zrun_val_null());
+    const ty_raw = zkdl_node_type(node);
+    setProp(engine, obj, "type", if (ty_raw.ptr != null) makeStr(engine, kdlStrSlice(ty_raw)) else zrun_val_null());
 
     const args_arr = zrun_new_array(engine);
     const arg_count = zkdl_node_arg_count(node);
@@ -234,6 +234,7 @@ fn kdlFormatFn(
     defer zkdl_free(doc);
 
     const out = zkdl_stringify(doc, indent);
+    if (out.ptr == null) return throwErr(engine, "KDL.format: serialization failed");
     defer zkdl_string_free(out);
     return makeStr(engine, kdlStrSlice(out));
 }

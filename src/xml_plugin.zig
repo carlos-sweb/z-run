@@ -205,6 +205,7 @@ fn xmlFormatFn(
     defer zxml_free(doc);
 
     const out = zxml_stringify(doc, opts.indent, opts.declaration);
+    if (out.ptr == null) return throwErr(engine, "XML.format: serialization failed");
     defer zxml_string_free(out);
     return makeStr(engine, xmlStrSlice(out));
 }

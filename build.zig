@@ -218,8 +218,16 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.linkSystemLibrary("zjson_stub", .{ .needed = true });
             }
-            if (enable_yaml) exe_module.linkSystemLibrary("zyaml", .{});
-            if (enable_toml) exe_module.linkSystemLibrary("ztoml", .{});
+            if (enable_yaml) {
+                exe_module.linkSystemLibrary("zyaml", .{ .needed = true });
+            } else {
+                exe_module.linkSystemLibrary("zyaml_stub", .{ .needed = true });
+            }
+            if (enable_toml) {
+                exe_module.linkSystemLibrary("ztoml", .{ .needed = true });
+            } else {
+                exe_module.linkSystemLibrary("ztoml_stub", .{ .needed = true });
+            }
             if (enable_voca) exe_module.linkSystemLibrary("zvoca", .{});
             if (enable_args) exe_module.linkSystemLibrary("zargs", .{});
             if (enable_crypto) exe_module.linkSystemLibrary("zcrypto", .{});
@@ -244,8 +252,16 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zjson_stub.{s}", .{ core_dir, pfx, sext }) });
             }
-            if (enable_yaml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml.{s}", .{ pdir, pfx, sext }) });
-            if (enable_toml) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml.{s}", .{ pdir, pfx, sext }) });
+            if (enable_yaml) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml.{s}", .{ pdir, pfx, sext }) });
+            } else {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zyaml_stub.{s}", .{ core_dir, pfx, sext }) });
+            }
+            if (enable_toml) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml.{s}", .{ pdir, pfx, sext }) });
+            } else {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml_stub.{s}", .{ core_dir, pfx, sext }) });
+            }
             if (enable_voca) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zvoca.{s}", .{ pdir, pfx, sext }) });
             if (enable_args) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zargs.{s}", .{ pdir, pfx, sext }) });
             if (enable_crypto) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zcrypto.{s}", .{ pdir, pfx, sext }) });
@@ -443,6 +459,8 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .@"temporal-external" = true,
             .@"json-external" = true,
+            .@"yaml-external" = true,
+            .@"toml-external" = true,
             .toml = false,
             .yaml = false,
             .args = false,
@@ -462,6 +480,8 @@ pub fn build(b: *std.Build) void {
         const temporal_builtin_abi_mod = core_interp_dep.module("temporal_builtin_abi");
         const temporal_stub_abi_mod = core_interp_dep.module("temporal_stub_abi");
         const json_stub_abi_mod = core_interp_dep.module("json_stub_abi");
+        const yaml_stub_abi_mod = core_interp_dep.module("yaml_stub_abi");
+        const toml_stub_abi_mod = core_interp_dep.module("toml_stub_abi");
         if (zregex_sdk_mod) |sdk_mod| {
             overrideImportGraph(b.allocator, temporal_builtin_abi_mod, "zregex", sdk_mod, &regex_visited);
         }
@@ -674,6 +694,36 @@ pub fn build(b: *std.Build) void {
                 .linkage = .static,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(js_static, .{}).step);
+
+            const ys_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/zyaml_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            ys_static_mod.addImport("yaml_stub_abi", yaml_stub_abi_mod);
+            const ys_static = b.addLibrary(.{
+                .name = "zyaml_stub",
+                .root_module = ys_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(ys_static, .{}).step);
+
+            const tm_static_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztoml_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+            });
+            tm_static_mod.addImport("toml_stub_abi", toml_stub_abi_mod);
+            const tm_static = b.addLibrary(.{
+                .name = "ztoml_stub",
+                .root_module = tm_static_mod,
+                .linkage = .static,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(tm_static, .{}).step);
         }
 
         if (lib_linkage == .dynamic or lib_linkage == .both) {
@@ -873,6 +923,38 @@ pub fn build(b: *std.Build) void {
                 .linkage = .dynamic,
             });
             lib_core_step.dependOn(&b.addInstallArtifact(js_shared, .{}).step);
+
+            const ys_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/zyaml_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            ys_shared_mod.addImport("yaml_stub_abi", yaml_stub_abi_mod);
+            const ys_shared = b.addLibrary(.{
+                .name = "zyaml_stub",
+                .root_module = ys_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(ys_shared, .{}).step);
+
+            const tm_shared_mod = b.createModule(.{
+                .root_source_file = b.path("src/ztoml_stub_entry.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = strip_lib,
+                .pic = true,
+                .link_libc = true,
+            });
+            tm_shared_mod.addImport("toml_stub_abi", toml_stub_abi_mod);
+            const tm_shared = b.addLibrary(.{
+                .name = "ztoml_stub",
+                .root_module = tm_shared_mod,
+                .linkage = .dynamic,
+            });
+            lib_core_step.dependOn(&b.addInstallArtifact(tm_shared, .{}).step);
         }
     }
 
