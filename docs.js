@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.55",
+      badge: "v0.1.56",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -29,7 +29,7 @@
           type: "table",
           headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
           rows: [
-            ["[z-interpreter](https://github.com/carlos-sweb/z-interpreter)", "v0.4.49", "{{t_r0}}"],
+            ["[z-interpreter](https://github.com/carlos-sweb/z-interpreter)", "v0.4.50", "{{t_r0}}"],
             ["[z-regex](https://github.com/carlos-sweb/z-regex)", "v1.0.1", "{{t_r1}}"],
             ["[z-temporal](https://github.com/carlos-sweb/z-temporal)", "v0.2.9", "{{t_r2}}"],
             ["[z-ts](https://github.com/carlos-sweb/z-ts)", "v0.5.0", "{{t_r3}}"],
@@ -41,11 +41,11 @@
             ["[z-png](https://github.com/carlos-sweb/z-png)", "v0.1.0", "{{t_r12}}"],
             ["[z-crypto](https://github.com/carlos-sweb/z-crypto)", "v0.2.0", "{{t_r4}}"],
             ["[z-json](https://github.com/carlos-sweb/z-json)", "v1.0.1", "{{t_r5_json}}"],
-            ["[z-yaml](https://github.com/carlos-sweb/z-yaml)", "v1.0.0", "{{t_r5_yaml}}"],
-            ["[z-toml](https://github.com/carlos-sweb/z-toml)", "v1.0.0", "{{t_r5_toml}}"],
-            ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.2", "{{t_r13}}"],
-            ["[z-md](https://github.com/carlos-sweb/z-md)", "v1.0.0", "{{t_r14}}"],
-            ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.2", "{{t_r15}}"],
+            ["[z-yaml](https://github.com/carlos-sweb/z-yaml)", "v1.0.1", "{{t_r5_yaml}}"],
+            ["[z-toml](https://github.com/carlos-sweb/z-toml)", "v1.0.1", "{{t_r5_toml}}"],
+            ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.3", "{{t_r13}}"],
+            ["[z-md](https://github.com/carlos-sweb/z-md)", "v1.0.1", "{{t_r14}}"],
+            ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.3", "{{t_r15}}"],
             ["[z-shell](https://github.com/carlos-sweb/z-shell)", "v0.1.1", "{{t_r16}}"],
             ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.3.0 / v0.3.0", "{{t_r6}}"],
           ],
@@ -459,9 +459,9 @@ console.log(JSON.parse(verified.payload).sub); // "john"`,
             ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "json = true", "{{t_r2}}"],
             ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val), YAML.validate(str)", "yaml = true", "{{t_r0}}"],
             ["TOML", "TOML.parse(str), TOML.stringify(obj), TOML.validate(str)", "toml = true", "{{t_r1}}"],
-            ["KDL", "KDL.parse(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version()", "kdl = true", "{{t_r3}}"],
+            ["KDL", "KDL.parse(str), KDL.validate(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version()", "kdl = true", "{{t_r3}}"],
             ["Markdown", "Markdown.toHtml(str, opts?), Markdown.render(str, opts?), Markdown.parse(str), Markdown.version()", "md = true", "{{t_r4}}"],
-            ["XML", "XML.parse(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version()", "xml = true", "{{t_r5}}"],
+            ["XML", "XML.parse(str), XML.validate(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version()", "xml = true", "{{t_r5}}"],
           ],
         },
         { type: "callout", kind: "info", title: "{{i_sdk_title}}", text: "{{i_sdk_text}}" },
@@ -564,9 +564,56 @@ console.log(pretty);`,
             ["JSON", "`SyntaxError`", "`TypeError`", "{{te_r0}}"],
             ["YAML", "`SyntaxError` / `RangeError`", "`TypeError` / `RangeError`", "{{te_r1}}"],
             ["TOML", "`SyntaxError` / `RangeError`", "`TypeError` / `RangeError`", "{{te_r2}}"],
-            ["KDL", "`Error`", "`TypeError`", "{{te_r3}}"],
-            ["Markdown", "`Error`", "`TypeError`", "{{te_r4}}"],
-            ["XML", "`Error`", "`TypeError`", "{{te_r5}}"],
+            ["KDL", "`SyntaxError` / `RangeError`", "`TypeError`", "{{te_r3}}"],
+            ["Markdown", "`RangeError`", "`TypeError`", "{{te_r4}}"],
+            ["XML", "`SyntaxError` / `RangeError`", "`TypeError`", "{{te_r5}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_err_props}}" },
+        { type: "prose", text: "{{p_err_props}}" },
+        {
+          type: "table",
+          headers: ["{{tep_h0}}", "{{tep_h1}}", "{{tep_h2}}"],
+          rows: [
+            ["`err.name`", "`string`", "{{tep_r0}}"],
+            ["`err.code`", "`string`", "{{tep_r1}}"],
+            ["`err.format`", "`string`", "{{tep_r2}}"],
+            ["`err.line`", "`number | undefined`", "{{tep_r3}}"],
+            ["`err.column`", "`number | undefined`", "{{tep_r4}}"],
+            ["`err.offset`", "`number | undefined`", "{{tep_r5}}"],
+            ["`err.message`", "`string`", "{{tep_r6}}"],
+          ],
+        },
+        { type: "heading", text: "{{h_err_codes}}" },
+        {
+          type: "table",
+          headers: ["{{tec_h0}}", "{{tec_h1}}", "{{tec_h2}}"],
+          rows: [
+            [
+              "YAML (`yaml`)",
+              "`TAB_INDENTATION`, `UNSUPPORTED_BLOCK_SCALAR`, `UNSUPPORTED_FEATURE`, `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `BAD_INDENTATION`, `UNKNOWN_ALIAS`, `INVALID_UTF8`",
+              "`DEPTH_EXCEEDED`, `ALIAS_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`)",
+            ],
+            [
+              "TOML (`toml`)",
+              "`UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_DATETIME`, `INVALID_UTF8`, `DUPLICATE_KEY`, `UNSUPPORTED_FEATURE`",
+              "`DEPTH_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `TOP_LEVEL_NOT_OBJECT`, `UNSERIALIZABLE`, `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`)",
+            ],
+            [
+              "KDL (`kdl`)",
+              "`INVALID_UTF8`, `DISALLOWED_CODE_POINT`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_IDENTIFIER`, `INVALID_KEYWORD`, `INVALID_TYPE_ANNOTATION`, `UNCLOSED_COMMENT`, `UNCLOSED_BLOCK`",
+              "`INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`)",
+            ],
+            [
+              "XML (`xml`)",
+              "`INVALID_UTF8`, `INVALID_XML_CHAR`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_XML_DECL`, `INVALID_NAME`, `INVALID_COMMENT`, `INVALID_PI`, `INVALID_CDATA`, `INVALID_DOCTYPE`, `INVALID_ENTITY_REF`, `INVALID_CHAR_REF`, `DUPLICATE_ATTRIBUTE`, `MISMATCHED_TAG`, `ILLEGAL_CDATA_END_IN_TEXT`, `UNESCAPED_LESS_THAN_IN_ATTR`, `MISSING_ROOT_ELEMENT`, `TRAILING_CONTENT`, `RECURSIVE_ENTITY`",
+              "`INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `ENTITY_EXPANSION_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`)",
+            ],
+            [
+              "Markdown (`markdown`)",
+              "—",
+              "`INPUT_TOO_LARGE`, `NODE_LIMIT_EXCEEDED`, `DEPTH_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`)",
+            ],
           ],
         },
         {
@@ -576,43 +623,50 @@ console.log(pretty);`,
 try {
   YAML.parse("a:\\n\\tb: 1");
 } catch (err) {
-  console.error(err.name, err.message);
-  // SyntaxError Unexpected token in YAML
+  console.error(err.name, err.code, err.format, err.line, err.column, err.offset);
+  // SyntaxError TAB_INDENTATION yaml 2 1 3
 }
 
 try {
-  TOML.parse("= broken");
+  TOML.parse("port = 80\\nport = 90\\n");
 } catch (err) {
-  console.error(err.name, err.message);
-  // SyntaxError Unexpected token in TOML
+  console.error(err instanceof SyntaxError, err.code, err.line, err.message);
+  // true DUPLICATE_KEY 2 "TOML [DUPLICATE_KEY] at 2:5: duplicate key or redefined table"
 }
 
 // {{c_err_stringify}}
 try {
   TOML.stringify("not-an-object");
 } catch (err) {
-  console.error(err.name, err.message);
-  // TypeError Cannot stringify value to TOML: top-level value must be an object
+  console.error(err.name, err.code, err.format);
+  // TypeError TOP_LEVEL_NOT_OBJECT toml
 }
 
 // {{c_err_plugins}}
 try {
-  XML.parse("<root><unclosed></root>");
+  XML.parse("<root>\\n  <a>\\n  </b>\\n</root>");
 } catch (err) {
-  console.error(err.name, err.message);
-  // Error XML.parse: malformed W3C XML 1.0 input
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line, err.column);
+  // true MISMATCHED_TAG xml 3 6
 }
 
 try {
-  KDL.parse("node { unclosed");
+  KDL.parse("parent {\\n  child 1\\n");
 } catch (err) {
-  console.error(err.name, err.message);
-  // Error KDL.parse: invalid KDL v2.0.0 input
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line);
+  // true UNCLOSED_BLOCK kdl 3
+}
+
+try {
+  Markdown.toHtml("ok\\n" + "> ".repeat(280) + "x");
+} catch (err) {
+  console.error(err instanceof RangeError, err.code, err.format, err.line);
+  // true DEPTH_LIMIT_EXCEEDED markdown 2
 }
 
 // {{c_err_validate}}
-if (!YAML.validate(userInput)) {
-  console.warn("Invalid YAML payload");
+if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) || !XML.validate(rawXml)) {
+  console.warn("Invalid payload");
 }`,
         },
       ],
@@ -1751,8 +1805,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.55"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.55 (or $ZRUN_SDK_ROOT)
+version = "0.1.56"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.56 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
@@ -1768,9 +1822,9 @@ voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
 qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
 fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
 dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
-kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / format / stringify)
+kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / validate / format / stringify)
 md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
-xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / format / stringify)
+xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / validate / format / stringify)
 shell = false            # Plugin libzshell (Shell\`...\` & os.shell: pipelines, builtins, globs, timeouts)
 os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
 
@@ -1822,8 +1876,8 @@ max_file_mb = 10`,
           code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.55/zrun-sdk-v0.1.55.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.55 && tar -xzf zrun-sdk-v0.1.55.tar.gz -C ~/.z-run/sdk/v0.1.55`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.56/zrun-sdk-v0.1.56.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.56 && tar -xzf zrun-sdk-v0.1.56.tar.gz -C ~/.z-run/sdk/v0.1.56`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1872,13 +1926,13 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.55/sdk/zrun_sdk.zig \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzrun-core.a \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzregex-stub.a \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzjson_stub.a \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libztemporal_stub.a \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzyaml_stub.a \\
-  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libztoml_stub.a \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.56/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzjson_stub.a \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzyaml_stub.a \\
+  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libztoml_stub.a \\
   -femit-bin=./my-app
 
 ./my-app
@@ -2007,7 +2061,7 @@ bash examples/sdk_fast_build/bench_build.sh both`,
             ["{{t3_k3}}", "`zrun_string_slice`, `zrun_new_string`, `zrun_uint8array_slice` (zero-copy), `zrun_new_uint8array`"],
             ["{{t3_k5}}", "`zrun_new_object`, `zrun_set_prop`, `zrun_get_prop`, `zrun_object_keys`, `zrun_new_array`, `zrun_array_push`, `zrun_array_len`, `zrun_array_get`"],
             ["{{t3_k6}}", "`zrun_new_external(engine, ptr, type_tag, finalizer)`, `zrun_external_ptr`, `zrun_external_tag`"],
-            ["{{t3_k4}}", "`zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`"],
+            ["{{t3_k4}}", "`zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`, `zrun_new_error_object`, `zrun_new_typed_error(engine, kind, msg, len)` (`ZRUN_ERR_{GENERIC,TYPE,RANGE,SYNTAX}`), `zrun_throw_value`"],
           ],
         },
         {
@@ -2034,17 +2088,17 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.55", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["zrun-sdk (core + all)", "v0.1.56", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
             ["libzjson.a / .lib / .so / .dll", "v1.0.1", "976 KB (14 targets, 0 C deps)", "{{tp_r11}}"],
-            ["libzyaml.a / .lib / .so / .dll", "v1.0.0", "1.3 MB (14 targets, 0 C deps)", "{{tp_r1}}"],
-            ["libztoml.a / .lib / .so / .dll", "v1.0.0", "1.1 MB (14 targets, 0 C deps)", "{{tp_r2}}"],
+            ["libzyaml.a / .lib / .so / .dll", "v1.0.1", "1.4 MB (14 targets, 0 C deps)", "{{tp_r1}}"],
+            ["libztoml.a / .lib / .so / .dll", "v1.0.1", "1.1 MB (14 targets, 0 C deps)", "{{tp_r2}}"],
             ["libzdom + libzhtml + libzcss", "v1.0.0 / v0.1.2 / v1.0.1", "23 MB (14 targets, 0 C deps)", "{{tp_r10}}"],
             ["libzfetch.a / .lib / .so / .dll", "v0.1.0", "30 MB (14 targets, 0 C deps)", "{{tp_r9}}"],
             ["libztemporal.a / .lib / .so / .dll", "v0.3.0", "560 KB (14 targets)", "{{tp_r8}}"],
             ["libzregex.a / .lib / .so / .dll", "v1.0.1", "6.3 MB (14 targets)", "{{tp_r6}}"],
-            ["libzkdl.a / .lib / .so / .dll", "v0.1.2", "3.3 MB (14 targets, 0 C deps)", "{{tp_r12}}"],
-            ["libzmd.a / .lib / .so / .dll", "v1.0.0", "4.0 MB (14 targets, 0 C deps)", "{{tp_r13}}"],
-            ["libzxml.a / .lib / .so / .dll", "v0.1.2", "2.5 MB (14 targets, 0 C deps)", "{{tp_r14}}"],
+            ["libzkdl.a / .lib / .so / .dll", "v0.1.3", "3.4 MB (14 targets, 0 C deps)", "{{tp_r12}}"],
+            ["libzmd.a / .lib / .so / .dll", "v1.0.1", "4.1 MB (14 targets, 0 C deps)", "{{tp_r13}}"],
+            ["libzxml.a / .lib / .so / .dll", "v0.1.3", "2.7 MB (14 targets, 0 C deps)", "{{tp_r14}}"],
             ["libzshell.a / .lib / .so / .dll", "v0.1.1", "14 targets (0 C deps)", "{{tp_r15}}"],
             ["libzvoca.a / .lib / .so", "v0.3.0", "5.8 MB (12 targets)", "{{tp_r3}}"],
             ["libzargs.a / .lib / .so", "v0.3.0", "920 KB (12 targets)", "{{tp_r4}}"],
@@ -2241,10 +2295,10 @@ command = ""`,
 
 fn defaultSdkDir(b: *std.Build) []const u8 {
     if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
-        if (root.len > 0) return b.fmt("{s}/v0.1.55", .{root});
+        if (root.len > 0) return b.fmt("{s}/v0.1.56", .{root});
     }
     if (b.graph.environ_map.get("HOME")) |home| {
-        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.55", .{home});
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.56", .{home});
     }
     return "zrun-sdk";
 }
