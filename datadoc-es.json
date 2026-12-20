@@ -252,7 +252,7 @@
     "formats": {
       "title": "Formatos de Datos y Documentos",
       "short": "Formatos de Datos",
-      "keywords": "json yaml toml kdl markdown commonmark xml parse parseAll stringify format toHtml render rawJSON config",
+      "keywords": "json yaml toml kdl markdown commonmark xml parse parseAll stringify format toHtml render rawJSON validate try catch error SyntaxError TypeError RangeError config",
       "summary": "Parsers y serializadores nativos en Zig para JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2) y W3C XML 1.0.",
       "p1": "z-run incluye librerías de motor C-ABI v1 intercambiables con stubs (~2.5–2.9 KB) en Zig puro cero-libc para **JSON**, **YAML 1.2** y **TOML 1.0.0**, más plugins modulares del SDK para **KDL v2.0.0**, **Markdown (CommonMark 0.31.2)** y **W3C XML 1.0**. Cada formato se activa o desactiva individualmente en `zrun.toml` (y se autodetecta con `z-run sdk check`).",
       "t_h0": "Global",
@@ -287,7 +287,23 @@
       "c_xml_parse": "Parsear XML 1.0 con entidades y atributos",
       "c_xml_fmt": "Serializar con indentación y declaración XML",
       "n_xml_title": "Protección anti Billion Laughs y límites",
-      "n_xml_text": "`z-xml` valida el bienestar estricto de W3C XML 1.0 (atributos duplicados, `--` en comentarios, `]]>` en texto, targets `xml` reservados) y aplica límites acotados de profundidad, nodos y expansión de entidades para prevenir ataques DoS."
+      "n_xml_text": "`z-xml` valida el bienestar estricto de W3C XML 1.0 (atributos duplicados, `--` en comentarios, `]]>` en texto, targets `xml` reservados) y aplica límites acotados de profundidad, nodos y expansión de entidades para prevenir ataques DoS.",
+      "h_errors": "Manejo de errores (try / catch y validate)",
+      "p_errors": "Todos los parsers y serializadores **lanzan excepciones capturables de JavaScript** cuando reciben entrada malformada, tipos inválidos o exceden límites de seguridad (profundidad, expansión de alias o Billion Laughs). Nunca provocan panic ni abortan el proceso. Usa `try { ... } catch (err)` para capturar `err.name` y `err.message`, o `YAML.validate(str)` / `TOML.validate(str)` si prefieres validar sin excepciones.",
+      "te_h0": "Global",
+      "te_h1": "Error al parsear / formatear",
+      "te_h2": "Error de tipo / serialización",
+      "te_h3": "Validación sin lanzar / notas",
+      "te_r0": "Usa `try/catch`; `TypeError` en referencias circulares o `BigInt`.",
+      "te_r1": "`YAML.validate(str)` devuelve `boolean`; `RangeError` en profundidad o límite de alias.",
+      "te_r2": "`TOML.validate(str)` devuelve `boolean`; `TypeError` si la raíz no es un objeto o hay `null`.",
+      "te_r3": "Usa `try/catch`; `Error` en sintaxis KDL inválida y `TypeError` si el argumento no es string.",
+      "te_r4": "CommonMark acepta casi cualquier texto; lanza `Error` al exceder profundidad o tamaño máximo.",
+      "te_r5": "Usa `try/catch`; lanza `Error` en XML malformado o ataque Billion Laughs.",
+      "c_err_parse": "Capturar errores de sintaxis en YAML y TOML (SyntaxError)",
+      "c_err_stringify": "Capturar errores de tipo al serializar (TypeError / RangeError)",
+      "c_err_plugins": "Capturar errores en XML y KDL (Error)",
+      "c_err_validate": "Validación rápida sin excepciones (YAML.validate / TOML.validate)"
     },
     "parseargs": {
       "title": "ParseArgs (CLI en 4 Niveles)",

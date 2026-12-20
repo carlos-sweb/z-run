@@ -554,6 +554,67 @@ const pretty = XML.format('<root><a id="1">hi</a></root>', {
 console.log(pretty);`,
         },
         { type: "callout", kind: "note", title: "{{n_xml_title}}", text: "{{n_xml_text}}" },
+
+        { type: "heading", text: "{{h_errors}}" },
+        { type: "prose", text: "{{p_errors}}" },
+        {
+          type: "table",
+          headers: ["{{te_h0}}", "{{te_h1}}", "{{te_h2}}", "{{te_h3}}"],
+          rows: [
+            ["JSON", "`SyntaxError`", "`TypeError`", "{{te_r0}}"],
+            ["YAML", "`SyntaxError` / `RangeError`", "`TypeError` / `RangeError`", "{{te_r1}}"],
+            ["TOML", "`SyntaxError` / `RangeError`", "`TypeError` / `RangeError`", "{{te_r2}}"],
+            ["KDL", "`Error`", "`TypeError`", "{{te_r3}}"],
+            ["Markdown", "`Error`", "`TypeError`", "{{te_r4}}"],
+            ["XML", "`Error`", "`TypeError`", "{{te_r5}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// {{c_err_parse}}
+try {
+  YAML.parse("a:\\n\\tb: 1");
+} catch (err) {
+  console.error(err.name, err.message);
+  // SyntaxError Unexpected token in YAML
+}
+
+try {
+  TOML.parse("= broken");
+} catch (err) {
+  console.error(err.name, err.message);
+  // SyntaxError Unexpected token in TOML
+}
+
+// {{c_err_stringify}}
+try {
+  TOML.stringify("not-an-object");
+} catch (err) {
+  console.error(err.name, err.message);
+  // TypeError Cannot stringify value to TOML: top-level value must be an object
+}
+
+// {{c_err_plugins}}
+try {
+  XML.parse("<root><unclosed></root>");
+} catch (err) {
+  console.error(err.name, err.message);
+  // Error XML.parse: malformed W3C XML 1.0 input
+}
+
+try {
+  KDL.parse("node { unclosed");
+} catch (err) {
+  console.error(err.name, err.message);
+  // Error KDL.parse: invalid KDL v2.0.0 input
+}
+
+// {{c_err_validate}}
+if (!YAML.validate(userInput)) {
+  console.warn("Invalid YAML payload");
+}`,
+        },
       ],
     },
 
