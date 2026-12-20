@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.54",
+      badge: "v0.1.55",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -40,11 +40,13 @@
             ["[z-libqr](https://github.com/carlos-sweb/z-libqr)", "v1.7.0", "{{t_r11}}"],
             ["[z-png](https://github.com/carlos-sweb/z-png)", "v0.1.0", "{{t_r12}}"],
             ["[z-crypto](https://github.com/carlos-sweb/z-crypto)", "v0.2.0", "{{t_r4}}"],
-            ["[z-yaml](https://github.com/carlos-sweb/z-yaml) / [z-toml](https://github.com/carlos-sweb/z-toml) / [z-json](https://github.com/carlos-sweb/z-json)", "v0.3.4 / v0.2.3", "{{t_r5}}"],
-            ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.1", "{{t_r13}}"],
-            ["[z-md](https://github.com/carlos-sweb/z-md)", "v0.1.1", "{{t_r14}}"],
-            ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.1", "{{t_r15}}"],
-            ["[z-shell](https://github.com/carlos-sweb/z-shell)", "v0.1.0", "{{t_r16}}"],
+            ["[z-json](https://github.com/carlos-sweb/z-json)", "v1.0.1", "{{t_r5_json}}"],
+            ["[z-yaml](https://github.com/carlos-sweb/z-yaml)", "v1.0.0", "{{t_r5_yaml}}"],
+            ["[z-toml](https://github.com/carlos-sweb/z-toml)", "v1.0.0", "{{t_r5_toml}}"],
+            ["[z-kdl](https://github.com/carlos-sweb/z-kdl)", "v0.1.2", "{{t_r13}}"],
+            ["[z-md](https://github.com/carlos-sweb/z-md)", "v1.0.0", "{{t_r14}}"],
+            ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.2", "{{t_r15}}"],
+            ["[z-shell](https://github.com/carlos-sweb/z-shell)", "v0.1.1", "{{t_r16}}"],
             ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.3.0 / v0.3.0", "{{t_r6}}"],
           ],
         },
@@ -454,9 +456,9 @@ console.log(JSON.parse(verified.payload).sub); // "john"`,
           type: "table",
           headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}", "{{t_h3}}"],
           rows: [
-            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "Core", "{{t_r2}}"],
-            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val)", "yaml = true", "{{t_r0}}"],
-            ["TOML", "TOML.parse(str), TOML.stringify(obj)", "toml = true", "{{t_r1}}"],
+            ["JSON", "JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON", "json = true", "{{t_r2}}"],
+            ["YAML", "YAML.parse(str), YAML.parseAll(str), YAML.stringify(val), YAML.validate(str)", "yaml = true", "{{t_r0}}"],
+            ["TOML", "TOML.parse(str), TOML.stringify(obj), TOML.validate(str)", "toml = true", "{{t_r1}}"],
             ["KDL", "KDL.parse(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version()", "kdl = true", "{{t_r3}}"],
             ["Markdown", "Markdown.toHtml(str, opts?), Markdown.render(str, opts?), Markdown.parse(str), Markdown.version()", "md = true", "{{t_r4}}"],
             ["XML", "XML.parse(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version()", "xml = true", "{{t_r5}}"],
@@ -469,11 +471,20 @@ console.log(JSON.parse(verified.payload).sub); // "john"`,
           type: "code",
           lang: "js",
           code: `// {{c_yaml}}
-const cfg = YAML.parse(os.readFile("config.yaml"));
-cfg.features.push("crypto");
-os.writeFile("config.yaml", YAML.stringify(cfg));
+import rawYaml from "./config.yaml" with { type: "text" };
+if (YAML.validate(rawYaml)) {
+  const cfg = YAML.parse(rawYaml);
+  cfg.features.push("crypto");
+  os.writeFile("config.yaml", YAML.stringify(cfg));
+}
+
+// {{c_yaml_multi}}
+const docs = YAML.parseAll("---\\nenv: dev\\n---\\nenv: prod\\n");
+console.log(docs.length, docs[1].env); // 2 "prod"
 
 // {{c_toml}}
+import rawToml from "./config.toml" with { type: "text" };
+console.log(TOML.validate(rawToml)); // true
 const tomlStr = TOML.stringify({
   name: "z-run",
   server: { host: "0.0.0.0", port: 8080 },
@@ -1679,17 +1690,17 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.54"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.54 (or $ZRUN_SDK_ROOT)
+version = "0.1.55"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.55 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
 ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
 regex = true             # RegExp (libzregex; false links ~2 KB stub saving ~1.6 MB)
-json = true              # ECMA-262 JSON (libzjson 162 KB; false links ~1.2 KB stub)
+json = true              # ECMA-262 JSON (libzjson v1.0.1; false links ~2.5 KB stub)
 temporal = false         # TC39 Temporal + TZDB (false links ~2 KB stub saving ~800 KB+ from core)
 yaml = false             # {{c_toml_yaml}}
-toml = false             # Plugin libztoml (TOML.parse / stringify / validate)
+toml = false             # TOML 1.0 (libztoml v1.0.0; false links ~2.7 KB stub)
 crypto = false           # {{c_toml_crypto}}
 args = false             # {{c_toml_args}}
 voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
@@ -1750,8 +1761,8 @@ max_file_mb = 10`,
           code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.54/zrun-sdk-v0.1.54.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.54 && tar -xzf zrun-sdk-v0.1.54.tar.gz -C ~/.z-run/sdk/v0.1.54`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.55/zrun-sdk-v0.1.55.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.55 && tar -xzf zrun-sdk-v0.1.55.tar.gz -C ~/.z-run/sdk/v0.1.55`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1800,11 +1811,13 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.54/sdk/zrun_sdk.zig \\
-  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzrun-core.a \\
-  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzregex-stub.a \\
-  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libzjson_stub.a \\
-  $HOME/.z-run/sdk/v0.1.54/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.55/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzjson_stub.a \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libzyaml_stub.a \\
+  $HOME/.z-run/sdk/v0.1.55/lib/x86_64-linux-musl/libztoml_stub.a \\
   -femit-bin=./my-app
 
 ./my-app
@@ -1960,16 +1973,21 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.43", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
-            ["libzdom + libzhtml + libzcss", "v0.1.0 / v0.1.1 / v1.0.1", "23 MB (14 targets, 0 C deps)", "{{tp_r10}}"],
+            ["zrun-sdk (core + all)", "v0.1.55", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["libzjson.a / .lib / .so / .dll", "v1.0.1", "976 KB (14 targets, 0 C deps)", "{{tp_r11}}"],
+            ["libzyaml.a / .lib / .so / .dll", "v1.0.0", "1.3 MB (14 targets, 0 C deps)", "{{tp_r1}}"],
+            ["libztoml.a / .lib / .so / .dll", "v1.0.0", "1.1 MB (14 targets, 0 C deps)", "{{tp_r2}}"],
+            ["libzdom + libzhtml + libzcss", "v1.0.0 / v0.1.2 / v1.0.1", "23 MB (14 targets, 0 C deps)", "{{tp_r10}}"],
             ["libzfetch.a / .lib / .so / .dll", "v0.1.0", "30 MB (14 targets, 0 C deps)", "{{tp_r9}}"],
             ["libztemporal.a / .lib / .so / .dll", "v0.3.0", "560 KB (14 targets)", "{{tp_r8}}"],
-            ["libzyaml.a / .lib / .so", "v0.3.4", "1.1 MB (12 targets)", "{{tp_r1}}"],
-            ["libztoml.a / .lib / .so", "v0.3.4", "772 KB (12 targets)", "{{tp_r2}}"],
+            ["libzregex.a / .lib / .so / .dll", "v1.0.1", "6.3 MB (14 targets)", "{{tp_r6}}"],
+            ["libzkdl.a / .lib / .so / .dll", "v0.1.2", "3.3 MB (14 targets, 0 C deps)", "{{tp_r12}}"],
+            ["libzmd.a / .lib / .so / .dll", "v1.0.0", "4.0 MB (14 targets, 0 C deps)", "{{tp_r13}}"],
+            ["libzxml.a / .lib / .so / .dll", "v0.1.2", "2.5 MB (14 targets, 0 C deps)", "{{tp_r14}}"],
+            ["libzshell.a / .lib / .so / .dll", "v0.1.1", "14 targets (0 C deps)", "{{tp_r15}}"],
             ["libzvoca.a / .lib / .so", "v0.3.0", "5.8 MB (12 targets)", "{{tp_r3}}"],
             ["libzargs.a / .lib / .so", "v0.3.0", "920 KB (12 targets)", "{{tp_r4}}"],
             ["libzcrypto.a / .lib / .so", "v0.2.0", "1.5 MB (12 targets)", "{{tp_r5}}"],
-            ["libzregex.a / .lib / .so / .dll", "v1.0.1", "6.3 MB (14 targets)", "{{tp_r6}}"],
             ["libzqr_t{1,2,3}.a / .lib / .so / .dll", "v1.7.0", "4.6 MB (14 targets, pure-Zig PNG)", "{{tp_r7}}"],
           ],
         },
@@ -1979,7 +1997,8 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           code: `# {{c_plugins_link}}
 zig build-exe -OReleaseFast -fstrip \\
   --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
-  libzrun-core.a libzyaml.a libztoml.a libzvoca.a libzargs.a libzcrypto.a \\
+  libzrun-core.a libzregex.a libzjson.a libztemporal_stub.a \\
+  libzyaml.a libztoml.a libzvoca.a libzargs.a libzcrypto.a \\
   -femit-bin=./my-modular-app
 
 # {{c_regex_opts}}
@@ -2161,10 +2180,10 @@ command = ""`,
 
 fn defaultSdkDir(b: *std.Build) []const u8 {
     if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
-        if (root.len > 0) return b.fmt("{s}/v0.1.54", .{root});
+        if (root.len > 0) return b.fmt("{s}/v0.1.55", .{root});
     }
     if (b.graph.environ_map.get("HOME")) |home| {
-        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.54", .{home});
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.55", .{home});
     }
     return "zrun-sdk";
 }

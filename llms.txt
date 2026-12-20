@@ -9,14 +9,17 @@
 - **TypeScript Support**: Native `.ts` / `.mts` / `.cts` execution via `z-ts` (99.54% official TypeScript suite in strip-only mode, zero `tsc` or `node_modules`)
 - **WHATWG DOM + CSSOM Engine**: Modular plugin backed by `z-dom` v1.0.0 + `z-html` v0.1.2 + `z-css` v1.0.1 with an isolated zero-capability JS sandbox (`DOM.createSandbox`), MutationObserver, ShadowRoot, Range, and CSS cascade.
 - **Conformance**:
-  - `z-interpreter`: 100% Test262 (45,639/45,639 PASS) across all 92 areas.
-  - `z-html`: 100% `html5lib-tests` (6,921/6,921 PASS), Arena DOM & serializer.
-  - `z-css`: CSS Snapshot 2026 parser, selector matcher, cascade (`var()`, `calc()`, `@layer`, `@media`, nesting) & CSSOM.
-  - `z-dom`: WHATWG DOM + CSSOM (`EventTarget`, `MutationObserver`, `ShadowRoot`, `Range`, `getComputedStyle`) + isolated JS sandbox.
-  - `z-kdl`: 100% KDL v2.0.0 official spec (338/338 PASS), AST & canonical serializer.
-  - `z-md`: 100% CommonMark 0.31.2 official spec (652/652 PASS), AST & HTML5 renderer with safe mode.
-  - `z-xml`: 100% W3C XML 1.0 Fifth Edition `xmlconf` (`xmltest` 299/299 + `oasis` 269/269 = 568/568 PASS) with Billion Laughs protection.
-  - `z-shell`: Pure-Zig cross-platform shell engine (`Shell\`...\`` & `os.shell`) with pipelines, builtins, globs, `$(...)`, timeouts, and injection-proof tagged templates (zero `/bin/sh` or `cmd.exe` delegation).
+  - `z-interpreter` v0.4.49: 100% Test262 (45,639/45,639 PASS) across all 92 areas; dual Zig / C-ABI v1 bridges for `z-json`, `z-yaml`, `z-toml`, `z-regex`, and `z-temporal` with ~2–3 KB swappable stubs.
+  - `z-json` v1.0.1: Zero-dependency pure-Zig RFC 8259 SIMD JSON parser, flat-arena DOM, validator & C-ABI v1.
+  - `z-yaml` v1.0.0: Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser, validator (`YAML.validate`), serializer & C-ABI v1.
+  - `z-toml` v1.0.0: Zero-dependency pure-Zig TOML 1.0.0 SIMD parser (884/884 official `toml-test`), validator (`TOML.validate`), serializer & C-ABI v1.
+  - `z-html` v0.1.2: 100% `html5lib-tests` (6,921/6,921 PASS), Arena DOM & serializer.
+  - `z-css` v1.0.1: CSS Snapshot 2026 parser, selector matcher, cascade (`var()`, `calc()`, `@layer`, `@media`, nesting) & CSSOM.
+  - `z-dom` v1.0.0: WHATWG DOM + CSSOM (`EventTarget`, `MutationObserver`, `ShadowRoot`, `Range`, `getComputedStyle`) + isolated JS sandbox.
+  - `z-kdl` v0.1.2: 100% KDL v2.0.0 official spec (338/338 PASS), AST & canonical serializer.
+  - `z-md` v1.0.0: 100% CommonMark 0.31.2 official spec (652/652 PASS), AST & HTML5 renderer with safe mode.
+  - `z-xml` v0.1.2: 100% W3C XML 1.0 Fifth Edition `xmlconf` (`xmltest` 299/299 + `oasis` 269/269 = 568/568 PASS) with Billion Laughs protection.
+  - `z-shell` v0.1.1: Pure-Zig cross-platform shell engine (`Shell\`...\`` & `os.shell`) with pipelines, builtins, globs, `$(...)`, timeouts, and injection-proof tagged templates (zero `/bin/sh` or `cmd.exe` delegation).
 - **Targets**: 9 static zero-libc targets (Linux musl x86_64/aarch64/riscv64, macOS x86_64/aarch64, FreeBSD x86_64/aarch64, Windows x86_64/aarch64) + 3 Linux GNU dynamic targets.
 - **License**: MIT
 
@@ -29,6 +32,10 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 ## Ecosystem Repositories
 
 - [z-run](https://github.com/carlos-sweb/z-run): CLI runtime, modular Zig SDK, standalone binary compiler
+- [z-interpreter](https://github.com/carlos-sweb/z-interpreter): Pure-Zig ECMAScript 2025 engine (Bytecode VM + tree-walker, 100% Test262)
+- [z-json](https://github.com/carlos-sweb/z-json): Pure-Zig RFC 8259 SIMD JSON parser, validator & C-ABI v1 library
+- [z-yaml](https://github.com/carlos-sweb/z-yaml): Pure-Zig YAML 1.2 Core Schema SIMD parser, validator & C-ABI v1 library
+- [z-toml](https://github.com/carlos-sweb/z-toml): Pure-Zig TOML 1.0.0 SIMD parser (884/884 toml-test), validator & C-ABI v1 library
 - [z-dom](https://github.com/carlos-sweb/z-dom): Pure-Zig WHATWG DOM Living Standard + CSSOM engine (C-ABI v1)
 - [z-html](https://github.com/carlos-sweb/z-html): Pure-Zig WHATWG HTML5 parser, arena DOM & serializer (100% html5lib-tests)
 - [z-css](https://github.com/carlos-sweb/z-css): Pure-Zig CSS Snapshot 2026 parser, selector matcher & cascade engine
