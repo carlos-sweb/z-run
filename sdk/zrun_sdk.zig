@@ -141,6 +141,7 @@ extern fn zrun_set_well_known_symbol(engine: *Engine, target: RawValue, sym_id: 
 extern fn zrun_get_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize) callconv(.c) RawValue;
 extern fn zrun_object_keys(engine: *Engine, obj: RawValue) callconv(.c) RawValue;
 extern fn zrun_new_array(engine: *Engine) callconv(.c) RawValue;
+extern fn zrun_new_array_with_elems(engine: *Engine, vals: ?[*]const RawValue, count: usize) callconv(.c) RawValue;
 extern fn zrun_array_len(arr: RawValue) callconv(.c) usize;
 extern fn zrun_array_get(arr: RawValue, index: usize) callconv(.c) RawValue;
 extern fn zrun_array_push(engine: *Engine, arr: RawValue, val: RawValue) callconv(.c) c_int;
@@ -486,6 +487,11 @@ pub const Engine = opaque {
 
     pub fn newArray(self: *Engine) Value {
         return .{ .bits = zrun_new_array(self) };
+    }
+
+    pub fn newArrayWithElems(self: *Engine, vals: []const Value) Value {
+        if (vals.len == 0) return self.newArray();
+        return .{ .bits = zrun_new_array_with_elems(self, @ptrCast(vals.ptr), vals.len) };
     }
 
     pub fn arrayPush(self: *Engine, arr: Value, val: Value) error{PushFailed}!void {

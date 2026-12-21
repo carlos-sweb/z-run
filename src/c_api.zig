@@ -92,6 +92,7 @@ pub const ZRunEngine = struct {
     externals: std.ArrayListUnmanaged(ExternalEntry),
     free_externals: std.ArrayListUnmanaged(u32),
     external_by_box: std.AutoHashMapUnmanaged(usize, u32),
+    interned_keys: std.StringHashMapUnmanaged(void),
     callback_depth: u32,
     callback_externals: std.ArrayListUnmanaged(JSValue),
     vfs: zrun.EmbedVfs,
@@ -196,6 +197,7 @@ pub fn createWithAllocator(gpa: Allocator, features: u32) ?*ZRunEngine {
     engine.externals = .empty;
     engine.free_externals = .empty;
     engine.external_by_box = .empty;
+    engine.interned_keys = .empty;
     engine.callback_depth = 0;
     engine.callback_externals = .empty;
     engine.vfs = .empty;
@@ -261,6 +263,10 @@ pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
     engine.callback_externals.deinit(gpa);
     engine.vfs.deinit(gpa);
     engine.interp.deinit();
+    // Free interned borrowed property keys AFTER `interp.deinit()` destroys all ZObjects.
+    var kit = engine.interned_keys.keyIterator();
+    while (kit.next()) |k| gpa.free(k.*);
+    engine.interned_keys.deinit(gpa);
     for (engine.callbacks.items) |entry| gpa.destroy(entry);
     engine.callbacks.deinit(gpa);
     gpa.destroy(engine);
@@ -827,6 +833,14 @@ pub export fn zrun_new_object(engine: *ZRunEngine) callconv(.c) ZRunValue {
     return fromJS(val);
 }
 
+fn internKey(engine: *ZRunEngine, key: []const u8) Allocator.Error![]const u8 {
+    if (engine.interned_keys.getKey(key)) |existing| return existing;
+    const copy = try engine.gpa.dupe(u8, key);
+    errdefer engine.gpa.free(copy);
+    try engine.interned_keys.putNoClobber(engine.gpa, copy, {});
+    return copy;
+}
+
 pub export fn zrun_new_object_with_props(
     engine: *ZRunEngine,
     key_ptrs: ?[*]const [*]const u8,
@@ -862,10 +876,14 @@ pub export fn zrun_new_object_with_props(
     };
 
     for (0..count) |i| {
-        const key = kptrs[i][0..klens[i]];
+        const raw_key = kptrs[i][0..klens[i]];
+        const key = internKey(engine, raw_key) catch {
+            engine.pending_throw = true;
+            return fromJS(JSValue.UNDEFINED);
+        };
         const prev_val: ?JSValue = bag.getOwn(key);
         const retained = toJS(vptr[i]).retain();
-        bag.set(key, retained) catch {
+        bag.setBorrowedKey(key, retained) catch {
             retained.deinit();
             engine.pending_throw = true;
             return fromJS(JSValue.UNDEFINED);
@@ -1025,6 +1043,31 @@ pub export fn zrun_new_array(engine: *ZRunEngine) callconv(.c) ZRunValue {
         return fromJS(JSValue.UNDEFINED);
     };
     return fromJS(val);
+}
+
+pub export fn zrun_new_array_with_elems(
+    engine: *ZRunEngine,
+    vals: ?[*]const ZRunValue,
+    count: usize,
+) callconv(.c) ZRunValue {
+    if (count == 0) return zrun_new_array(engine);
+    const vptr = vals orelse {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const arr = engine.interp.gcNewArray() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const zarr = &arr.asArray().value;
+    zarr.items.ensureTotalCapacity(zarr.allocator, count) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    for (0..count) |i| {
+        zarr.items.appendAssumeCapacity(toJS(vptr[i]).retain());
+    }
+    return fromJS(arr);
 }
 
 pub export fn zrun_array_len(arr: ZRunValue) callconv(.c) usize {

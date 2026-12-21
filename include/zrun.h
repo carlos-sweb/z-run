@@ -154,6 +154,7 @@ bool zrun_set_well_known_symbol(ZRunEngine *engine, ZRunValue target, uint8_t sy
 ZRunValue zrun_get_prop(ZRunEngine *engine, ZRunValue obj, const uint8_t *key_ptr, size_t key_len);
 ZRunValue zrun_object_keys(ZRunEngine *engine, ZRunValue obj);
 ZRunValue zrun_new_array(ZRunEngine *engine);
+ZRunValue zrun_new_array_with_elems(ZRunEngine *engine, const ZRunValue *vals, size_t count);
 size_t zrun_array_len(ZRunValue arr);
 ZRunValue zrun_array_get(ZRunValue arr, size_t index);
 int zrun_array_push(ZRunEngine *engine, ZRunValue arr, ZRunValue val);

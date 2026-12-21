@@ -1044,8 +1044,9 @@ test "Plugin C-ABI v1: zrun_new_object_with_props count==0, N props, duplicates,
 }
 
 test "Plugin C-ABI v1: zrun_new_object_with_props OOM safety (0 leaks, pending_throw set)" {
-    // Pass 1: fail_index 0..4 covers gcNewObject, ensureTotalCapacity, and key dupes 0, 1, 2
-    for ([_]usize{ 0, 1, 2, 3, 4 }) |fail_idx| {
+    // Pass 1: fail_index 0..1 on gc_allocator covers gcNewObject and ensureTotalCapacity
+    // (key interning lives on engine.gpa with 0 per-row key dupes on gc_allocator).
+    for ([_]usize{ 0, 1 }) |fail_idx| {
         var failing = std.testing.FailingAllocator.init(testing.allocator, .{ .fail_index = fail_idx });
         const engine = c_api.createWithAllocator(testing.allocator, 0) orelse return error.InitFailed;
         defer c_api.zrun_destroy(engine);
@@ -1097,6 +1098,30 @@ test "Plugin C-ABI v1: zrun_new_object_with_props OOM safety (0 leaks, pending_t
         try testing.expect(failing.has_induced_failure);
         try testing.expect(c_api.zrun_val_is_undefined(res));
         try testing.expect(engine.pending_throw);
+        try testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
+    }
+
+    // Pass 3: OOM in engine.gpa during internKey (`gpa.dupe` at 0 and `interned_keys.putNoClobber` at 1)
+    for ([_]usize{ 0, 1 }) |fail_idx| {
+        const engine = c_api.createWithAllocator(testing.allocator, 0) orelse return error.InitFailed;
+        defer c_api.zrun_destroy(engine);
+
+        const kptrs = [_][*]const u8{"intern_oom_key"};
+        const klens = [_]usize{14};
+        const vals = [_]c_api.ZRunValue{c_api.zrun_new_string(engine, "v0", 2)};
+
+        var failing = std.testing.FailingAllocator.init(testing.allocator, .{ .fail_index = fail_idx });
+        const orig_gpa = engine.gpa;
+        engine.gpa = failing.allocator();
+        engine.pending_throw = false;
+
+        const res = c_api.zrun_new_object_with_props(engine, &kptrs, &klens, &vals, 1);
+        engine.gpa = orig_gpa;
+
+        try testing.expect(failing.has_induced_failure);
+        try testing.expect(c_api.zrun_val_is_undefined(res));
+        try testing.expect(engine.pending_throw);
+        try testing.expectEqual(@as(usize, 0), engine.interned_keys.count());
         try testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
     }
 }
@@ -1294,5 +1319,109 @@ test "Plugin C-ABI v1: External handles Nivel B OOM in external_by_box and callb
             try testing.expectEqual(@as(?*anyopaque, null), engine.externals.items[0].ptr);
         }
         try testing.expectEqual(@as(usize, 1), finalized_count);
+    }
+}
+
+test "Plugin C-ABI v1: interned keys reuse and zrun_new_array_with_elems (0 leaks + OOM)" {
+    // 1. Functional + key interning reuse across 100 rows + SDK wrapper
+    {
+        const engine = c_api.createWithAllocator(testing.allocator, c_api.ZRUN_FEAT_ALL) orelse return error.InitFailed;
+        defer c_api.zrun_destroy(engine);
+
+        const kptrs = [_][*]const u8{ "id", "name", "score" };
+        const klens = [_]usize{ 2, 4, 5 };
+        for (0..100) |i| {
+            const vals = [_]c_api.ZRunValue{
+                c_api.zrun_val_number(@floatFromInt(i)),
+                c_api.zrun_new_string(engine, "alice", 5),
+                c_api.zrun_val_number(9.5),
+            };
+            const row = c_api.zrun_new_object_with_props(engine, &kptrs, &klens, &vals, 3);
+            try testing.expect(c_api.zrun_val_is_object(row));
+        }
+        // Only 3 keys interned across 100 objects (0 per-row key allocations)
+        try testing.expectEqual(@as(usize, 3), engine.interned_keys.count());
+
+        // zrun_new_array_with_elems: count == 0, null ptr with count > 0, batch elements, SDK wrapper
+        const empty_arr = c_api.zrun_new_array_with_elems(engine, null, 0);
+        try testing.expect(c_api.zrun_val_is_array(empty_arr));
+        try testing.expectEqual(@as(usize, 0), c_api.zrun_array_len(empty_arr));
+
+        engine.pending_throw = false;
+        const bad_arr = c_api.zrun_new_array_with_elems(engine, null, 2);
+        try testing.expect(c_api.zrun_val_is_undefined(bad_arr));
+        try testing.expect(engine.pending_throw);
+        engine.pending_throw = false;
+
+        const sdk_engine: *sdk.Engine = @ptrCast(engine);
+        const elems = [_]sdk.Value{
+            sdk.Value.fromNumber(10),
+            sdk_engine.newString("hello"),
+            sdk.Value.fromBool(true),
+            sdk_engine.newBigIntI64(9007199254740993),
+        };
+        const batch_arr = sdk_engine.newArrayWithElems(&elems);
+        try testing.expect(batch_arr.isArray());
+        try testing.expectEqual(@as(usize, 4), batch_arr.arrayLen());
+        try sdk_engine.defineGlobal("b4Arr", batch_arr);
+
+        const js =
+            \\if (!Array.isArray(b4Arr) || b4Arr.length !== 4) throw new Error("bad arr len");
+            \\if (b4Arr[0] !== 10 || b4Arr[1] !== "hello" || b4Arr[2] !== true || b4Arr[3] !== 9007199254740993n) {
+            \\  throw new Error("bad arr elems");
+            \\}
+        ;
+        try testing.expectEqual(@as(c_int, 0), c_api.zrun_eval(engine, js.ptr, js.len, false));
+    }
+
+    // 2. OOM in zrun_new_array_with_elems (gcNewArray at 0, ensureTotalCapacity at 1)
+    for ([_]usize{ 0, 1 }) |fail_idx| {
+        var failing = std.testing.FailingAllocator.init(testing.allocator, .{ .fail_index = fail_idx });
+        const engine = c_api.createWithAllocator(testing.allocator, 0) orelse return error.InitFailed;
+        defer c_api.zrun_destroy(engine);
+
+        const vals = [_]c_api.ZRunValue{
+            c_api.zrun_new_string(engine, "a", 1),
+            c_api.zrun_new_string(engine, "b", 1),
+        };
+
+        const real_alloc = engine.interp.gc_allocator;
+        engine.interp.gc_allocator = failing.allocator();
+        defer engine.interp.gc_allocator = real_alloc;
+        engine.pending_throw = false;
+
+        const res = c_api.zrun_new_array_with_elems(engine, &vals, 2);
+        try testing.expect(failing.has_induced_failure);
+        try testing.expect(c_api.zrun_val_is_undefined(res));
+        try testing.expect(engine.pending_throw);
+    }
+
+    // 3. gcTrack OOM inside zrun_new_array_with_elems (empty gc_registry forces alloc at fail_index 1)
+    {
+        const engine = c_api.createWithAllocator(testing.allocator, 0) orelse return error.InitFailed;
+        defer c_api.zrun_destroy(engine);
+
+        const vals = [_]c_api.ZRunValue{c_api.zrun_new_string(engine, "a", 1)};
+
+        const real_alloc = engine.interp.gc_allocator;
+        const real_registry = engine.interp.gc_registry;
+        defer {
+            engine.interp.gc_allocator = real_alloc;
+            engine.interp.gc_registry = real_registry;
+            engine.pending_throw = false;
+        }
+
+        var failing = std.testing.FailingAllocator.init(real_alloc, .{ .fail_index = 1 });
+        engine.interp.gc_allocator = failing.allocator();
+        engine.interp.gc_registry = .empty;
+        engine.pending_throw = false;
+
+        const res = c_api.zrun_new_array_with_elems(engine, &vals, 1);
+        engine.interp.gc_registry.deinit(failing.allocator());
+
+        try testing.expect(failing.has_induced_failure);
+        try testing.expect(c_api.zrun_val_is_undefined(res));
+        try testing.expect(engine.pending_throw);
+        try testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
     }
 }
