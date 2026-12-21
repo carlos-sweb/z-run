@@ -52,6 +52,24 @@ pub const Features = struct {
     }
 };
 
+pub const WellKnownSymbol = enum(u8) {
+    iterator = 0,
+    async_iterator = 1,
+    has_instance = 2,
+    to_primitive = 3,
+    to_string_tag = 4,
+    species = 5,
+    is_concat_spreadable = 6,
+    match = 7,
+    match_all = 8,
+    replace = 9,
+    search = 10,
+    split = 11,
+    unscopables = 12,
+    dispose = 13,
+    async_dispose = 14,
+};
+
 extern fn zrun_abi_version() callconv(.c) u32;
 extern fn zrun_create() callconv(.c) ?*Engine;
 extern fn zrun_create_ex(features: u32) callconv(.c) ?*Engine;
@@ -99,6 +117,11 @@ extern fn zrun_val_is_object(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_array(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_function(v: RawValue) callconv(.c) bool;
 extern fn zrun_val_is_regex(v: RawValue) callconv(.c) bool;
+extern fn zrun_val_is_bigint(v: RawValue) callconv(.c) bool;
+extern fn zrun_new_bigint_i64(engine: *Engine, v: i64) callconv(.c) RawValue;
+extern fn zrun_new_bigint_u64(engine: *Engine, v: u64) callconv(.c) RawValue;
+extern fn zrun_bigint_as_i64(v: RawValue, out: ?*i64) callconv(.c) bool;
+extern fn zrun_bigint_as_u64(v: RawValue, out: ?*u64) callconv(.c) bool;
 extern fn zrun_regex_source(engine: *Engine, v: RawValue, out_len: *usize) callconv(.c) ?[*]const u8;
 extern fn zrun_to_string(engine: *Engine, v: RawValue) callconv(.c) RawValue;
 extern fn zrun_to_number(engine: *Engine, v: RawValue) callconv(.c) f64;
@@ -106,7 +129,15 @@ extern fn zrun_to_bool(v: RawValue) callconv(.c) bool;
 extern fn zrun_has_exception(engine: *Engine) callconv(.c) bool;
 
 extern fn zrun_new_object(engine: *Engine) callconv(.c) RawValue;
+extern fn zrun_new_object_with_props(
+    engine: *Engine,
+    key_ptrs: ?[*]const [*]const u8,
+    key_lens: ?[*]const usize,
+    vals: ?[*]const RawValue,
+    count: usize,
+) callconv(.c) RawValue;
 extern fn zrun_set_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize, val: RawValue) callconv(.c) c_int;
+extern fn zrun_set_well_known_symbol(engine: *Engine, target: RawValue, sym_id: u8, val: RawValue) callconv(.c) bool;
 extern fn zrun_get_prop(engine: *Engine, obj: RawValue, key_ptr: [*]const u8, key_len: usize) callconv(.c) RawValue;
 extern fn zrun_object_keys(engine: *Engine, obj: RawValue) callconv(.c) RawValue;
 extern fn zrun_new_array(engine: *Engine) callconv(.c) RawValue;
@@ -194,6 +225,22 @@ pub const Value = extern struct {
 
     pub fn isRegex(self: Value) bool {
         return zrun_val_is_regex(self.bits);
+    }
+
+    pub fn isBigInt(self: Value) bool {
+        return zrun_val_is_bigint(self.bits);
+    }
+
+    pub fn asBigIntI64(self: Value) ?i64 {
+        var out: i64 = 0;
+        if (!zrun_bigint_as_i64(self.bits, &out)) return null;
+        return out;
+    }
+
+    pub fn asBigIntU64(self: Value) ?u64 {
+        var out: u64 = 0;
+        if (!zrun_bigint_as_u64(self.bits, &out)) return null;
+        return out;
     }
 
     pub fn toBool(self: Value) bool {
@@ -362,8 +409,71 @@ pub const Engine = opaque {
         return .{ .bits = zrun_new_object(self) };
     }
 
+    pub fn newObjectWithPropsRaw(
+        self: *Engine,
+        key_ptrs: []const [*]const u8,
+        key_lens: []const usize,
+        vals: []const Value,
+    ) Value {
+        std.debug.assert(key_ptrs.len == key_lens.len and key_lens.len == vals.len);
+        if (vals.len == 0) return self.newObject();
+        return .{ .bits = zrun_new_object_with_props(
+            self,
+            key_ptrs.ptr,
+            key_lens.ptr,
+            @ptrCast(vals.ptr),
+            vals.len,
+        ) };
+    }
+
+    pub fn newObjectWithProps(
+        self: *Engine,
+        allocator: std.mem.Allocator,
+        keys: []const []const u8,
+        vals: []const Value,
+    ) error{OutOfMemory}!Value {
+        std.debug.assert(keys.len == vals.len);
+        if (keys.len == 0) return self.newObject();
+        if (keys.len <= 32) {
+            var ptrs: [32][*]const u8 = undefined;
+            var lens: [32]usize = undefined;
+            for (keys, 0..) |k, i| {
+                ptrs[i] = k.ptr;
+                lens[i] = k.len;
+            }
+            return .{ .bits = zrun_new_object_with_props(
+                self,
+                &ptrs,
+                &lens,
+                @ptrCast(vals.ptr),
+                keys.len,
+            ) };
+        }
+        const ptrs = try allocator.alloc([*]const u8, keys.len);
+        defer allocator.free(ptrs);
+        const lens = try allocator.alloc(usize, keys.len);
+        defer allocator.free(lens);
+        for (keys, 0..) |k, i| {
+            ptrs[i] = k.ptr;
+            lens[i] = k.len;
+        }
+        return .{ .bits = zrun_new_object_with_props(
+            self,
+            ptrs.ptr,
+            lens.ptr,
+            @ptrCast(vals.ptr),
+            keys.len,
+        ) };
+    }
+
     pub fn setProp(self: *Engine, obj: Value, key: []const u8, val: Value) error{PropFailed}!void {
         if (zrun_set_prop(self, obj.bits, key.ptr, key.len, val.bits) != 0) return error.PropFailed;
+    }
+
+    pub fn setWellKnownSymbol(self: *Engine, target: Value, sym: WellKnownSymbol, val: Value) error{SymbolFailed}!void {
+        if (!zrun_set_well_known_symbol(self, target.bits, @backingInt(sym), val.bits)) {
+            return error.SymbolFailed;
+        }
     }
 
     pub fn getProp(self: *Engine, obj: Value, key: []const u8) Value {
@@ -396,6 +506,14 @@ pub const Engine = opaque {
 
     pub fn newString(self: *Engine, s: []const u8) Value {
         return .{ .bits = zrun_new_string(self, s.ptr, s.len) };
+    }
+
+    pub fn newBigIntI64(self: *Engine, v: i64) Value {
+        return .{ .bits = zrun_new_bigint_i64(self, v) };
+    }
+
+    pub fn newBigIntU64(self: *Engine, v: u64) Value {
+        return .{ .bits = zrun_new_bigint_u64(self, v) };
     }
 
     /// Zero-copy mutable slice into a JS Uint8Array. Throws TypeError in JS and

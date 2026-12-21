@@ -35,6 +35,7 @@ const CallbackEntry = struct {
 const ExternalEntry = struct {
     ptr: ?*anyopaque,
     tag: u32,
+    gen: u32 = 1,
     finalizer: ?ZRunFinalizer,
 };
 
@@ -56,6 +57,22 @@ pub const ZRUN_FILE_FORCE_SCRIPT: u32 = 1 << 1;
 pub const ZRUN_FILE_FORCE_TS: u32 = 1 << 2;
 pub const ZRUN_FILE_TS_STRIP_ONLY: u32 = 1 << 3;
 
+pub const ZRUN_SYM_ITERATOR: u8 = 0;
+pub const ZRUN_SYM_ASYNC_ITERATOR: u8 = 1;
+pub const ZRUN_SYM_HAS_INSTANCE: u8 = 2;
+pub const ZRUN_SYM_TO_PRIMITIVE: u8 = 3;
+pub const ZRUN_SYM_TO_STRING_TAG: u8 = 4;
+pub const ZRUN_SYM_SPECIES: u8 = 5;
+pub const ZRUN_SYM_IS_CONCAT_SPREADABLE: u8 = 6;
+pub const ZRUN_SYM_MATCH: u8 = 7;
+pub const ZRUN_SYM_MATCH_ALL: u8 = 8;
+pub const ZRUN_SYM_REPLACE: u8 = 9;
+pub const ZRUN_SYM_SEARCH: u8 = 10;
+pub const ZRUN_SYM_SPLIT: u8 = 11;
+pub const ZRUN_SYM_UNSCOPABLES: u8 = 12;
+pub const ZRUN_SYM_DISPOSE: u8 = 13;
+pub const ZRUN_SYM_ASYNC_DISPOSE: u8 = 14;
+
 const max_script_bytes: std.Io.Limit = .limited(64 * 1024 * 1024);
 
 pub const ZRunEngine = struct {
@@ -73,6 +90,10 @@ pub const ZRunEngine = struct {
     ts_strip_only: bool,
     callbacks: std.ArrayListUnmanaged(*CallbackEntry),
     externals: std.ArrayListUnmanaged(ExternalEntry),
+    free_externals: std.ArrayListUnmanaged(u32),
+    external_by_box: std.AutoHashMapUnmanaged(usize, u32),
+    callback_depth: u32,
+    callback_externals: std.ArrayListUnmanaged(JSValue),
     vfs: zrun.EmbedVfs,
 };
 
@@ -102,6 +123,16 @@ fn nativeBridge(
         std.debug.assert(@sizeOf(JSValue) == @sizeOf(ZRunValue));
         std.debug.assert(@alignOf(JSValue) == @alignOf(ZRunValue));
     }
+    const ext_base = engine.callback_externals.items.len;
+    engine.callback_depth += 1;
+    defer {
+        engine.callback_depth -= 1;
+        while (engine.callback_externals.items.len > ext_base) {
+            const ext_val = engine.callback_externals.pop().?;
+            ext_val.deinit();
+        }
+    }
+
     const raw_args: [*]const ZRunValue = @ptrCast(args.ptr);
     const ret = entry.fn_ptr(engine, entry.user_ctx, fromJS(this_value), raw_args, args.len);
 
@@ -109,6 +140,9 @@ fn nativeBridge(
         engine.pending_throw = false;
         return error.JsThrow;
     }
+    // Retain evaluates BEFORE `defer` drops local callback_externals refs so a
+    // returned external handle leaves with exact refcount == 1 (while borrowed
+    // returns like `this_val` or `args[0]` stay properly retained).
     return toJS(ret).retain();
 }
 
@@ -143,8 +177,8 @@ fn applyFeatureMask(engine: *ZRunEngine) void {
     }
 }
 
-pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
-    const gpa = std.heap.smp_allocator;
+/// Internal allocator-injectable constructor for leak-checked Zig tests.
+pub fn createWithAllocator(gpa: Allocator, features: u32) ?*ZRunEngine {
     const engine = gpa.create(ZRunEngine) catch return null;
     errdefer gpa.destroy(engine);
 
@@ -160,11 +194,16 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     engine.ts_strip_only = false;
     engine.callbacks = .empty;
     engine.externals = .empty;
+    engine.free_externals = .empty;
+    engine.external_by_box = .empty;
+    engine.callback_depth = 0;
+    engine.callback_externals = .empty;
     engine.vfs = .empty;
     errdefer engine.vfs.deinit(gpa);
 
     engine.interp = Interpreter.init(gpa, &engine.stdout_writer.interface) catch return null;
     errdefer engine.interp.deinit();
+    engine.interp.setHostBoxDestroyHook(engine, onHostBoxDestroyed);
 
     engine.interp.console_error_writer = &engine.stderr_writer.interface;
     engine.interp.console_color = std.Io.File.stdout().isTty(io) catch false;
@@ -189,6 +228,10 @@ pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
     return engine;
 }
 
+pub export fn zrun_create_ex(features: u32) callconv(.c) ?*ZRunEngine {
+    return createWithAllocator(std.heap.smp_allocator, features);
+}
+
 pub export fn zrun_create() callconv(.c) ?*ZRunEngine {
     return zrun_create_ex(ZRUN_FEAT_ALL);
 }
@@ -197,13 +240,25 @@ pub export fn zrun_destroy(engine: *ZRunEngine) callconv(.c) void {
     const gpa = engine.gpa;
     _ = engine.stdout_writer.interface.flush() catch {};
     _ = engine.stderr_writer.interface.flush() catch {};
-    for (engine.externals.items) |*ext| {
+    // Disable host GC destroy hook BEFORE finalizing externals and tearing down
+    // the interpreter so no finalizer can fire twice or touch freed engine state.
+    engine.interp.setHostBoxDestroyHook(null, null);
+    var ext_idx: usize = 0;
+    while (ext_idx < engine.externals.items.len) : (ext_idx += 1) {
+        const ext = &engine.externals.items[ext_idx];
         if (ext.ptr) |p| {
+            const fin = ext.finalizer;
             ext.ptr = null;
-            if (ext.finalizer) |fin| fin(p);
+            ext.finalizer = null;
+            ext.gen +%= 1;
+            if (ext.gen == 0) ext.gen = 1;
+            if (fin) |f| f(p);
         }
     }
+    engine.external_by_box.deinit(gpa);
+    engine.free_externals.deinit(gpa);
     engine.externals.deinit(gpa);
+    engine.callback_externals.deinit(gpa);
     engine.vfs.deinit(gpa);
     engine.interp.deinit();
     for (engine.callbacks.items) |entry| gpa.destroy(entry);
@@ -672,6 +727,53 @@ pub export fn zrun_val_is_regex(v: ZRunValue) callconv(.c) bool {
     return toJS(v).tag() == .regex;
 }
 
+pub export fn zrun_val_is_bigint(v: ZRunValue) callconv(.c) bool {
+    return toJS(v).isBigInt();
+}
+
+pub export fn zrun_new_bigint_i64(engine: *ZRunEngine, v: i64) callconv(.c) ZRunValue {
+    const bi = zvalue.ZBigInt.fromInt(engine.interp.gc_allocator, v) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    // `gcNewBigIntValue` takes unconditional ownership of `bi` (internal errdefer cleans up on OOM).
+    const val = engine.interp.gcNewBigIntValue(bi) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(val);
+}
+
+pub export fn zrun_new_bigint_u64(engine: *ZRunEngine, v: u64) callconv(.c) ZRunValue {
+    const managed = std.math.big.int.Managed.initSet(engine.interp.gc_allocator, v) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const bi: zvalue.ZBigInt = .{ .value = managed };
+    // `gcNewBigIntValue` takes unconditional ownership of `bi` (internal errdefer cleans up on OOM).
+    const val = engine.interp.gcNewBigIntValue(bi) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    return fromJS(val);
+}
+
+pub export fn zrun_bigint_as_i64(v: ZRunValue, out: ?*i64) callconv(.c) bool {
+    const dst = out orelse return false;
+    const js = toJS(v);
+    if (!js.isBigInt()) return false;
+    dst.* = js.asBigInt().value.value.toInt(i64) catch return false;
+    return true;
+}
+
+pub export fn zrun_bigint_as_u64(v: ZRunValue, out: ?*u64) callconv(.c) bool {
+    const dst = out orelse return false;
+    const js = toJS(v);
+    if (!js.isBigInt()) return false;
+    dst.* = js.asBigInt().value.value.toInt(u64) catch return false;
+    return true;
+}
+
 pub export fn zrun_regex_source(engine: *ZRunEngine, v: ZRunValue, out_len: *usize) callconv(.c) ?[*]const u8 {
     const js = toJS(v);
     if (js.tag() != .regex) return null;
@@ -683,11 +785,11 @@ pub export fn zrun_regex_source(engine: *ZRunEngine, v: ZRunValue, out_len: *usi
 pub export fn zrun_to_string(engine: *ZRunEngine, v: ZRunValue) callconv(.c) ZRunValue {
     const js = toJS(v);
     if (js.isString()) return v;
-    const arena = engine.interp.arena_state.allocator();
-    const s = engine.interp.toDisplayStringJS(arena, js) catch {
+    const s = engine.interp.toDisplayStringJS(engine.gpa, js) catch {
         engine.pending_throw = true;
         return fromJS(JSValue.UNDEFINED);
     };
+    defer engine.gpa.free(s);
     const out = engine.interp.gcNewString(s) catch {
         engine.pending_throw = true;
         return fromJS(JSValue.UNDEFINED);
@@ -719,7 +821,58 @@ pub export fn zrun_new_object(engine: *ZRunEngine) callconv(.c) ZRunValue {
         engine.pending_throw = true;
         return fromJS(JSValue.UNDEFINED);
     };
+    if (engine.interp.protos.object.isObject()) {
+        val.asObject().value.setPrototype(&engine.interp.protos.object.asObject().value) catch {};
+    }
     return fromJS(val);
+}
+
+pub export fn zrun_new_object_with_props(
+    engine: *ZRunEngine,
+    key_ptrs: ?[*]const [*]const u8,
+    key_lens: ?[*]const usize,
+    vals: ?[*]const ZRunValue,
+    count: usize,
+) callconv(.c) ZRunValue {
+    if (count == 0) return zrun_new_object(engine);
+    const kptrs = key_ptrs orelse {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const klens = key_lens orelse {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const vptr = vals orelse {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+
+    const obj = engine.interp.gcNewObject() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const bag = &obj.asObject().value;
+    if (engine.interp.protos.object.isObject()) {
+        bag.setPrototype(&engine.interp.protos.object.asObject().value) catch {};
+    }
+    bag.properties.ensureTotalCapacity(bag.allocator, count) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+
+    for (0..count) |i| {
+        const key = kptrs[i][0..klens[i]];
+        const prev_val: ?JSValue = bag.getOwn(key);
+        const retained = toJS(vptr[i]).retain();
+        bag.set(key, retained) catch {
+            retained.deinit();
+            engine.pending_throw = true;
+            return fromJS(JSValue.UNDEFINED);
+        };
+        if (prev_val) |old| old.deinit();
+    }
+    return fromJS(obj);
 }
 
 pub export fn zrun_set_prop(
@@ -729,12 +882,24 @@ pub export fn zrun_set_prop(
     key_len: usize,
     val: ZRunValue,
 ) callconv(.c) c_int {
-    const arena = engine.interp.arena_state.allocator();
-    const key = arena.dupe(u8, key_ptr[0..key_len]) catch return 1;
+    const key = key_ptr[0..key_len];
     const target = toJS(obj);
     return switch (target.unpack()) {
         .object => |box| blk: {
-            box.value.set(key, toJS(val).retain()) catch break :blk 1;
+            const bag = &box.value;
+            const prev = bag.getOwnRecord(key);
+            const prev_val: ?JSValue = if (prev) |r| r.value else null;
+            const prev_getter: ?JSValue = if (prev) |r| r.getter else null;
+            const prev_setter: ?JSValue = if (prev) |r| r.setter else null;
+
+            const retained = toJS(val).retain();
+            bag.set(key, retained) catch {
+                retained.deinit();
+                break :blk 1;
+            };
+            if (prev_getter) |g| g.deinit();
+            if (prev_setter) |s| s.deinit();
+            if (prev_val) |old| old.deinit();
             break :blk 0;
         },
         .function => blk: {
@@ -743,6 +908,79 @@ pub export fn zrun_set_prop(
         },
         else => 1,
     };
+}
+
+pub export fn zrun_set_well_known_symbol(
+    engine: *ZRunEngine,
+    target: ZRunValue,
+    sym_id: u8,
+    val: ZRunValue,
+) callconv(.c) bool {
+    if (sym_id >= engine.interp.well_known_symbols.len) return false;
+
+    const target_js = toJS(target);
+    switch (target_js.unpack()) {
+        .object, .function => {},
+        else => return false,
+    }
+
+    if (!engine.interp.globals_ready) {
+        const res = engine.interp.run("") catch {
+            engine.pending_throw = true;
+            return false;
+        };
+        res.deinit();
+    }
+
+    const sym = engine.interp.well_known_symbols[sym_id] orelse return false;
+
+    const bag_val: JSValue = switch (target_js.unpack()) {
+        .object => target_js,
+        .function => engine.interp.functionStatics(target_js) catch {
+            engine.pending_throw = true;
+            return false;
+        },
+        else => unreachable,
+    };
+
+    const key = engine.interp.encodeKey(sym) catch {
+        engine.pending_throw = true;
+        return false;
+    };
+    defer engine.interp.gc_allocator.free(key);
+
+    const bag = &bag_val.asObject().value;
+    const prev_rec = bag.getOwnRecord(key);
+    const prev_val: ?JSValue = if (prev_rec) |r| r.value else null;
+    const prev_getter: ?JSValue = if (prev_rec) |r| r.getter else null;
+    const prev_setter: ?JSValue = if (prev_rec) |r| r.setter else null;
+
+    var desc: zvalue.PropertyDescriptor = .{
+        .writable = sym_id != ZRUN_SYM_TO_STRING_TAG,
+        .enumerable = false,
+        .configurable = true,
+    };
+    if (prev_rec) |r| desc.borrowed_key = r.descriptor.borrowed_key;
+
+    const retained = toJS(val).retain();
+    bag.defineProperty(key, retained, desc) catch |err| {
+        retained.deinit();
+        if (err == error.OutOfMemory) {
+            engine.pending_throw = true;
+        }
+        return false;
+    };
+
+    if (prev_getter != null or prev_setter != null) {
+        if (bag.getOwnRecordMut(key)) |rec| {
+            rec.getter = null;
+            rec.setter = null;
+        }
+        if (prev_getter) |g| g.deinit();
+        if (prev_setter) |s| s.deinit();
+    }
+    if (prev_val) |old| old.deinit();
+    return true;
 }
 
 pub export fn zrun_get_prop(
@@ -823,6 +1061,43 @@ pub export fn zrun_array_push(_: *ZRunEngine, arr: ZRunValue, val: ZRunValue) ca
 
 const ext_id_slot = "\x00zrun_ext_id";
 const ext_tag_slot = "\x00zrun_ext_tag";
+const ext_gen_slot = "\x00zrun_ext_gen";
+
+const ExternalLookup = struct {
+    id: u32,
+    entry: *ExternalEntry,
+    obj: JSValue,
+};
+
+inline fn decodeU32Slot(v: JSValue) ?u32 {
+    if (!v.isNumber()) return null;
+    const f = v.asNumber();
+    if (!std.math.isFinite(f) or f < 0 or f > @as(f64, std.math.maxInt(u32))) return null;
+    const u: u32 = @intFromFloat(f);
+    if (@as(f64, @floatFromInt(u)) != f) return null;
+    return u;
+}
+
+fn onHostBoxDestroyed(ctx: *anyopaque, box_addr: usize) void {
+    const engine: *ZRunEngine = @ptrCast(@alignCast(ctx));
+    const kv = engine.external_by_box.fetchRemove(box_addr) orelse return;
+    const id = kv.value;
+    if (id >= engine.externals.items.len) return;
+    const entry = &engine.externals.items[id];
+    const p = entry.ptr orelse return;
+    const fin = entry.finalizer;
+
+    // Mutate table state BEFORE invoking finalizer (reentrancy-safe; box is already torn down).
+    entry.ptr = null;
+    entry.finalizer = null;
+    entry.gen +%= 1;
+    if (entry.gen == 0) entry.gen = 1;
+    engine.free_externals.append(engine.gpa, id) catch {};
+
+    // Contract: `ZRunFinalizer` only receives `ptr` and releases the native resource
+    // without re-entering the JS engine (safe during refcount->0 and `collectGarbage()`).
+    if (fin) |f| f(p);
+}
 
 pub export fn zrun_new_external(
     engine: *ZRunEngine,
@@ -830,51 +1105,122 @@ pub export fn zrun_new_external(
     type_tag: u32,
     finalizer: ?ZRunFinalizer,
 ) callconv(.c) ZRunValue {
-    const id = engine.externals.items.len;
-    engine.externals.append(engine.gpa, .{
-        .ptr = ptr,
-        .tag = type_tag,
-        .finalizer = finalizer,
-    }) catch return fromJS(JSValue.UNDEFINED);
+    const reuse_id: ?u32 = if (engine.free_externals.items.len > 0)
+        engine.free_externals.items[engine.free_externals.items.len - 1]
+    else
+        null;
 
-    const obj = engine.interp.gcNewObject() catch return fromJS(JSValue.UNDEFINED);
-    obj.asObject().value.set(ext_id_slot, JSValue.fromNumber(@floatFromInt(id))) catch return fromJS(JSValue.UNDEFINED);
-    obj.asObject().value.set(ext_tag_slot, JSValue.fromNumber(@floatFromInt(type_tag))) catch return fromJS(JSValue.UNDEFINED);
+    const id: u32 = if (reuse_id) |rid| rid else blk: {
+        if (engine.externals.items.len > std.math.maxInt(u32)) {
+            engine.pending_throw = true;
+            return fromJS(JSValue.UNDEFINED);
+        }
+        engine.externals.ensureUnusedCapacity(engine.gpa, 1) catch {
+            engine.pending_throw = true;
+            return fromJS(JSValue.UNDEFINED);
+        };
+        break :blk @intCast(engine.externals.items.len);
+    };
+    const gen: u32 = if (reuse_id) |rid| engine.externals.items[rid].gen else 1;
+
+    engine.external_by_box.ensureUnusedCapacity(engine.gpa, 1) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    if (engine.callback_depth > 0) {
+        engine.callback_externals.ensureUnusedCapacity(engine.gpa, 1) catch {
+            engine.pending_throw = true;
+            return fromJS(JSValue.UNDEFINED);
+        };
+    }
+
+    const obj = engine.interp.gcNewObject() catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    const bag = &obj.asObject().value;
+    bag.setBorrowedKey(ext_id_slot, JSValue.fromNumber(@floatFromInt(id))) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    bag.setBorrowedKey(ext_tag_slot, JSValue.fromNumber(@floatFromInt(type_tag))) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+    bag.setBorrowedKey(ext_gen_slot, JSValue.fromNumber(@floatFromInt(gen))) catch {
+        engine.pending_throw = true;
+        return fromJS(JSValue.UNDEFINED);
+    };
+
+    // Infallible commit: only after ZObject is fully populated and all side tables reserved.
+    if (reuse_id) |rid| {
+        _ = engine.free_externals.pop();
+        engine.externals.items[rid] = .{
+            .ptr = ptr,
+            .tag = type_tag,
+            .gen = gen,
+            .finalizer = finalizer,
+        };
+    } else {
+        engine.externals.appendAssumeCapacity(.{
+            .ptr = ptr,
+            .tag = type_tag,
+            .gen = gen,
+            .finalizer = finalizer,
+        });
+    }
+    engine.external_by_box.putAssumeCapacity(@intFromPtr(obj.asObject()), id);
+    if (engine.callback_depth > 0) {
+        engine.callback_externals.appendAssumeCapacity(obj);
+    }
     return fromJS(obj);
 }
 
-fn lookupExternalEntry(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) ?*ExternalEntry {
+fn lookupExternalEntry(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) ?ExternalLookup {
     return switch (toJS(val).unpack()) {
         .object => |box| blk: {
-            const id_val = box.value.get(ext_id_slot) orelse break :blk null;
-            const tag_val = box.value.get(ext_tag_slot) orelse break :blk null;
-            if (!id_val.isNumber() or !tag_val.isNumber()) break :blk null;
-            const tag_f = tag_val.asNumber();
-            const id_f = id_val.asNumber();
-            if (tag_f < 0 or id_f < 0) break :blk null;
-            const stored_tag: u32 = @intFromFloat(tag_f);
-            if (stored_tag != type_tag) break :blk null;
-            const id: usize = @intFromFloat(id_f);
+            const bag = &box.value;
+            const id = decodeU32Slot(bag.getOwn(ext_id_slot) orelse break :blk null) orelse break :blk null;
+            const stored_tag = decodeU32Slot(bag.getOwn(ext_tag_slot) orelse break :blk null) orelse break :blk null;
+            const stored_gen = decodeU32Slot(bag.getOwn(ext_gen_slot) orelse break :blk null) orelse break :blk null;
+            if (stored_gen == 0 or stored_tag != type_tag) break :blk null;
             if (id >= engine.externals.items.len) break :blk null;
             const entry = &engine.externals.items[id];
-            if (entry.tag != type_tag) break :blk null;
-            break :blk entry;
+            if (entry.ptr == null or entry.tag != type_tag or entry.gen != stored_gen) break :blk null;
+            break :blk .{ .id = id, .entry = entry, .obj = toJS(val) };
         },
         else => null,
     };
 }
 
 pub export fn zrun_get_external(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) callconv(.c) ?*anyopaque {
-    const entry = lookupExternalEntry(engine, val, type_tag) orelse return null;
-    return entry.ptr;
+    const found = lookupExternalEntry(engine, val, type_tag) orelse return null;
+    return found.entry.ptr;
 }
 
 pub export fn zrun_free_external(engine: *ZRunEngine, val: ZRunValue, type_tag: u32) callconv(.c) void {
-    const entry = lookupExternalEntry(engine, val, type_tag) orelse return;
-    if (entry.ptr) |p| {
-        entry.ptr = null;
-        if (entry.finalizer) |fin| fin(p);
+    const found = lookupExternalEntry(engine, val, type_tag) orelse return;
+    const p = found.entry.ptr orelse return;
+    const fin = found.entry.finalizer;
+
+    // 1. Remove from box->external side table & invalidate ZObject handle slot
+    //    (0-alloc, works even on frozen objects, prevents address-reuse collisions).
+    _ = engine.external_by_box.remove(@intFromPtr(found.obj.asObject()));
+    if (found.obj.asObject().value.getOwnRecordMut(ext_gen_slot)) |rec| {
+        rec.value = JSValue.fromNumber(0);
     }
+
+    // 2. Invalidate table entry and bump generation (0 is reserved as invalid).
+    found.entry.ptr = null;
+    found.entry.finalizer = null;
+    found.entry.gen +%= 1;
+    if (found.entry.gen == 0) found.entry.gen = 1;
+
+    // 3. Push slot index onto freelist (degrade safely on OOM).
+    engine.free_externals.append(engine.gpa, found.id) catch {};
+
+    // 4. Invoke finalizer AFTER all state mutations (reentrancy-safe).
+    if (fin) |f| f(p);
 }
 
 // ---------------------------------------------------------------------------

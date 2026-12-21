@@ -1010,7 +1010,13 @@ pub fn build(b: *std.Build) void {
                 .optimize = optimize,
             }),
         });
+        const zrun_sdk_test_mod = b.createModule(.{
+            .root_source_file = b.path("sdk/zrun_sdk.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
         c_api_tests.root_module.addImport("c_api", c_api_test_mod);
+        c_api_tests.root_module.addImport("zrun_sdk", zrun_sdk_test_mod);
         if (regex_lib_lp) |lp| c_api_tests.root_module.addObjectFile(lp);
         const run_c_api_tests = b.addRunArtifact(c_api_tests);
         test_step.dependOn(&run_c_api_tests.step);

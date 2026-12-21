@@ -44,6 +44,23 @@ typedef ZRunValue (*ZRunNativeFn)(
 #define ZRUN_FILE_FORCE_TS      (1u << 2)
 #define ZRUN_FILE_TS_STRIP_ONLY (1u << 3)
 
+/* Well-known symbol IDs for zrun_set_well_known_symbol (ECMA-262 / ES2025) */
+#define ZRUN_SYM_ITERATOR             ((uint8_t)0u)
+#define ZRUN_SYM_ASYNC_ITERATOR       ((uint8_t)1u)
+#define ZRUN_SYM_HAS_INSTANCE         ((uint8_t)2u)
+#define ZRUN_SYM_TO_PRIMITIVE         ((uint8_t)3u)
+#define ZRUN_SYM_TO_STRING_TAG        ((uint8_t)4u)
+#define ZRUN_SYM_SPECIES              ((uint8_t)5u)
+#define ZRUN_SYM_IS_CONCAT_SPREADABLE ((uint8_t)6u)
+#define ZRUN_SYM_MATCH                ((uint8_t)7u)
+#define ZRUN_SYM_MATCH_ALL            ((uint8_t)8u)
+#define ZRUN_SYM_REPLACE              ((uint8_t)9u)
+#define ZRUN_SYM_SEARCH               ((uint8_t)10u)
+#define ZRUN_SYM_SPLIT                ((uint8_t)11u)
+#define ZRUN_SYM_UNSCOPABLES          ((uint8_t)12u)
+#define ZRUN_SYM_DISPOSE              ((uint8_t)13u)
+#define ZRUN_SYM_ASYNC_DISPOSE        ((uint8_t)14u)
+
 /* Lifecycle & CLI runner */
 uint32_t zrun_abi_version(void);
 ZRunEngine *zrun_create(void);
@@ -112,6 +129,11 @@ bool zrun_val_is_object(ZRunValue v);
 bool zrun_val_is_array(ZRunValue v);
 bool zrun_val_is_function(ZRunValue v);
 bool zrun_val_is_regex(ZRunValue v);
+bool zrun_val_is_bigint(ZRunValue v);
+ZRunValue zrun_new_bigint_i64(ZRunEngine *engine, int64_t v);
+ZRunValue zrun_new_bigint_u64(ZRunEngine *engine, uint64_t v);
+bool zrun_bigint_as_i64(ZRunValue v, int64_t *out);
+bool zrun_bigint_as_u64(ZRunValue v, uint64_t *out);
 const uint8_t *zrun_regex_source(ZRunEngine *engine, ZRunValue v, size_t *out_len);
 ZRunValue zrun_to_string(ZRunEngine *engine, ZRunValue v);
 double zrun_to_number(ZRunEngine *engine, ZRunValue v);
@@ -120,7 +142,15 @@ bool zrun_has_exception(ZRunEngine *engine);
 
 /* Objects & Arrays (Plugin C-ABI v1) */
 ZRunValue zrun_new_object(ZRunEngine *engine);
+ZRunValue zrun_new_object_with_props(
+    ZRunEngine *engine,
+    const uint8_t *const *key_ptrs,
+    const size_t *key_lens,
+    const ZRunValue *vals,
+    size_t count
+);
 int zrun_set_prop(ZRunEngine *engine, ZRunValue obj, const uint8_t *key_ptr, size_t key_len, ZRunValue val);
+bool zrun_set_well_known_symbol(ZRunEngine *engine, ZRunValue target, uint8_t sym_id, ZRunValue val);
 ZRunValue zrun_get_prop(ZRunEngine *engine, ZRunValue obj, const uint8_t *key_ptr, size_t key_len);
 ZRunValue zrun_object_keys(ZRunEngine *engine, ZRunValue obj);
 ZRunValue zrun_new_array(ZRunEngine *engine);
@@ -128,7 +158,11 @@ size_t zrun_array_len(ZRunValue arr);
 ZRunValue zrun_array_get(ZRunValue arr, size_t index);
 int zrun_array_push(ZRunEngine *engine, ZRunValue arr, ZRunValue val);
 
-/* Opaque external native handles (sqlite3*, CURL*, GtkWidget*, PGconn*, ...) */
+/* Opaque external native handles (sqlite3*, CURL*, GtkWidget*, PGconn*, ...).
+ * Handles use freelist slot recycling with generation-based anti-ABA protection
+ * and automatic finalization when unreachable (refcount -> 0 or GC sweep).
+ * Contract: `finalizer` must only release the native resource `ptr` and must
+ * NOT re-enter the JS interpreter (e.g. during GC sweep or teardown). */
 ZRunValue zrun_new_external(ZRunEngine *engine, void *ptr, uint32_t type_tag, ZRunFinalizer finalizer);
 void *zrun_get_external(ZRunEngine *engine, ZRunValue val, uint32_t type_tag);
 void zrun_free_external(ZRunEngine *engine, ZRunValue val, uint32_t type_tag);
