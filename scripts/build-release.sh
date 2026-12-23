@@ -27,9 +27,9 @@ PLUGIN_SPECS=(
   "z-json:v1.0.1:libzjson"
   "z-yaml:v1.0.1:libzyaml"
   "z-toml:v1.0.1:libztoml"
-  "z-voca:v0.3.0:libzvoca"
-  "z-args:v0.3.0:libzargs"
-  "z-crypto:v0.2.0:libzcrypto"
+  "z-voca:v0.4.0:libzvoca"
+  "z-args:v0.4.0:libzargs"
+  "z-crypto:v0.3.0:libzcrypto"
   "z-libqr:v1.7.0:libzqr"
   "z-fetch:v0.1.0:libzfetch"
   "z-html:v0.1.2:libzhtml"
@@ -162,7 +162,7 @@ for target in "${TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch plugins (reusing core)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
+    if zig build lib-voca lib-args lib-crypto lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
         -Dlinkage=static \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -170,6 +170,9 @@ for target in "${TARGETS[@]}"; do
         --prefix "${CORE_PREFIX}"; then
       echo "    OK plugins ($(fmt_dur $((SECONDS - t0))))"
       mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${CORE_PREFIX}/lib/"*zvoca_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zargs_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zcrypto_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zdom_plugin* "${SDK_STAGE}/lib/${target}/"
@@ -195,6 +198,9 @@ for target in "${TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${CORE_PREFIX}/lib/"*zrun-core* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zregex-stub* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zvoca_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zargs_plugin* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${CORE_PREFIX}/lib/"*zcrypto_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zqr_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zfetch_plugin* "${SDK_STAGE}/lib/${target}/"
       cp -a "${CORE_PREFIX}/lib/"*zdom_plugin* "${SDK_STAGE}/lib/${target}/"
@@ -265,7 +271,7 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
   elif [ "${PLUGINS_ONLY}" = "1" ]; then
     echo "--> [${target}] Building qr + fetch .so plugins (reusing core.so)..."
     t0=$SECONDS
-    if zig build lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
+    if zig build lib-voca lib-args lib-crypto lib-qr lib-fetch lib-dom lib-kdl lib-md lib-xml lib-shell \
         -Dlinkage=dynamic \
         -Dtarget="${target}" \
         -Doptimize=ReleaseFast \
@@ -273,6 +279,9 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
         --prefix "${DYN_CORE_PREFIX}"; then
       echo "    OK plugins.so ($(fmt_dur $((SECONDS - t0))))"
       mkdir -p "${SDK_STAGE}/lib/${target}"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzvoca_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzargs_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzcrypto_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzdom_plugin.so* "${SDK_STAGE}/lib/${target}/"
@@ -298,6 +307,9 @@ for target in "${DYNAMIC_TARGETS[@]}"; do
       mkdir -p "${SDK_STAGE}/lib/${target}"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzrun-core.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzregex-stub.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzvoca_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzargs_plugin.so* "${SDK_STAGE}/lib/${target}/"
+      cp -a "${DYN_CORE_PREFIX}/lib"/libzcrypto_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzqr_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzfetch_plugin.so* "${SDK_STAGE}/lib/${target}/"
       cp -a "${DYN_CORE_PREFIX}/lib"/libzdom_plugin.so* "${SDK_STAGE}/lib/${target}/"

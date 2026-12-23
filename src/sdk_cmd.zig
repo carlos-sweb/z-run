@@ -103,9 +103,9 @@ pub const PluginSpec = struct {
 };
 
 pub const official_plugins = [_]PluginSpec{
-    .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.3.0", .lib_name = "libzvoca", .init_symbol = "zrun_plugin_voca_init" },
-    .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.3.0", .lib_name = "libzargs", .init_symbol = "zrun_plugin_args_init" },
-    .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.2.0", .lib_name = "libzcrypto", .init_symbol = "zrun_plugin_crypto_init" },
+    .{ .feature = "voca", .repo = "carlos-sweb/z-voca", .tag = "v0.4.0", .lib_name = "libzvoca_plugin", .init_symbol = "zrun_plugin_voca_init" },
+    .{ .feature = "args", .repo = "carlos-sweb/z-args", .tag = "v0.4.0", .lib_name = "libzargs_plugin", .init_symbol = "zrun_plugin_args_init" },
+    .{ .feature = "crypto", .repo = "carlos-sweb/z-crypto", .tag = "v0.3.0", .lib_name = "libzcrypto_plugin", .init_symbol = "zrun_plugin_crypto_init" },
     .{ .feature = "qr", .repo = "carlos-sweb/z-libqr", .tag = "v1.7.0", .lib_name = "libzqr_plugin", .init_symbol = "zrun_plugin_qr_init" },
     .{ .feature = "fetch", .repo = "carlos-sweb/z-fetch", .tag = "v0.1.0", .lib_name = "libzfetch_plugin", .init_symbol = "zrun_plugin_fetch_init" },
     .{ .feature = "dom", .repo = "carlos-sweb/z-dom", .tag = "v1.0.0", .lib_name = "libzdom_plugin", .init_symbol = "zrun_plugin_dom_init" },
@@ -1896,7 +1896,16 @@ fn runBuild(
                     try needed_so_bases.append(gpa, p.lib_name);
                     const short_name = std.mem.trimStart(u8, p.lib_name, "lib");
                     try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-l{s}", .{short_name}));
-                    if (std.mem.eql(u8, p.feature, "qr")) {
+                    if (std.mem.eql(u8, p.feature, "voca")) {
+                        try needed_so_bases.append(gpa, "libzvoca");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzvoca"));
+                    } else if (std.mem.eql(u8, p.feature, "args")) {
+                        try needed_so_bases.append(gpa, "libzargs");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzargs"));
+                    } else if (std.mem.eql(u8, p.feature, "crypto")) {
+                        try needed_so_bases.append(gpa, "libzcrypto");
+                        try plugin_args.append(gpa, try gpa.dupe(u8, "-needed-lzcrypto"));
+                    } else if (std.mem.eql(u8, p.feature, "qr")) {
                         for ([_][]const u8{ "libzqr_t1", "libzqr_t2", "libzqr_t3" }) |qb| {
                             try needed_so_bases.append(gpa, qb);
                             try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "-needed-l{s}", .{std.mem.trimStart(u8, qb, "lib")}));
@@ -1944,7 +1953,16 @@ fn runBuild(
                     const p_file = if (is_windows) std.mem.trimStart(u8, p.lib_name, "lib") else p.lib_name;
                     const p_path = try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, p_file, ext });
                     try plugin_args.append(gpa, p_path);
-                    if (std.mem.eql(u8, p.feature, "qr")) {
+                    if (std.mem.eql(u8, p.feature, "voca")) {
+                        const v_file = if (is_windows) "zvoca" else "libzvoca";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, v_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "args")) {
+                        const a_file = if (is_windows) "zargs" else "libzargs";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, a_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "crypto")) {
+                        const c_file = if (is_windows) "zcrypto" else "libzcrypto";
+                        try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, c_file, ext }));
+                    } else if (std.mem.eql(u8, p.feature, "qr")) {
                         for ([_][]const u8{ "libzqr_t1", "libzqr_t2", "libzqr_t3" }) |qb| {
                             const q_file = if (is_windows) std.mem.trimStart(u8, qb, "lib") else qb;
                             try plugin_args.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.{s}", .{ lib_dir, q_file, ext }));

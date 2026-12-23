@@ -228,9 +228,18 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.linkSystemLibrary("ztoml_stub", .{ .needed = true });
             }
-            if (enable_voca) exe_module.linkSystemLibrary("zvoca", .{});
-            if (enable_args) exe_module.linkSystemLibrary("zargs", .{});
-            if (enable_crypto) exe_module.linkSystemLibrary("zcrypto", .{});
+            if (enable_voca) {
+                exe_module.linkSystemLibrary("zvoca_plugin", .{});
+                exe_module.linkSystemLibrary("zvoca", .{ .needed = true });
+            }
+            if (enable_args) {
+                exe_module.linkSystemLibrary("zargs_plugin", .{});
+                exe_module.linkSystemLibrary("zargs", .{ .needed = true });
+            }
+            if (enable_crypto) {
+                exe_module.linkSystemLibrary("zcrypto_plugin", .{});
+                exe_module.linkSystemLibrary("zcrypto", .{ .needed = true });
+            }
             exe_module.addRPathSpecial("$ORIGIN/../lib");
         } else {
             const is_win = target.result.os.tag == .windows;
@@ -262,9 +271,18 @@ pub fn build(b: *std.Build) void {
             } else {
                 exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}ztoml_stub.{s}", .{ core_dir, pfx, sext }) });
             }
-            if (enable_voca) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zvoca.{s}", .{ pdir, pfx, sext }) });
-            if (enable_args) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zargs.{s}", .{ pdir, pfx, sext }) });
-            if (enable_crypto) exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zcrypto.{s}", .{ pdir, pfx, sext }) });
+            if (enable_voca) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zvoca_plugin.{s}", .{ core_dir, pfx, sext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zvoca.{s}", .{ pdir, pfx, sext }) });
+            }
+            if (enable_args) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zargs_plugin.{s}", .{ core_dir, pfx, sext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zargs.{s}", .{ pdir, pfx, sext }) });
+            }
+            if (enable_crypto) {
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zcrypto_plugin.{s}", .{ core_dir, pfx, sext }) });
+                exe_module.addObjectFile(.{ .cwd_relative = b.fmt("{s}/{s}zcrypto.{s}", .{ pdir, pfx, sext }) });
+            }
         }
 
         const exe = b.addExecutable(.{
@@ -428,6 +446,9 @@ pub fn build(b: *std.Build) void {
     // C-ABI plugins (`libzyaml.a`, `libzsqlite.a`, `libzgtk4.a`, ...) can link
     // against a slim core engine.
     const lib_core_step = b.step("lib-core", "Build minimal libzrun-core (.a default, no yaml/toml/crypto/args/voca) + SDK + C header");
+    const lib_voca_step = b.step("lib-voca", "Build libzvoca_plugin (.a/.so) only");
+    const lib_args_step = b.step("lib-args", "Build libzargs_plugin (.a/.so) only");
+    const lib_crypto_step = b.step("lib-crypto", "Build libzcrypto_plugin (.a/.so) only");
     const lib_qr_step = b.step("lib-qr", "Build libzqr_plugin (.a/.so) only");
     const lib_fetch_step = b.step("lib-fetch", "Build libzfetch_plugin (.a/.so) only");
     const lib_dom_step = b.step("lib-dom", "Build libzdom_plugin (.a/.so) only");
@@ -544,6 +565,51 @@ pub fn build(b: *std.Build) void {
             });
             const install_stub_static = b.addInstallArtifact(stub_static, .{});
             lib_core_step.dependOn(&install_stub_static.step);
+
+            const voca_plugin_static = b.addLibrary(.{
+                .name = "zvoca_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/voca_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_voca_static = b.addInstallArtifact(voca_plugin_static, .{});
+            lib_core_step.dependOn(&install_voca_static.step);
+            lib_voca_step.dependOn(&install_voca_static.step);
+
+            const args_plugin_static = b.addLibrary(.{
+                .name = "zargs_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/args_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_args_static = b.addInstallArtifact(args_plugin_static, .{});
+            lib_core_step.dependOn(&install_args_static.step);
+            lib_args_step.dependOn(&install_args_static.step);
+
+            const crypto_plugin_static = b.addLibrary(.{
+                .name = "zcrypto_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/crypto_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                }),
+                .linkage = .static,
+            });
+            const install_crypto_static = b.addInstallArtifact(crypto_plugin_static, .{});
+            lib_core_step.dependOn(&install_crypto_static.step);
+            lib_crypto_step.dependOn(&install_crypto_static.step);
 
             const qr_plugin_static = b.addLibrary(.{
                 .name = "zqr_plugin",
@@ -843,6 +909,54 @@ pub fn build(b: *std.Build) void {
             const install_md_shared = b.addInstallArtifact(md_plugin_shared, .{});
             lib_core_step.dependOn(&install_md_shared.step);
             lib_md_step.dependOn(&install_md_shared.step);
+
+            const voca_plugin_shared = b.addLibrary(.{
+                .name = "zvoca_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/voca_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_voca_shared = b.addInstallArtifact(voca_plugin_shared, .{});
+            lib_core_step.dependOn(&install_voca_shared.step);
+            lib_voca_step.dependOn(&install_voca_shared.step);
+
+            const args_plugin_shared = b.addLibrary(.{
+                .name = "zargs_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/args_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_args_shared = b.addInstallArtifact(args_plugin_shared, .{});
+            lib_core_step.dependOn(&install_args_shared.step);
+            lib_args_step.dependOn(&install_args_shared.step);
+
+            const crypto_plugin_shared = b.addLibrary(.{
+                .name = "zcrypto_plugin",
+                .root_module = b.createModule(.{
+                    .root_source_file = b.path("src/crypto_plugin.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .strip = strip_lib,
+                    .pic = true,
+                    .link_libc = true,
+                }),
+                .linkage = .dynamic,
+            });
+            const install_crypto_shared = b.addInstallArtifact(crypto_plugin_shared, .{});
+            lib_core_step.dependOn(&install_crypto_shared.step);
+            lib_crypto_step.dependOn(&install_crypto_shared.step);
 
             const xml_plugin_shared = b.addLibrary(.{
                 .name = "zxml_plugin",
