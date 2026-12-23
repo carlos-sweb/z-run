@@ -9,7 +9,7 @@
 - **TypeScript Support**: Native `.ts` / `.mts` / `.cts` execution via `z-ts` (99.54% official TypeScript suite in strip-only mode, zero `tsc` or `node_modules`)
 - **WHATWG DOM + CSSOM Engine**: Modular plugin backed by `z-dom` v1.0.0 + `z-html` v0.1.2 + `z-css` v1.0.1 with an isolated zero-capability JS sandbox (`DOM.createSandbox`), MutationObserver, ShadowRoot, Range, and CSS cascade.
 - **Conformance**:
-  - `z-interpreter` v0.4.50: 100% Test262 (45,639/45,639 PASS) across all 92 areas; dual Zig / C-ABI v1 bridges for `z-json`, `z-yaml`, `z-toml`, `z-regex`, and `z-temporal` with ~2–3 KB swappable stubs and structured error propagation (`err.code`, `err.format`, `err.line`, `err.column`, `err.offset`).
+  - `z-interpreter` v0.4.51: 100% Test262 (45,639/45,639 PASS) across all 92 areas; dual Zig / C-ABI v1 bridges for `z-json`, `z-yaml`, `z-toml`, `z-regex`, and `z-temporal` with ~2–3 KB swappable stubs and structured error propagation (`err.code`, `err.format`, `err.line`, `err.column`, `err.offset`).
   - `z-json` v1.0.1: Zero-dependency pure-Zig RFC 8259 SIMD JSON parser, flat-arena DOM, validator & C-ABI v1 (pure ECMA-262 / Test262).
   - `z-yaml` v1.0.1: Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser, validator (`YAML.validate`), serializer, structured diagnostics & C-ABI v1.
   - `z-toml` v1.0.1: Zero-dependency pure-Zig TOML 1.0.0 SIMD parser (884/884 official `toml-test`), validator (`TOML.validate`), serializer, structured diagnostics & C-ABI v1.
@@ -20,6 +20,7 @@
   - `z-md` v1.0.1: 100% CommonMark 0.31.2 official spec (652/652 PASS), AST, structured diagnostics & HTML5 renderer with safe mode.
   - `z-xml` v0.1.3: 100% W3C XML 1.0 Fifth Edition `xmlconf` (`xmltest` 299/299 + `oasis` 269/269 = 568/568 PASS), `XML.validate`, structured diagnostics & Billion Laughs protection.
   - `z-shell` v0.1.1: Pure-Zig cross-platform shell engine (`Shell\`...\`` & `os.shell`) with pipelines, builtins, globs, `$(...)`, timeouts, and injection-proof tagged templates (zero `/bin/sh` or `cmd.exe` delegation).
+  - `z-voca` v0.4.0 / `z-args` v0.4.0 / `z-crypto` v0.3.0: Standalone host-agnostic C-ABI v1 libraries (0 globals, 0 `threadlocal`) paired with thin `z-run` adapters (`libzvoca_plugin`, `libzargs_plugin`, `libzcrypto_plugin`).
 - **Targets**: 9 static zero-libc targets (Linux musl x86_64/aarch64/riscv64, macOS x86_64/aarch64, FreeBSD x86_64/aarch64, Windows x86_64/aarch64) + 3 Linux GNU dynamic targets.
 - **License**: MIT
 

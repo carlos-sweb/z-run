@@ -12,7 +12,7 @@
     {
       id: "intro",
       group: "start",
-      badge: "v0.1.56",
+      badge: "v0.1.59",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -29,7 +29,7 @@
           type: "table",
           headers: ["{{t_h0}}", "{{t_h1}}", "{{t_h2}}"],
           rows: [
-            ["[z-interpreter](https://github.com/carlos-sweb/z-interpreter)", "v0.4.50", "{{t_r0}}"],
+            ["[z-interpreter](https://github.com/carlos-sweb/z-interpreter)", "v0.4.51", "{{t_r0}}"],
             ["[z-regex](https://github.com/carlos-sweb/z-regex)", "v1.0.1", "{{t_r1}}"],
             ["[z-temporal](https://github.com/carlos-sweb/z-temporal)", "v0.2.9", "{{t_r2}}"],
             ["[z-ts](https://github.com/carlos-sweb/z-ts)", "v0.5.0", "{{t_r3}}"],
@@ -39,7 +39,7 @@
             ["[z-fetch](https://github.com/carlos-sweb/z-fetch)", "v0.1.0", "{{t_r10}}"],
             ["[z-libqr](https://github.com/carlos-sweb/z-libqr)", "v1.7.0", "{{t_r11}}"],
             ["[z-png](https://github.com/carlos-sweb/z-png)", "v0.1.0", "{{t_r12}}"],
-            ["[z-crypto](https://github.com/carlos-sweb/z-crypto)", "v0.2.0", "{{t_r4}}"],
+            ["[z-crypto](https://github.com/carlos-sweb/z-crypto)", "v0.3.0", "{{t_r4}}"],
             ["[z-json](https://github.com/carlos-sweb/z-json)", "v1.0.1", "{{t_r5_json}}"],
             ["[z-yaml](https://github.com/carlos-sweb/z-yaml)", "v1.0.1", "{{t_r5_yaml}}"],
             ["[z-toml](https://github.com/carlos-sweb/z-toml)", "v1.0.1", "{{t_r5_toml}}"],
@@ -47,7 +47,7 @@
             ["[z-md](https://github.com/carlos-sweb/z-md)", "v1.0.1", "{{t_r14}}"],
             ["[z-xml](https://github.com/carlos-sweb/z-xml)", "v0.1.3", "{{t_r15}}"],
             ["[z-shell](https://github.com/carlos-sweb/z-shell)", "v0.1.1", "{{t_r16}}"],
-            ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.3.0 / v0.3.0", "{{t_r6}}"],
+            ["[z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca)", "v0.4.0 / v0.4.0", "{{t_r6}}"],
           ],
         },
       ],
@@ -1805,8 +1805,8 @@ optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
 strip = true
 
 [sdk]
-version = "0.1.56"
-# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.56 (or $ZRUN_SDK_ROOT)
+version = "0.1.59"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.59 (or $ZRUN_SDK_ROOT)
 linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
 
 [features]
@@ -1876,8 +1876,8 @@ max_file_mb = 10`,
           code: `mkdir -p my-zrun-app/src && cd my-zrun-app
 
 # {{c_pick_pkg}}
-curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.56/zrun-sdk-v0.1.56.tar.gz
-mkdir -p ~/.z-run/sdk/v0.1.56 && tar -xzf zrun-sdk-v0.1.56.tar.gz -C ~/.z-run/sdk/v0.1.56`,
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.59/zrun-sdk-v0.1.59.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.59 && tar -xzf zrun-sdk-v0.1.59.tar.gz -C ~/.z-run/sdk/v0.1.59`,
         },
         { type: "prose", text: "{{p_step2}}" },
         {
@@ -1926,13 +1926,13 @@ EOF`,
           lang: "bash",
           code: `# {{c_opt_a}}
 zig build-exe -OReleaseFast -fstrip \\
-  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.56/sdk/zrun_sdk.zig \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzrun-core.a \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzregex-stub.a \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzjson_stub.a \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libztemporal_stub.a \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libzyaml_stub.a \\
-  $HOME/.z-run/sdk/v0.1.56/lib/x86_64-linux-musl/libztoml_stub.a \\
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.59/sdk/zrun_sdk.zig \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libzrun-core.a \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libzregex-stub.a \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libzjson_stub.a \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libztemporal_stub.a \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libzyaml_stub.a \\
+  $HOME/.z-run/sdk/v0.1.59/lib/x86_64-linux-musl/libztoml_stub.a \\
   -femit-bin=./my-app
 
 ./my-app
@@ -2088,7 +2088,7 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
           type: "table",
           headers: ["{{tp_h0}}", "{{tp_h1}}", "{{tp_h2}}", "{{tp_h3}}"],
           rows: [
-            ["zrun-sdk (core + all)", "v0.1.56", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
+            ["zrun-sdk (core + all)", "v0.1.59", "9 static incl. Windows + 3 .so", "{{tp_r0}}"],
             ["libzjson.a / .lib / .so / .dll", "v1.0.1", "976 KB (14 targets, 0 C deps)", "{{tp_r11}}"],
             ["libzyaml.a / .lib / .so / .dll", "v1.0.1", "1.4 MB (14 targets, 0 C deps)", "{{tp_r1}}"],
             ["libztoml.a / .lib / .so / .dll", "v1.0.1", "1.1 MB (14 targets, 0 C deps)", "{{tp_r2}}"],
@@ -2100,9 +2100,9 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
             ["libzmd.a / .lib / .so / .dll", "v1.0.1", "4.1 MB (14 targets, 0 C deps)", "{{tp_r13}}"],
             ["libzxml.a / .lib / .so / .dll", "v0.1.3", "2.7 MB (14 targets, 0 C deps)", "{{tp_r14}}"],
             ["libzshell.a / .lib / .so / .dll", "v0.1.1", "14 targets (0 C deps)", "{{tp_r15}}"],
-            ["libzvoca.a / .lib / .so", "v0.3.0", "5.8 MB (12 targets)", "{{tp_r3}}"],
-            ["libzargs.a / .lib / .so", "v0.3.0", "920 KB (12 targets)", "{{tp_r4}}"],
-            ["libzcrypto.a / .lib / .so", "v0.2.0", "1.5 MB (12 targets)", "{{tp_r5}}"],
+            ["libzvoca.a / .lib / .so", "v0.4.0", "6.0 MB (12 targets)", "{{tp_r3}}"],
+            ["libzargs.a / .lib / .so", "v0.4.0", "908 KB (12 targets)", "{{tp_r4}}"],
+            ["libzcrypto.a / .lib / .so", "v0.3.0", "1.5 MB (12 targets)", "{{tp_r5}}"],
             ["libzqr_t{1,2,3}.a / .lib / .so / .dll", "v1.7.0", "4.6 MB (14 targets, pure-Zig PNG)", "{{tp_r7}}"],
           ],
         },
@@ -2113,7 +2113,7 @@ cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo`,
 zig build-exe -OReleaseFast -fstrip \\
   --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \\
   libzrun-core.a libzregex.a libzjson.a libztemporal_stub.a \\
-  libzyaml.a libztoml.a libzvoca.a libzargs.a libzcrypto.a \\
+  libzyaml.a libztoml.a libzvoca_plugin.a libzvoca.a libzargs_plugin.a libzargs.a libzcrypto_plugin.a libzcrypto.a \\
   -femit-bin=./my-modular-app
 
 # {{c_regex_opts}}
@@ -2295,10 +2295,10 @@ command = ""`,
 
 fn defaultSdkDir(b: *std.Build) []const u8 {
     if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
-        if (root.len > 0) return b.fmt("{s}/v0.1.56", .{root});
+        if (root.len > 0) return b.fmt("{s}/v0.1.59", .{root});
     }
     if (b.graph.environ_map.get("HOME")) |home| {
-        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.56", .{home});
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.59", .{home});
     }
     return "zrun-sdk";
 }
