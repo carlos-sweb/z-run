@@ -698,6 +698,7 @@ pub fn renderConfigZigFull(
 }
 
 const starter_main_zig =
+    \\const std = @import("std");
     \\const zrun = @import("zrun_sdk");
     \\const config = @import("zrun_config");
     \\
@@ -717,10 +718,11 @@ const starter_main_zig =
     \\//     return zrun.Value.fromNumber(a + b);
     \\// }
     \\
-    \\pub fn main() !void {
+    \\pub fn main(init: std.process.Init) !void {
     \\    const engine = try zrun.Engine.initWithFeatures(config.features);
     \\    defer engine.deinit();
     \\
+    \\    try engine.setProcessArgs(init);
     \\    try config.registerPlugins(engine);
     \\    // try engine.defineFn("add", 2, addNative, null);
     \\    try engine.evalFile(config.script);
@@ -1674,6 +1676,9 @@ fn runBuild(
         } else if (std.mem.eql(u8, a, "run") or std.mem.eql(u8, a, "--run")) {
             should_run = true;
             run_args_start = idx + 1;
+            if (run_args_start < args.len and std.mem.eql(u8, args[run_args_start], "--")) {
+                run_args_start += 1;
+            }
             break;
         } else if (std.mem.eql(u8, a, "--")) {
             run_args_start = idx + 1;

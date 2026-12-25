@@ -562,4 +562,14 @@ pub const Engine = opaque {
     pub fn throwValue(self: *Engine, val: Value) Value {
         return .{ .bits = zrun_throw_value(self, val.bits) };
     }
+
+    pub fn setProcessArgs(self: *Engine, proc_init: std.process.Init) !void {
+        const arena = proc_init.arena.allocator();
+        var it = try std.process.Args.Iterator.initAllocator(proc_init.minimal.args, arena);
+        defer it.deinit();
+        _ = it.skip(); // argv[0]
+        var list: std.ArrayList([]const u8) = .empty;
+        while (it.next()) |a| try list.append(arena, try arena.dupe(u8, a));
+        try self.setScriptArgs(arena, list.items);
+    }
 };

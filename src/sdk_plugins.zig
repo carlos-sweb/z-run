@@ -655,13 +655,15 @@ pub fn scaffoldPlugin(
     const test_main_zig =
         \\// Local test entrypoint for this plugin (excluded from `z-run sdk plugin pack`).
         \\// For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
+        \\const std = @import("std");
         \\const zrun = @import("zrun_sdk");
         \\const config = @import("zrun_config");
         \\
-        \\pub fn main() !void {
+        \\pub fn main(init: std.process.Init) !void {
         \\    const engine = try zrun.Engine.initWithFeatures(config.features);
         \\    defer engine.deinit();
         \\
+        \\    try engine.setProcessArgs(init);
         \\    try config.registerPlugins(engine);
         \\    try engine.evalFile(config.script);
         \\}
