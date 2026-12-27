@@ -673,90 +673,61 @@ if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) 
         { type: "prose", text: "{{p_convert}}" },
         {
           type: "code",
-          lang: "bash",
-          code: `# {{c_conv_init}}
-z-run sdk init yaml2xml
-cd yaml2xml
-# {{c_conv_run}}
-z-run sdk check build run -- data.yaml data.xml`,
+          lang: "yaml",
+          code: `# data.yaml
+app:
+  name: z-run
+  version: "0.1.60"
+  enabled: true
+  retries: 3
+  features:
+    - yaml
+    - toml`,
         },
         {
           type: "code",
           lang: "js",
           code: `// {{c_conv_js_title}}
 const inputPath = os.args[0] || "data.yaml";
-const outputPath = os.args[1] || "data.xml";
-
-function escapeXmlText(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function escapeXmlAttr(str) {
-  return escapeXmlText(str)
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function sanitizeTagName(raw) {
-  const name = String(raw);
-  const valid = /^[A-Za-z_][A-Za-z0-9._-]*$/;
-  if (valid.test(name) && !/^xml/i.test(name)) {
-    return { tag: name, attr: "" };
-  }
-  const safe = name
-    .replace(/[^A-Za-z0-9._-]/g, "_")
-    .replace(/^([^A-Za-z_])/, "_$1");
-  const tag = /^xml/i.test(safe) ? \`_\${safe}\` : safe;
-  return { tag, attr: \` key="\${escapeXmlAttr(name)}"\` };
-}
-
-function valueToXml(value, rawTag = "root") {
-  const { tag, attr } = sanitizeTagName(rawTag);
-
-  if (value === null || value === undefined) {
-    return \`<\${tag}\${attr}/>\`;
-  }
-  if (Array.isArray(value)) {
-    const items = value.map((item) => valueToXml(item, "item")).join("");
-    return \`<\${tag}\${attr}>\${items}</\${tag}>\`;
-  }
-  if (typeof value === "object") {
-    const children = Object.keys(value)
-      .map((k) => valueToXml(value[k], k))
-      .join("");
-    return \`<\${tag}\${attr}>\${children}</\${tag}>\`;
-  }
-  return \`<\${tag}\${attr}>\${escapeXmlText(value)}</\${tag}>\`;
-}
+const outputPath = os.args[1] || "data.toml";
 
 try {
   const rawYaml = os.readFile(inputPath);
-  if (!YAML.validate(rawYaml)) {
-    // {{c_conv_reparse}}
-    YAML.parse(rawYaml);
-  }
-
   const data = YAML.parse(rawYaml);
-  const rawXml = valueToXml(data, "root");
-  const xml = XML.format(rawXml, { indent: 2, declaration: true });
+  const toml = TOML.stringify(data);
 
-  if (!XML.validate(xml)) {
-    throw new Error("Generated XML failed W3C XML 1.0 validation");
+  if (!TOML.validate(toml)) {
+    throw new Error("Generated TOML failed TOML 1.0.0 validation");
   }
 
-  // {{c_conv_roundtrip}}
-  const ast = XML.parse(xml);
-  os.writeFile(outputPath, xml);
-  console.log(\`OK: \${inputPath} -> \${outputPath} (root: <\${ast.name}>)\`);
+  os.writeFile(outputPath, toml);
+  console.log(\`OK: \${inputPath} -> \${outputPath}\`);
 } catch (err) {
   const loc = err.line ? \` at \${err.line}:\${err.column}\` : "";
   const code = err.code ? \` [\${err.code}]\` : "";
   console.error(\`\${err.name}\${code}\${loc}: \${err.message}\`);
   throw err;
 }`,
+        },
+        {
+          type: "code",
+          lang: "toml",
+          code: `# data.toml ({{c_conv_output}})
+[app]
+name = "z-run"
+version = "0.1.60"
+enabled = true
+retries = 3
+features = ["yaml", "toml"]`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_conv_init}}
+z-run sdk init yaml2toml
+cd yaml2toml
+# {{c_conv_run}}
+z-run sdk check build run -- data.yaml data.toml`,
         },
         { type: "callout", kind: "tip", title: "{{t_conv_title}}", text: "{{t_conv_text}}" },
       ],

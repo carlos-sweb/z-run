@@ -208,93 +208,62 @@ if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) 
 }
 ```
 
-## Converting between formats: data.yaml to data.xml (SDK)
+## Native conversion: data.yaml to data.toml
 
-`XML` is a modular SDK plugin (`xml = true` in `zrun.toml`), and `XML.format(str, opts?)` (alias `XML.stringify`) formats and validates an **XML string**, not a JS object. To convert `data.yaml` → `data.xml` into a standalone binary, parse with `YAML.parse`, serialize safely to XML 1.0 text (escaping `& < > " '` and sanitizing invalid tag names), then format and validate with `XML.format` / `XML.validate`. `z-run sdk check` automatically enables `yaml = true` and `xml = true`.
+`JSON`, `YAML`, and `TOML` convert directly between each other in one line with zero helper functions because all three parse and serialize JavaScript objects (`TOML.stringify(YAML.parse(raw))`). `XML.stringify` currently formats an XML string only (it is an alias of `XML.format`).
 
-```bash
-# Scaffold a minimal SDK project (zrun.toml, main.zig, src/app.js)
-z-run sdk init yaml2xml
-cd yaml2xml
-# Auto-enable yaml/xml in zrun.toml, compile static binary (~5.6 MB), and run
-z-run sdk check build run -- data.yaml data.xml
+```yaml
+# data.yaml
+app:
+  name: z-run
+  version: "0.1.60"
+  enabled: true
+  retries: 3
+  features:
+    - yaml
+    - toml
 ```
 
 ```js
-// src/app.js — Convert data.yaml -> data.xml (compiled with z-run sdk)
+// src/app.js — Convert data.yaml -> data.toml natively
 const inputPath = os.args[0] || "data.yaml";
-const outputPath = os.args[1] || "data.xml";
-
-function escapeXmlText(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
-function escapeXmlAttr(str) {
-  return escapeXmlText(str)
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-function sanitizeTagName(raw) {
-  const name = String(raw);
-  const valid = /^[A-Za-z_][A-Za-z0-9._-]*$/;
-  if (valid.test(name) && !/^xml/i.test(name)) {
-    return { tag: name, attr: "" };
-  }
-  const safe = name
-    .replace(/[^A-Za-z0-9._-]/g, "_")
-    .replace(/^([^A-Za-z_])/, "_$1");
-  const tag = /^xml/i.test(safe) ? `_${safe}` : safe;
-  return { tag, attr: ` key="${escapeXmlAttr(name)}"` };
-}
-
-function valueToXml(value, rawTag = "root") {
-  const { tag, attr } = sanitizeTagName(rawTag);
-
-  if (value === null || value === undefined) {
-    return `<${tag}${attr}/>`;
-  }
-  if (Array.isArray(value)) {
-    const items = value.map((item) => valueToXml(item, "item")).join("");
-    return `<${tag}${attr}>${items}</${tag}>`;
-  }
-  if (typeof value === "object") {
-    const children = Object.keys(value)
-      .map((k) => valueToXml(value[k], k))
-      .join("");
-    return `<${tag}${attr}>${children}</${tag}>`;
-  }
-  return `<${tag}${attr}>${escapeXmlText(value)}</${tag}>`;
-}
+const outputPath = os.args[1] || "data.toml";
 
 try {
   const rawYaml = os.readFile(inputPath);
-  if (!YAML.validate(rawYaml)) {
-    // Re-parse to throw structured SyntaxError with code/line/column
-    YAML.parse(rawYaml);
-  }
-
   const data = YAML.parse(rawYaml);
-  const rawXml = valueToXml(data, "root");
-  const xml = XML.format(rawXml, { indent: 2, declaration: true });
+  const toml = TOML.stringify(data);
 
-  if (!XML.validate(xml)) {
-    throw new Error("Generated XML failed W3C XML 1.0 validation");
+  if (!TOML.validate(toml)) {
+    throw new Error("Generated TOML failed TOML 1.0.0 validation");
   }
 
-  // Round-trip verification with z-xml
-  const ast = XML.parse(xml);
-  os.writeFile(outputPath, xml);
-  console.log(`OK: ${inputPath} -> ${outputPath} (root: <${ast.name}>)`);
+  os.writeFile(outputPath, toml);
+  console.log(`OK: ${inputPath} -> ${outputPath}`);
 } catch (err) {
   const loc = err.line ? ` at ${err.line}:${err.column}` : "";
   const code = err.code ? ` [${err.code}]` : "";
   console.error(`${err.name}${code}${loc}: ${err.message}`);
   throw err;
 }
+```
+
+```toml
+# data.toml (generated output)
+[app]
+name = "z-run"
+version = "0.1.60"
+enabled = true
+retries = 3
+features = ["yaml", "toml"]
+```
+
+```bash
+# Scaffold a minimal SDK project (zrun.toml, main.zig, src/app.js)
+z-run sdk init yaml2toml
+cd yaml2toml
+# Auto-enable yaml/toml in zrun.toml, compile static binary, and run
+z-run sdk check build run -- data.yaml data.toml
 ```
 
 > [!TIP] Structured errors without losing stderr
