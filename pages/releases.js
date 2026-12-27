@@ -119,8 +119,8 @@
           ]),
           m("div", { class: "card-surface rounded-2xl p-6 space-y-4" }, [
             m("div", [
-              m("h2", { class: "font-display text-lg font-bold" }, t.releasesPage.pluginsTitle),
-              m("p", { class: "text-xs text-[#949BA8] mt-1" }, t.releasesPage.pluginsSub),
+              m("h2", { class: "font-display text-lg font-bold" }, p.pluginsTitle),
+              m("p", { class: "text-xs text-[#949BA8] mt-1" }, p.pluginsSub),
             ]),
             m("div", { class: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" },
               [
