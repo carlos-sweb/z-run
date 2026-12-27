@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `compile` — Runtime & I/O (`runtime`)
 - **Keywords**: compile standalone embedFile -Dscript -Dts -Dcrypto -Dyaml -Dtoml musl kdl md xml
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/compile.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/compile
 - **Repository**: https://github.com/carlos-sweb/z-run
 

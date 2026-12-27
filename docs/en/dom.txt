@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `dom` — Native Libraries (`stdlib`)
 - **Keywords**: dom html5 css querySelector getComputedStyle umbrellajs cash zepto events sandbox exec eval z-dom z-html z-css
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/dom.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
 - **Repository**: https://github.com/carlos-sweb/z-run
 

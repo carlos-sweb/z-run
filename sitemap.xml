@@ -3,6 +3,10 @@
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://carlos-sweb.github.io/z-run/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://carlos-sweb.github.io/z-run/#!/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://carlos-sweb.github.io/z-run/#!/es" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://carlos-sweb.github.io/z-run/#!/pt" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://carlos-sweb.github.io/z-run/" />
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -15,16 +19,6 @@
     <loc>https://carlos-sweb.github.io/z-run/llms-full.txt</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/llms-es.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/llms-es-full.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://carlos-sweb.github.io/z-run/docs/en/intro.txt</loc>
@@ -123,106 +117,6 @@
   </url>
   <url>
     <loc>https://carlos-sweb.github.io/z-run/docs/en/plugins.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/intro.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/cli.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/modules.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/typescript.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/os.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/console.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/compile.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/crypto.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/formats.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/voca.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/qr.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/fetch.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/shell.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/dom.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/scraping.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/ecmascript.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/native-zig.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/sdk.txt</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://carlos-sweb.github.io/z-run/docs/es/plugins.txt</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

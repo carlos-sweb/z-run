@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `fetch` — Native Libraries (`stdlib`)
 - **Keywords**: fetch http https tls headers response json text bytes sri data url z-fetch
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/fetch.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/fetch
 - **Repository**: https://github.com/carlos-sweb/z-run
 

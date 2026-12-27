@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `formats` — Native Libraries (`stdlib`)
 - **Keywords**: json yaml toml kdl markdown commonmark xml parse parseAll stringify format toHtml render rawJSON validate try catch error SyntaxError TypeError RangeError config
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/formats.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/formats
 - **Repository**: https://github.com/carlos-sweb/z-run
 

@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `qr` — Native Libraries (`stdlib`)
 - **Keywords**: qr qrcode z-libqr encode decode svg png ascii tier t1 t2 t3 structured append fnc1 eci kanji renderoptions
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/qr.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/qr
 - **Repository**: https://github.com/carlos-sweb/z-run
 

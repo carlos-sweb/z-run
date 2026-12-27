@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `native-zig` — Engine & Advanced (`engine`)
 - **Keywords**: zig native extension defineGlobal ffi benchmark fibonacci bun node uint8array buffer gcNewString gcNewTypedArray hot path
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/native-zig.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
 - **Repository**: https://github.com/carlos-sweb/z-run
 

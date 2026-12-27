@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `plugins` — Engine & Advanced (`engine`)
 - **Keywords**: third-party plugins plugin-zig zrun-plugin.toml build.zig extern fn c-abi tree-shaking pack add remove libc musl glibc
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/plugins.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/plugins
 - **Repository**: https://github.com/carlos-sweb/z-run
 

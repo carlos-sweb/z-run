@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `os` — Runtime & I/O (`runtime`)
 - **Keywords**: readFile writeFile which args exit fs files enoent
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/os.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/os
 - **Repository**: https://github.com/carlos-sweb/z-run
 

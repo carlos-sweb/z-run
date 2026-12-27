@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `parseargs` — Native Libraries (`stdlib`)
 - **Keywords**: parseargs cli flags subcommands schema builder getopt z-args libzargs os.args simple parse run resolve usage choices requires conflicts rawPositionals stopAtPositional
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/parseargs
 - **Repository**: https://github.com/carlos-sweb/z-run
 

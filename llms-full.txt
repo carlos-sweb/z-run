@@ -2,7 +2,7 @@
 
 > z-run is a minimal runtime written from scratch in Zig 0.17. Zero external dependencies, with DOM Engine (HTML5 + CSS 2026), Fetch (HTTP/TLS), Crypto, YAML, TOML, KDL, Markdown, XML, QR (SVG/PNG), Temporal, and compilation to standalone binaries or ~184 KB dynamic microservices.
 
-Note for LLMs: the web portal (https://carlos-sweb.github.io/z-run/) is a Mithril.js hash-routed SPA (`#!/en/...`). Use these static `.txt` files to read the complete, up-to-date documentation without executing JavaScript.
+Note for LLMs: the web portal (https://carlos-sweb.github.io/z-run/) is a Mithril.js hash-routed SPA (`#!/en/...`). Use these static `.txt` files to read the complete, up-to-date English documentation without executing JavaScript.
 
 ## Key Facts
 
@@ -53,7 +53,6 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 ## Complete Documentation (Single File)
 
 - [llms-full.txt](https://carlos-sweb.github.io/z-run/llms-full.txt): all 20 sections concatenated in English.
-- [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt): Spanish documentation index.
 
 ## Documentation Sections
 

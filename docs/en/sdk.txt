@@ -5,9 +5,8 @@
 - **Version**: v0.1.60
 - **Section**: `sdk` — Engine & Advanced (`engine`)
 - **Keywords**: sdk libzrun.a libzrun.so c-abi zrun.h zrun_sdk.zig zrun.toml init build embed @embedFile readFileBytes embeddedFiles
-- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
-- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
-- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/sdk.txt
+- **LLM Index**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation**: https://carlos-sweb.github.io/z-run/llms-full.txt
 - **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
 - **Repository**: https://github.com/carlos-sweb/z-run
 
