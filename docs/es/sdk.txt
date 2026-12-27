@@ -1,0 +1,425 @@
+# SDK Precompilado (libzrun) (C-ABI · 3 s)
+
+> Compila extensiones nativas Zig, C, C++ o Rust en ~2–3 segundos con el SDK global (~/.z-run/sdk/v0.1.60/), embebe y manipula archivos locales y módulos HTTPS (`[embed]` + `@embedFile`) en 9 targets estáticos (incl. Windows .exe) o binarios dinámicos de ~184 KB.
+
+- **Versión**: v0.1.60
+- **Sección**: `sdk` — Motor y Avanzado (`engine`)
+- **Palabras clave**: sdk libzrun.a libzrun.so c-abi zrun.h zrun_sdk.zig zrun.toml init build embed @embedFile readFileBytes embeddedFiles
+- **Índice LLM (ES)**: https://carlos-sweb.github.io/z-run/llms-es.txt
+- **Documentación completa (ES)**: https://carlos-sweb.github.io/z-run/llms-es-full.txt
+- **Versión en inglés**: https://carlos-sweb.github.io/z-run/docs/en/sdk.txt
+- **URL Web (SPA)**: https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
+- **Repositorio**: https://github.com/carlos-sweb/z-run
+
+---
+
+Compilar todo `z-run` desde cero en `ReleaseFast` toma ~45 segundos porque optimiza el motor ECMAScript completo (`z-interpreter`, `z-regex`, `z-temporal`, `z-ts`, `z-crypto`). Para iterar rápido al escribir tus propias extensiones nativas, `z-run` ofrece el motor precompilado como librería **`libzrun.a`** (estática, por defecto) o **`libzrun.so`** (dinámica), junto con el wrapper **`sdk/zrun_sdk.zig`** y el header C11 **`include/zrun.h`**.
+
+## Los 3 modos de enlace
+
+| Modo | Artefacto | Tiempo ReleaseFast | Dependencias | Cuándo usarlo |
+| --- | --- | --- | --- | --- |
+| static (default) | libzrun.a (7.6 MB) | 3.01 s | Ninguna (0 libc) | Producción y distribución: binario standalone en Linux, macOS, FreeBSD y Windows (.exe). |
+| dynamic | libzrun.so / .dylib (6.3 MB) | 2.41 s | libc + rpath | Microservicios e iteración rápida: cada binario pesa solo ~184 KB compartiendo una única libzrun-core.so (20 microservicios = ~9 MB totales en vez de ~120 MB, además de páginas de RAM compartidas). |
+| source | zig build example-* | ~45 s | Toolchain Zig + árbol fuente | Cuando necesitas modificar el motor interno o acceder a internals sin C-ABI. |
+
+> [!NOTE] Compatibilidad multi-arquitectura (Linux, macOS, FreeBSD y Windows)
+> El bundle unificado `zrun-sdk-v0.1.40.tar.gz` (43 MB) se instala **una sola vez** en `~/.z-run/sdk/v0.1.40/` (o `$ZRUN_SDK_ROOT`) y trae **9 targets estáticos** (`.a` en Linux musl x64/ARM64/RISC-V, macOS Apple Silicon/Intel y FreeBSD x64/ARM64; `.lib` para generar **`.exe` nativos de Windows x64 y ARM64** desde Linux) más **3 targets dinámicos `.so`** (Linux GNU x64/ARM64/RISC-V) para desplegar microservicios de ~184 KB.
+
+## Inicio rápido (recomendado): z-run sdk install, init y build
+
+El SDK vive en el caché global **`~/.z-run/sdk/v0.1.60/`** (o `$ZRUN_SDK_ROOT`) para no duplicar archivos entre proyectos. `z-run sdk init` crea solo `zrun.toml`, `main.zig`, `src/app.js` y `.gitignore` (~2 KB) y reutiliza el SDK cacheado al instante:
+
+```bash
+z-run sdk install                      # descarga una sola vez el SDK global en ~/.z-run/sdk/v0.1.60/ (SHA256 verificado)
+mkdir my-zrun-app && cd my-zrun-app
+z-run sdk init my-app                  # usa --ts para src/app.ts, o --local para vendorear ./zrun-sdk/
+z-run sdk check build run              # escanea src/app.js, actualiza zrun.toml, compila ./bin/my-app (~3 s) y ejecuta
+z-run sdk build-dynamic run            # microservicios livianos: ./bin/my-app (~184 KB) + ./bin/lib/ portable
+z-run sdk check build-static target=all # compila las 9 arquitecturas (incl. Windows .exe) en ./bin/<target>/
+```
+
+El archivo **`zrun.toml`** generado controla el nombre del binario, carpeta de salida (`bin`), optimización, enlace (`static` o `dynamic`), qué globales JS se enlazan (`[features]`) y **qué archivos locales o URLs HTTPS se embeben y manipulan dentro del ejecutable (`[embed]`)**:
+
+```bash
+[app]
+name = "my-app"
+entry = "main.zig"
+script = "src/app.js"
+out_dir = "bin"          # ./bin/my-app (or ./bin/<target>/my-app with target=...)
+optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
+strip = true
+
+[sdk]
+version = "0.1.60"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.60 (or $ZRUN_SDK_ROOT)
+linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
+
+[features]
+ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
+regex = true             # RegExp (libzregex; false links ~2 KB stub saving ~1.6 MB)
+json = true              # ECMA-262 JSON (libzjson v1.0.1; false links ~2.5 KB stub)
+temporal = false         # TC39 Temporal + TZDB (false links ~2 KB stub saving ~800 KB+ from core)
+yaml = false             # YAML 1.2 (libzyaml v1.0.0; false enlaza stub ~2.9 KB)
+toml = false             # TOML 1.0 (libztoml v1.0.0; false links ~2.7 KB stub)
+crypto = false           # Plugin libzcrypto (los 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
+args = false             # Plugin libzargs (los 4 niveles: simple/Builder/Schema/Commands)
+voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
+qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
+fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
+dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
+kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / validate / format / stringify)
+md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
+xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / validate / format / stringify)
+shell = false            # Plugin libzshell (Shell`...` & os.shell: pipelines, builtins, globs, timeouts)
+os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
+
+[embed]
+enabled = true           # Embebe app.js, imports locales, assets y URLs HTTPS con @embedFile (binario 100% autocontenido)
+urls = true              # Embeber también módulos `import ... from "https://..."` vía .zrun-cache/ (binario 100% offline)
+include = ["."]          # Archivos o directorios raíz a escanear (relativos al proyecto)
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10
+```
+
+> [!WARNING] Arquitectura modular: [features] y linkage = "dynamic" modifican físicamente tu binario
+> El SDK es siempre modular: el bundle global `zrun-sdk-v0.1.60.tar.gz` en `~/.z-run/sdk/v0.1.60/` incluye `libzrun-core`, las 5 librerías de motor desacopladas con sus stubs de ~2–3 KB (`libzregex`/`libzregex-stub`, `libzjson`/`libzjson_stub`, `libztemporal_builtin`/`libztemporal_stub`, `libzyaml`/`libzyaml_stub`, `libztoml`/`libztoml_stub`) y todos los plugins oficiales (`voca`, `args`, `crypto`, `qr`, `fetch`, `dom`, `kdl`, `md`, `xml`, `shell`). Al correr `z-run sdk build`, solo se enlazan los módulos en `true` — dejar un módulo en `false` **excluye físicamente su código del binario final**. Con `linkage = "dynamic"` en Linux cada binario pesa **~184 KB** y comparte `libzrun-core.so` en disco y RAM.
+
+| Comando | Qué hace |
+| --- | --- |
+| z-run sdk install [ver] | Descarga y cachea el SDK unificado una sola vez en `~/.z-run/sdk/v<ver>/` (o `$ZRUN_SDK_ROOT`) con verificación SHA256. Compartido entre todos tus proyectos. |
+| z-run sdk list / path / uninstall | Lista versiones instaladas (`list`), imprime la ruta resuelta (`path`), o elimina versiones antiguas (`uninstall <ver>`). |
+| z-run sdk init [name] [--local] | Crea `zrun.toml`, `main.zig`, `src/app.js` (`--ts` para `src/app.ts`) y `.gitignore` reutilizando el caché global `~/.z-run/sdk/v0.1.60/` (usa `--local` para vendorear en `./zrun-sdk/`). |
+| z-run sdk check [--dry-run] | Escanea `app.js`/`app.ts` + imports locales (con o sin extensión, incluyendo `${...}`, `if (...) /re/`, `.match()`/`.search()`, `JSON.*`, `.json()`, `import ... with { type: "json" }` y `dom → regex + json`) y actualiza `[features]` en `zrun.toml`. Puedes fijar cualquier flag con `# pin` o `# keep` (ej. `json = true # pin`). |
+| z-run sdk check build [run] | Ejecuta `check` (actualiza `zrun.toml`), compila `./bin/<app.name>` y opcionalmente lo ejecuta (también soporta `check build-static` / `check build-dynamic`). |
+| z-run sdk build [run] | Compila en `./bin/<app.name>` obedeciendo `zrun.toml` tal cual sin modificarlo (alias: `z-run sdk run`). |
+| z-run sdk build-static [run] | Cambia `linkage = "static"` en `zrun.toml` y compila binario standalone (~4.7 MB sin regex, ~5.8 MB con regex). |
+| z-run sdk build-dynamic [run] | Cambia `linkage = "dynamic"` en `zrun.toml`, compila `./bin/<app.name>` (~184 KB) y copia los `.so` necesarios en `./bin/lib/` (`$ORIGIN/lib`, 100% portable). |
+| z-run sdk build --target=all | Compilación cruzada multi-target en `./bin/<target>/<app.name>`. Acepta `all` (9 estáticos incl. Windows `.exe`, o 3 `.so`), `host`, `linux`, `arm64`, `riscv64`, `macos`, `macos-x64`, `freebsd`, `freebsd-arm64`, `windows`, `win-arm64` o triples Zig. También `--sdk-dir` y `$ZRUN_SDK_ROOT`. |
+| z-run sdk cache-clean | Elimina los cachés locales del proyecto (`.zig-cache/`, `.zrun-cache/`, `zig-out/`) y muestra cuánto espacio se liberó. |
+| z-run sdk update | Actualiza `zrun-sdk/` a la última versión (o `--version <tag>`). |
+
+## Guía manual paso a paso (sin z-run sdk CLI)
+
+No necesitas clonar `z-run` ni `z-interpreter`. Solo necesitas **Zig 0.17.0** instalado y seguir estos 4 pasos literales. Al terminar, tu carpeta tendrá esta estructura exacta:
+
+```bash
+my-zrun-app/
+├── main.zig          # Arranque del motor + ejemplo mínimo comentado en Zig
+├── src/
+│   └── app.js        # Tu punto de entrada JS (o src/app.ts)
+├── bin/              # ./bin/my-app (or ./bin/<target>/my-app)
+└── zrun-sdk/         # Bundle all-in-one (9 targets estáticos incl. Windows + 3 .so)
+    ├── lib/<target>/libzrun-core.a (+ .so on Linux)
+    ├── sdk/zrun_sdk.zig
+    └── include/zrun.h
+```
+
+**Paso 1 — Crea el directorio y descarga el bundle unificado del SDK (trae todas las arquitecturas):**
+
+```bash
+mkdir -p my-zrun-app/src && cd my-zrun-app
+
+# Un solo archivo contiene todas las arquitecturas (.a y Linux .so):
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.60/zrun-sdk-v0.1.60.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.60 && tar -xzf zrun-sdk-v0.1.60.tar.gz -C ~/.z-run/sdk/v0.1.60
+```
+
+**Paso 2 — Crea `src/app.js`** (también puede ser `src/app.ts`; `evalFile` detecta TypeScript automáticamente por extensión):
+
+```bash
+cat << 'EOF' > src/app.js
+console.log("Hello z-run!");
+EOF
+```
+
+**Paso 3 — Crea `main.zig`** arrancando el motor y ejecutando `src/app.js` con `engine.evalFile` (incluye un ejemplo mínimo comentado para exponer funciones Zig a JS):
+
+```bash
+cat << 'EOF' > main.zig
+const zrun = @import("zrun_sdk");
+
+// Minimal native Zig function example (uncomment to expose to JavaScript).
+// For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
+// IMPORTANTE: toda función nativa del SDK debe llevar `callconv(.c)`
+//
+// fn addNative(
+//     engine: *zrun.Engine,
+//     _: ?*anyopaque,
+//     _: zrun.Value,
+//     args: [*]const zrun.Value,
+//     argc: usize,
+// ) callconv(.c) zrun.Value {
+//     if (argc < 2) return engine.throwTypeError("add(a, b): expected 2 numbers");
+//     const a = args[0].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     const b = args[1].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     return zrun.Value.fromNumber(a + b);
+// }
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    // try engine.defineFn("add", 2, addNative, null);
+    try engine.evalFile("src/app.js");
+}
+EOF
+```
+
+**Paso 4 — Compila y ejecuta (~3 segundos en ReleaseFast):** puedes hacerlo con un solo comando `zig build-exe` **o** usando un `build.zig` estándar.
+
+```bash
+# Forma A: un solo comando directo (sin build.zig)
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.60/sdk/zrun_sdk.zig \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzrun-core.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzregex-stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzjson_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libztemporal_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzyaml_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libztoml_stub.a \
+  -femit-bin=./my-app
+
+./my-app
+# Salida esperada:
+# Hello z-run!
+```
+
+```zig
+// Forma B (opcional): build.zig para compilar y correr con `zig build run -Doptimize=ReleaseFast`
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const sdk_mod = b.createModule(.{
+        .root_source_file = b.path("zrun-sdk/sdk/zrun_sdk.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const root_mod = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root_mod.addImport("zrun_sdk", sdk_mod);
+    root_mod.addObjectFile(b.path("zrun-sdk/lib/libzrun.a"));
+
+    const exe = b.addExecutable(.{
+        .name = "my-app",
+        .root_module = root_mod,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    const run_step = b.step("run", "Run the app");
+    run_step.dependOn(&run_cmd.step);
+}
+```
+
+> [!TIP] Errores comunes al empezar
+> 1) **Ruta de `zrun_sdk.zig`**: al descomprimir el tar en `zrun-sdk/`, el archivo queda en `zrun-sdk/sdk/zrun_sdk.zig` y la librería en `zrun-sdk/lib/libzrun.a`. 2) **`callconv(.c)` obligatorio**: todas las funciones pasadas a `engine.defineFn` deben declarar `callconv(.c)`. 3) **Misma arquitectura**: descarga el `libzrun-<target>.tar.gz` que coincida con tu OS y CPU (en Linux usa `*-linux-musl`; en Mac M1–M4 usa `aarch64-macos`).
+
+## Compilar el SDK localmente (.a y .so)
+
+```bash
+cd ~/z-run
+zig build lib -Doptimize=ReleaseFast                 # default: zig-out/lib/libzrun.a (7.6 MB, sin libc)
+zig build lib -Dlinkage=dynamic -Doptimize=ReleaseFast # solo dinámica: zig-out/lib/libzrun.so (6.3 MB)
+zig build lib -Dlinkage=both -Doptimize=ReleaseFast    # ambas: .a + .so + sdk/ + include/
+```
+
+## Ejemplo en Zig con sdk/zrun_sdk.zig
+
+Tu código importa únicamente `std` y `zrun_sdk` (cero imports de `z-interpreter`, `z-value` o `z-regex`). Cada valor `zrun.Value` viaja en un único registro de 64 bits (el NaN-box directo de `JSValue`), por lo que cruzar la frontera C-ABI tiene sobrecoste prácticamente cero:
+
+```zig
+const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn xorChecksumFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("xorChecksum: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return zrun.Value.fromNumber(@floatFromInt(acc));
+}
+
+fn reverseBytesFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("reverseBytes: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    const out = engine.allocUint8Array(input.len) orelse return zrun.Value.undefinedVal();
+    for (input, 0..) |b, i| out.bytes[input.len - 1 - i] = b;
+    return out.value;
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("xorChecksum", 1, xorChecksumFn, null);
+    try engine.defineFn("reverseBytes", 1, reverseBytesFn, null);
+
+    try engine.eval(
+        \\const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+        \\console.log(xorChecksum(payload), reverseBytes(payload).toHex());
+    );
+}
+```
+
+```bash
+# 1. Enlace estático con libzrun.a (default, ~3.0 s, binario 100% standalone)
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+# 2. Enlace dinámico con libzrun.so (~2.4 s, requiere -lc y -rpath)
+zig build-exe -OReleaseFast -fstrip -lc \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zig-out/sdk/zrun_sdk.zig \
+  zig-out/lib/libzrun.so -rpath zig-out/lib -femit-bin=./my-app-dyn
+
+# 3. Benchmark oficial incluido en el repo (static | dynamic | both | source | all)
+bash examples/sdk_fast_build/bench_build.sh both
+```
+
+## Referencia C-ABI (include/zrun.h) — C, C++ y Rust
+
+El header `include/zrun.h` expone las mismas 22 funciones `extern "C"` para embeber `z-run` desde C, C++ o Rust (`bindgen` / `extern "C"`):
+
+| Grupo | Funciones en include/zrun.h |
+| --- | --- |
+| Ciclo de vida | `zrun_abi_version`, `zrun_create`, `zrun_create_ex`, `zrun_destroy`, `zrun_eval`, `zrun_eval_file` |
+| Funciones host | `zrun_define_fn`, `zrun_new_function`, `zrun_define_global` |
+| Valores inmediatos | `zrun_val_undefined`, `zrun_val_null`, `zrun_val_bool`, `zrun_val_number`, `zrun_val_is_*`, `zrun_val_as_*` |
+| Strings y Uint8Array | `zrun_string_slice`, `zrun_new_string`, `zrun_uint8array_slice` (zero-copy), `zrun_new_uint8array` |
+| Objetos y Arrays (v1) | `zrun_new_object`, `zrun_set_prop`, `zrun_get_prop`, `zrun_object_keys`, `zrun_new_array`, `zrun_array_push`, `zrun_array_len`, `zrun_array_get` |
+| Handles Nativos External (v1) | `zrun_new_external(engine, ptr, type_tag, finalizer)`, `zrun_external_ptr`, `zrun_external_tag` |
+| Excepciones JS | `zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`, `zrun_new_error_object`, `zrun_new_typed_error(engine, kind, msg, len)` (`ZRUN_ERR_{GENERIC,TYPE,RANGE,SYNTAX}`), `zrun_throw_value` |
+
+```bash
+# Ejemplo mínimo en C enlazando contra libzrun.a
+cat << 'EOF' > demo.c
+#include "zrun.h"
+#include <string.h>
+
+int main(void) {
+    ZRunEngine *engine = zrun_create();
+    const char *code = "const x: number = 21 * 2; console.log({ answer: x });";
+    int rc = zrun_eval(engine, (const uint8_t *)code, strlen(code), true);
+    zrun_destroy(engine);
+    return rc;
+}
+EOF
+cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo
+```
+
+## Plugin C-ABI v1, libzrun-core.a y libzregex.a precompilado
+
+El propio binario `z-run` CLI y tus proyectos SDK consumen exactamente la misma arquitectura modular: **`libzrun-core.{a,so}`** + 5 librerías de motor C-ABI v1 intercambiables con stubs de ~2–3 KB (**`libzregex`**, **`libzjson`**, **`libztemporal`**, **`libzyaml`**, **`libztoml`** — cero acoplamiento a `z-run` ni `z-value`) + plugins oficiales C-ABI v1 (`libzvoca`, `libzargs`, `libzcrypto`, `libzqr`, `libzfetch`, `libzdom`, `libzkdl`, `libzmd`, `libzxml`, `libzshell`), además de tus propias librerías C/C++/Zig (SQLite3, libcurl, GTK4, Vulkan). Todo enlaza en ~3 s tanto en estático (`.a`) como en dinámico (`.so`).
+
+| Librería | Release | Tamaño tarball | Rol |
+| --- | --- | --- | --- |
+| zrun-sdk (core + all) | v0.1.60 | 9 static incl. Windows + 3 .so | Bundle all-in-one: `libzrun-core` + 5 librerías de motor + sus stubs + todos los plugins oficiales (9 `.a`/`.lib` + 3 `.so`) |
+| libzjson.a / .lib / .so / .dll | v1.0.1 | 976 KB (14 targets, 0 C deps) | Librería C-ABI v1 agnóstica: RFC 8259 JSON SIMD (intercambiable con `libzjson_stub` de 2.5 KB) |
+| libzyaml.a / .lib / .so / .dll | v1.0.1 | 1.4 MB (14 targets, 0 C deps) | Librería C-ABI v1 agnóstica: YAML 1.2 `{parse, parseAll, stringify, validate}` (intercambiable con `libzyaml_stub` de 2.9 KB) |
+| libztoml.a / .lib / .so / .dll | v1.0.1 | 1.1 MB (14 targets, 0 C deps) | Librería C-ABI v1 agnóstica: TOML 1.0.0 `{parse, stringify, validate}` (884/884 `toml-test`; intercambiable con `libztoml_stub` de 2.7 KB) |
+| libzdom + libzhtml + libzcss | v1.0.0 / v0.1.2 / v1.0.1 | 23 MB (14 targets, 0 C deps) | WHATWG DOM Engine (`dom = false` por defecto en SDK; HTML5 + CSS 2026 + `querySelector` + `getComputedStyle` + `EventTarget`; autodetectado por `z-run sdk check`) |
+| libzfetch.a / .lib / .so / .dll | v0.1.0 | 30 MB (14 targets, 0 C deps) | WHATWG Fetch en Zig puro (`fetch = false` por defecto en SDK; HTTP/1.1 + TLS 1.2/1.3 + `Headers` + SRI + `data:` URLs; autodetectado por `z-run sdk check`) |
+| libztemporal.a / .lib / .so / .dll | v0.3.0 | 560 KB (14 targets) | TC39 Temporal desacoplado (`temporal = false` por defecto en SDK, intercambiable con `libztemporal_stub` de 1.9 KB; autodetectado por `z-run sdk check`) |
+| libzregex.a / .lib / .so / .dll | v1.0.1 | 6.3 MB (14 targets) | Motor ECMA-262 RegExp + Unicode 16 + JIT precompilado (intercambiable por `libzregex-stub` de ~2 KB) |
+| libzkdl.a / .lib / .so / .dll | v0.1.3 | 3.4 MB (14 targets, 0 C deps) | Plugin opcional (`kdl = false`): KDL v2.0.0 (`KDL.parse`, `format`, `stringify`, 338/338 spec oficial) |
+| libzmd.a / .lib / .so / .dll | v1.0.1 | 4.1 MB (14 targets, 0 C deps) | Plugin opcional (`md = false`): CommonMark 0.31.2 (`Markdown.toHtml`, `render`, `parse`, 652/652 spec oficial) |
+| libzxml.a / .lib / .so / .dll | v0.1.3 | 2.7 MB (14 targets, 0 C deps) | Plugin opcional (`xml = false`): W3C XML 1.0 5.ª ed. (`XML.parse`, `format`, `stringify`, 568/568 xmlconf) |
+| libzshell.a / .lib / .so / .dll | v0.1.1 | 14 targets (0 C deps) | Plugin opcional (`shell = false`): motor shell multiplataforma Zig puro (`Shell` + `os.shell`) |
+| libzvoca.a / .lib / .so | v0.4.0 | 6.0 MB (12 targets) | Plugin externo: Voca.* completo (67 funciones + Voca.chain + version) |
+| libzargs.a / .lib / .so | v0.4.0 | 908 KB (12 targets) | Plugin externo: ParseArgs completo (4 Niveles: simple, Builder, Schema, Commands + os.argsParser) |
+| libzcrypto.a / .lib / .so | v0.3.0 | 1.5 MB (12 targets) | Plugin externo: Crypto completo (9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws + os.crypto) |
+| libzqr_t{1,2,3}.a / .lib / .so / .dll | v1.7.0 | 4.6 MB (14 targets, pure-Zig PNG) | Plugin opcional (`qr = false` por defecto): `Qr` + `Qr.t1`/`t2`/`t3` (ISO/IEC 18004 encode, SVG, ASCII, decode, Structured Append) |
+
+```bash
+# Enlazar libzrun-core.a + librerías de motor C-ABI v1 + plugins externos en ~3 s
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \
+  libzrun-core.a libzregex.a libzjson.a libztemporal_stub.a \
+  libzyaml.a libztoml.a libzvoca_plugin.a libzvoca.a libzargs_plugin.a libzargs.a libzcrypto_plugin.a libzcrypto.a \
+  -femit-bin=./my-modular-app
+
+# Compilar z-run desde fuente más rápido con libzregex.a precompilado, o sin RegExp (binario de ~5.5 MB)
+zig build install -Doptimize=ReleaseFast -Dregex-sdk-dir=/path/to/libzregex
+zig build install -Doptimize=ReleaseFast -Dregex=false
+```
+
+> [!NOTE] Plugin C-ABI v1 disponible (objetos, arrays y handles External)
+> Tanto `include/zrun.h` como `sdk/zrun_sdk.zig` exponen **`ZRUN_ABI_VERSION = 1`** con constructores de objetos y arrays JS anidados (`zrun_new_object`, `zrun_set_prop`, `zrun_new_array`, `zrun_array_push`), `zrun_object_keys`, `zrun_new_function` y punteros opacos **`External`** con finalizador GC (`zrun_new_external`) para envolver handles nativos de C como `sqlite3*`, `CURL*` o `VkDevice`.
+
+## Embebido declarativo de archivos y URLs HTTPS (`[embed]` + `@embedFile`)
+
+Sin inventar sintaxis extra en JavaScript/TypeScript, activa `[embed]` en `zrun.toml` para que `z-run sdk build` incruste `app.js`, tus imports locales, tus **`import ... from "https://..."`** (incluyendo sub-imports transitivos de CDN) y tus assets locales (`.json`, `.yaml`, `.toml`, `.kdl`, `.xml`, `.md`, `.csv`, `.html`, `.png`, `.jpg`, `.wasm`, etc.) directamente en `.rodata` usando `@embedFile` nativo de Zig. En runtime, el ejecutable corre **100% offline y sin archivos externos** mediante el VFS in-memory conectado a `import`, `os.readFile`, `os.readFileBytes` y `os.embeddedFiles()`.
+
+```toml
+[embed]
+enabled = true
+urls = true              # Embeber también módulos `import ... from "https://..."` vía .zrun-cache/ (binario 100% offline)
+include = ["."]          # Archivos o directorios raíz a escanear (relativos al proyecto)
+# extensions = ["js", "ts", "json", "yaml", "toml", "kdl", "xml", "md", "csv", "txt", "html", "css", "png", "jpg", "wasm"]
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10
+```
+
+| Clave en `[embed]` | Por defecto | Comportamiento |
+| --- | --- | --- |
+| enabled | false | Activa el escáner y genera constantes `@embedFile` en `.zig-cache/zrun_config.zig`. |
+| urls | true | Recorre e incrusta `import ... from "https://..."` y sus sub-imports CDN preservando `final_url` tras redirects. |
+| include | ["."] | Lista de directorios o archivos relativos al proyecto a incluir (nunca sigue symlinks ni `..`). |
+| extensions | 33 extensiones (código, datos, imágenes, wasm) | Lista blanca de extensiones permitidas (sin importar mayúsculas/minúsculas ni punto inicial). |
+| exclude_extensions | [] | Exclusión por extensión (ej. `["mp4", "mkv"]`). Siempre tiene prioridad sobre `extensions`. |
+| exclude_paths | [] | Exclusión por ruta o glob (`*`, `**`, `?`). Además `.git`, `.zig-cache`, `bin`, `node_modules`, `zrun.toml` y `main.zig` se excluyen siempre. |
+| max_file_mb | 10 | Tope máximo por archivo en MiB para evitar embeber binarios gigantes por accidente (`0` = sin tope). |
+
+```js
+// 100% JS/TS estándar: funciona igual en `z-run app.js` (disco) y en el binario autocontenido (VFS .rodata)
+import { greet } from "./helper.js";
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+const data = JSON.parse(os.readFile("./data.json"));
+const logo = os.readFileBytes("./assets/logo.png"); // Uint8Array
+console.log(greet(data.app), ppIs.isString("offline"), logo.length, os.embeddedFiles());
+```
+
+> [!TIP] Cero cambios en main.zig
+> `config.registerPlugins(engine)` registra automáticamente toda la tabla `@embedFile` en el VFS del engine (sin copiar bytes) y deduplica archivos compartidos entre alias de URLs remotas.
+
+## Benchmarks reales medidos (Linux x86_64, ReleaseFast)
+
+| Modo / Runtime | Compilación fría | sumSq(10M) | xor(10MB) | rev(1MB) |
+| --- | --- | --- | --- | --- |
+| pure-zig (base) | — | 0.000 ms | 2.750 ms | 0.277 ms |
+| sdk + libzrun.a (estático, 7.6 MB) | 3.01 s | 0.000 ms | 2.776 ms | 0.534 ms |
+| sdk + libzrun.so (dinámico, 6.3 MB) | 2.41 s | 0.001 ms | 2.760 ms | 0.550 ms |
+| z-run + native (desde fuente) | ~45 s | 0.000 ms | 2.580 ms | 0.754 ms |
+| bun (JS puro) | — | 11.415 ms | 3.244 ms | 0.793 ms |
+| node (JS puro) | — | 19.027 ms | 6.422 ms | 1.212 ms |
+
+---
+
+## Navegación
+
+- Anterior: [Extensiones Nativas en Zig (Zero-FFI)](https://carlos-sweb.github.io/z-run/docs/es/native-zig.txt)
+- Siguiente: [Plugins (C-ABI v1)](https://carlos-sweb.github.io/z-run/docs/es/plugins.txt)
+- Índice completo: [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt)

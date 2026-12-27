@@ -1,0 +1,71 @@
+# Fetch API (HTTP / TLS) (WHATWG Fetch · TLS 1.3)
+
+> Pure-Zig WHATWG Fetch client (HTTP/1.1 + TLS 1.2/1.3, 0 C dependencies) as an optional SDK plugin.
+
+- **Version**: v0.1.60
+- **Section**: `fetch` — Native Libraries (`stdlib`)
+- **Keywords**: fetch http https tls headers response json text bytes sri data url z-fetch
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/fetch.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/fetch
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+The optional `fetch` plugin exposes `fetch(url, init?)` and `new Headers(init?)` powered by `z-fetch` (pure Zig 0.17, 0 C dependencies, TLS 1.2/1.3 with native OS Root CA bundles, `gzip`/`deflate`/`zstd` decompression, SRI, and `data:` URLs).
+
+> [!NOTE] Auto-enabled with z-run sdk check
+> In SDK projects, `fetch = false` by default to keep minimal binaries small. When your code uses `fetch(...)` or `Headers`, run `z-run sdk check build run` and `zrun.toml` will flip `fetch = true` automatically, linking `libzfetch_plugin` + `libzfetch`.
+
+## Basic Usage (GET, POST, Headers)
+
+`fetch()` returns a standard `Promise<Response>` compatible with `await` and `.then()`, enforcing WHATWG redirect rules (up to 20 hops, 301/302/303/307/308 method/body rules, and cross-origin `Authorization`/`Cookie` stripping).
+
+```javascript
+// GET JSON with await
+const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch", {
+  headers: { "User-Agent": "z-run" },
+});
+if (res.ok) {
+  const data = await res.json();
+  console.log(res.status, data.full_name, data.stargazers_count);
+}
+
+// POST with Headers and JSON body
+const h = new Headers({ "Content-Type": "application/json" });
+h.set("X-Client", "z-run");
+
+const created = await fetch("https://httpbin.org/post", {
+  method: "POST",
+  headers: h,
+  body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
+  redirect: "follow", // "follow" | "manual" | "error"
+});
+console.log(created.status, created.headers.get("content-type"));
+console.log(await created.text());
+```
+
+## API Reference
+
+| API | Description |
+| --- | --- |
+| fetch(url, init?) | Performs an HTTP/HTTPS/`data:` request and returns `Promise<Response>`. Supports `method`, `headers`, `body` (`string` or `Uint8Array`), `redirect`, `integrity`, `timeoutMs`, and `maxBodyBytes`. |
+| res.status / ok / redirected / url | Numeric HTTP status code, `ok` boolean (200–299), `redirected` boolean, and final URL. |
+| res.text() / json() / bytes() | Single-use body consumers (`bodyUsed`) returning `Promise<string>`, `Promise<any>` (JSON), or `Promise<Uint8Array>`. |
+| res.headers.get() / has() / getSetCookie() | Case-insensitive response header access and full uncombined `Set-Cookie` array. |
+| new Headers(init?) | Constructor with RFC 9110 validation (CR/LF injection protection) and `.get/.set/.append/.delete/.has`. |
+| integrity: "sha256-..." | W3C Subresource Integrity verification (`sha256-`, `sha384-`, `sha512-`). |
+| data:[mime][;base64],... | Offline RFC 2397 `data:` URL support (plain text, percent-encoded, and base64). |
+
+## Full Documentation in the Original Repository
+
+For WHATWG Fetch spec details, native Zig/C usage, and the 5-layer conformance suite, see the original repository: [https://github.com/carlos-sweb/z-fetch](https://github.com/carlos-sweb/z-fetch).
+
+---
+
+## Navigation
+
+- Previous: [QR Codes (z-libqr)](https://carlos-sweb.github.io/z-run/docs/en/qr.txt)
+- Next: [Cross-Platform Shell (z-shell)](https://carlos-sweb.github.io/z-run/docs/en/shell.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

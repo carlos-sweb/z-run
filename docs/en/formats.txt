@@ -1,0 +1,217 @@
+# Data & Document Formats (JSON · YAML · TOML · KDL · MD · XML)
+
+> Native Zig parsers and serializers for JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2), and W3C XML 1.0.
+
+- **Version**: v0.1.60
+- **Section**: `formats` — Native Libraries (`stdlib`)
+- **Keywords**: json yaml toml kdl markdown commonmark xml parse parseAll stringify format toHtml render rawJSON validate try catch error SyntaxError TypeError RangeError config
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/formats.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/formats
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+z-run ships decoupled pure-Zig zero-libc C-ABI v1 engine libraries with ~2.5–2.9 KB swappable stubs for **JSON**, **YAML 1.2**, and **TOML 1.0.0**, plus modular SDK plugins for **KDL v2.0.0**, **Markdown (CommonMark 0.31.2)**, and **W3C XML 1.0**. Every format can be toggled individually in `zrun.toml` (and auto-detected via `z-run sdk check`).
+
+| Global | Methods | SDK Flag | Notes |
+| --- | --- | --- | --- |
+| JSON | JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON | json = true | RFC 8259 (`z-json v1.0.1`, SIMD) + ES2025 `JSON.rawJSON`; `json = false` links `libzjson_stub` (~2.5 KB). |
+| YAML | YAML.parse(str), YAML.parseAll(str), YAML.stringify(val), YAML.validate(str) | yaml = true | YAML 1.2 Core Schema (`z-yaml v1.0.1`, SIMD): `parse`, `parseAll` (`---`), `stringify`, `validate`, and structured diagnostics. |
+| TOML | TOML.parse(str), TOML.stringify(obj), TOML.validate(str) | toml = true | TOML 1.0.0 (`z-toml v1.0.1`, 884/884 `toml-test`): tables, arrays of tables, RFC 3339 datetimes, `validate`, and structured diagnostics. |
+| KDL | KDL.parse(str), KDL.validate(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version() | kdl = true | KDL v2.0.0 (`z-kdl v0.1.3`, 338/338 official spec, `validate`, and structured errors) powered by [z-kdl](https://github.com/carlos-sweb/z-kdl). |
+| Markdown | Markdown.toHtml(str, opts?), Markdown.render(str, opts?), Markdown.parse(str), Markdown.version() | md = true | CommonMark 0.31.2 (`z-md v1.0.1`, 652/652 official spec, safe mode, and diagnostics) powered by [z-md](https://github.com/carlos-sweb/z-md). |
+| XML | XML.parse(str), XML.validate(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version() | xml = true | W3C XML 1.0 5th Ed. (`z-xml v0.1.3`, 568/568 xmltest+oasis, `validate`, and structured errors) powered by [z-xml](https://github.com/carlos-sweb/z-xml). |
+
+> [!NOTE] Automatic detection & importing data files
+> Enable `json`, `yaml`, `toml`, `kdl`, `md`, or `xml` in `zrun.toml` or run `z-run sdk check`. To load `.yaml`, `.toml`, `.kdl`, `.xml`, or `.md` files (including offline via `[embed]`), import them as text with `import raw from "./config.yaml" with { type: "text" }` and pass the text to the corresponding parser.
+
+## YAML & TOML
+
+```js
+// Import, validate, mutate, and serialize YAML 1.2
+import rawYaml from "./config.yaml" with { type: "text" };
+if (YAML.validate(rawYaml)) {
+  const cfg = YAML.parse(rawYaml);
+  cfg.features.push("crypto");
+  os.writeFile("config.yaml", YAML.stringify(cfg));
+}
+
+// Multi-document YAML streams with YAML.parseAll
+const docs = YAML.parseAll("---\nenv: dev\n---\nenv: prod\n");
+console.log(docs.length, docs[1].env); // 2 "prod"
+
+// Import, validate, and round-trip TOML 1.0.0
+import rawToml from "./config.toml" with { type: "text" };
+console.log(TOML.validate(rawToml)); // true
+const tomlStr = TOML.stringify({
+  name: "z-run",
+  server: { host: "0.0.0.0", port: 8080 },
+});
+const parsed = TOML.parse(tomlStr);
+console.log(parsed.server.port); // 8080
+```
+
+## KDL v2.0.0 (z-kdl)
+
+`KDL.parse(input)` returns an array of nodes shaped as `{ name, type, args, props, children }` with native JS values (`string`, `number`, `boolean`, `null`, `Infinity`, `-Infinity`, `NaN`). `KDL.format(input, opts?)` (alias `KDL.stringify`) emits canonical KDL v2.0.0. Repository: [carlos-sweb/z-kdl](https://github.com/carlos-sweb/z-kdl).
+
+```js
+// Parse KDL v2.0.0 configuration with nested blocks and properties
+const nodes = KDL.parse(`
+  server "127.0.0.1" port=8080 tls=#true {
+    route "/api" timeout=30.5
+  }
+`);
+console.log(nodes[0].name, nodes[0].args[0], nodes[0].props.port);
+// "server" "127.0.0.1" 8080
+
+// Canonical formatting with configurable indentation
+const formatted = KDL.format('node "hello" b=1 { child 42 }', { indent: 2 });
+console.log(formatted);
+```
+
+## Markdown / CommonMark 0.31.2 (z-md)
+
+`Markdown.toHtml(input, opts?)` (alias `Markdown.render`) converts CommonMark to HTML5, while `Markdown.parse(input)` returns the full AST (`document`, `heading`, `paragraph`, `list`, `code_block`, `link`, `image`, etc.). Repository: [carlos-sweb/z-md](https://github.com/carlos-sweb/z-md).
+
+```js
+// Convert CommonMark to HTML5
+const html = Markdown.toHtml("# Hello **z-run**\n\nVisit [docs](https://carlos-sweb.github.io/z-run/).");
+console.log(html);
+
+// Safe mode for untrusted content
+const safeHtml = Markdown.toHtml(
+  "<script>alert(1)</script>\n\n[click](javascript:alert(1))",
+  { safe: true }
+);
+
+// Inspect the CommonMark AST
+const ast = Markdown.parse("# Title\n\nParagraph with *emphasis*.");
+console.log(ast.type, ast.children[0].type, ast.children[0].level);
+// "document" "heading" 1
+```
+
+> [!TIP] Safe Mode ({ safe: true })
+> When `safe: true` is enabled, `Markdown.toHtml` strips raw HTML blocks/inlines and blocks unsafe URLs (`javascript:`, `vbscript:`, `file:`, leading control bytes, and `data:image/svg+xml`), allowing only raster `data:image/png;`, `gif`, `jpeg`, and `webp` images.
+
+## W3C XML 1.0 (z-xml)
+
+`XML.parse(input)` parses strict W3C XML 1.0 (including internal DTD subset, CDATA, comments, PIs, and UTF-8/UTF-16) and returns the root node with `element` (`name`, `attrs`, `children`), `text`, `cdata`, `comment`, and `pi` nodes. `XML.format(input, opts?)` (alias `XML.stringify`) serializes with `{ indent, declaration }`. Repository: [carlos-sweb/z-xml](https://github.com/carlos-sweb/z-xml).
+
+```js
+// Parse XML 1.0 with entities and attributes
+const feed = XML.parse(
+  '<?xml version="1.0"?><feed v="2"><item id="42">Zig &amp; XML</item></feed>'
+);
+console.log(feed.name, feed.attrs.v, feed.children[0].children[0].data);
+// "feed" "2" "Zig & XML"
+
+// Format with indentation and XML declaration
+const pretty = XML.format('<root><a id="1">hi</a></root>', {
+  indent: 2,
+  declaration: true,
+});
+console.log(pretty);
+```
+
+> [!NOTE] Billion Laughs protection & strict bounds
+> `z-xml` enforces W3C XML 1.0 well-formedness (duplicate attributes, `--` in comments, `]]>` in text, reserved `xml` PI targets) and caps nesting depth, node count, and entity expansions to prevent DoS attacks.
+
+## Structured Error Handling (try / catch & validate)
+
+Every parser and serializer **throws native catchable JavaScript exceptions** (`SyntaxError`, `RangeError`, `TypeError`) without ever panicking or crashing the process. Across all 5 non-ECMA formats (`YAML`, `TOML`, `KDL`, `XML`, `Markdown`), thrown errors carry structured properties (`err.code`, `err.format`, `err.line`, `err.column`, `err.offset`, matching `ParseArgs`), while `JSON` preserves pure ECMA-262 / Test262 semantics. You can also call `YAML.validate`, `TOML.validate`, `KDL.validate`, or `XML.validate` for exception-free validation.
+
+| Global | Parse / format error | Type / stringify error | Exception-free check / notes |
+| --- | --- | --- | --- |
+| JSON | `SyntaxError` | `TypeError` | Pure ECMA-262 (Test262): `SyntaxError` / `TypeError` with no extra properties. |
+| YAML | `SyntaxError` / `RangeError` | `TypeError` / `RangeError` | `YAML.validate(str)` returns `boolean`; `RangeError` on `DEPTH_EXCEEDED` or `ALIAS_LIMIT_EXCEEDED`. |
+| TOML | `SyntaxError` / `RangeError` | `TypeError` / `RangeError` | `TOML.validate(str)` returns `boolean`; `TypeError` on `TOP_LEVEL_NOT_OBJECT` or `UNSERIALIZABLE`. |
+| KDL | `SyntaxError` / `RangeError` | `TypeError` | `KDL.validate(str)` returns `boolean`; `SyntaxError` on invalid KDL syntax, `RangeError` on limits. |
+| Markdown | `RangeError` | `TypeError` | CommonMark accepts almost any text; `RangeError` on `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, or `INPUT_TOO_LARGE`. |
+| XML | `SyntaxError` / `RangeError` | `TypeError` | `XML.validate(str)` returns `boolean`; `RangeError` on `ENTITY_EXPANSION_LIMIT_EXCEEDED` (Billion Laughs) or limits. |
+
+## Error object properties (YAML, TOML, KDL, XML, Markdown)
+
+Every exception caught in `catch (err)` inherits from its native ECMA-262 prototype (`err instanceof SyntaxError`, `RangeError`, or `TypeError`), defines `err.message` as non-enumerable, and attaches stable machine-readable fields:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `err.name` | `string` | ECMA-262 class: `"SyntaxError"`, `"RangeError"`, or `"TypeError"`. |
+| `err.code` | `string` | Stable `SCREAMING_SNAKE_CASE` spec-specific error code (e.g. `"TAB_INDENTATION"`, `"DUPLICATE_KEY"`, `"MISMATCHED_TAG"`). |
+| `err.format` | `string` | Format identifier that raised the error: `"yaml"`, `"toml"`, `"kdl"`, `"xml"`, or `"markdown"`. |
+| `err.line` | `number \| undefined` | 1-based line number (omitted on locationless errors like `CIRCULAR_STRUCTURE` or `INVALID_ARGUMENT`). |
+| `err.column` | `number \| undefined` | 1-based column within the line (omitted when no source location applies). |
+| `err.offset` | `number \| undefined` | 0-based byte offset (in `XML`, offset into the normalized UTF-8 stream after `\r\n` → `\n` / UTF-16 → UTF-8). |
+| `err.message` | `string` | Human-readable diagnostic message with code and `line:column` (non-enumerable per ECMA-262). |
+
+## Catalog of err.code values by format
+
+| Format | SyntaxError codes | RangeError / TypeError codes |
+| --- | --- | --- |
+| YAML (`yaml`) | `TAB_INDENTATION`, `UNSUPPORTED_BLOCK_SCALAR`, `UNSUPPORTED_FEATURE`, `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `BAD_INDENTATION`, `UNKNOWN_ALIAS`, `INVALID_UTF8` | `DEPTH_EXCEEDED`, `ALIAS_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`) |
+| TOML (`toml`) | `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_DATETIME`, `INVALID_UTF8`, `DUPLICATE_KEY`, `UNSUPPORTED_FEATURE` | `DEPTH_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `TOP_LEVEL_NOT_OBJECT`, `UNSERIALIZABLE`, `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`) |
+| KDL (`kdl`) | `INVALID_UTF8`, `DISALLOWED_CODE_POINT`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_IDENTIFIER`, `INVALID_KEYWORD`, `INVALID_TYPE_ANNOTATION`, `UNCLOSED_COMMENT`, `UNCLOSED_BLOCK` | `INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+| XML (`xml`) | `INVALID_UTF8`, `INVALID_XML_CHAR`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_XML_DECL`, `INVALID_NAME`, `INVALID_COMMENT`, `INVALID_PI`, `INVALID_CDATA`, `INVALID_DOCTYPE`, `INVALID_ENTITY_REF`, `INVALID_CHAR_REF`, `DUPLICATE_ATTRIBUTE`, `MISMATCHED_TAG`, `ILLEGAL_CDATA_END_IN_TEXT`, `UNESCAPED_LESS_THAN_IN_ATTR`, `MISSING_ROOT_ELEMENT`, `TRAILING_CONTENT`, `RECURSIVE_ENTITY` | `INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `ENTITY_EXPANSION_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+| Markdown (`markdown`) | — | `INPUT_TOO_LARGE`, `NODE_LIMIT_EXCEEDED`, `DEPTH_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+
+```js
+// Catch structured errors in YAML and TOML (SyntaxError + line/col/offset)
+try {
+  YAML.parse("a:\n\tb: 1");
+} catch (err) {
+  console.error(err.name, err.code, err.format, err.line, err.column, err.offset);
+  // SyntaxError TAB_INDENTATION yaml 2 1 3
+}
+
+try {
+  TOML.parse("port = 80\nport = 90\n");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.line, err.message);
+  // true DUPLICATE_KEY 2 "TOML [DUPLICATE_KEY] at 2:5: duplicate key or redefined table"
+}
+
+// Catch serialization errors (TypeError / RangeError + err.code)
+try {
+  TOML.stringify("not-an-object");
+} catch (err) {
+  console.error(err.name, err.code, err.format);
+  // TypeError TOP_LEVEL_NOT_OBJECT toml
+}
+
+// Catch structured errors in XML, KDL, and Markdown
+try {
+  XML.parse("<root>\n  <a>\n  </b>\n</root>");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line, err.column);
+  // true MISMATCHED_TAG xml 3 6
+}
+
+try {
+  KDL.parse("parent {\n  child 1\n");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line);
+  // true UNCLOSED_BLOCK kdl 3
+}
+
+try {
+  Markdown.toHtml("ok\n" + "> ".repeat(280) + "x");
+} catch (err) {
+  console.error(err instanceof RangeError, err.code, err.format, err.line);
+  // true DEPTH_LIMIT_EXCEEDED markdown 2
+}
+
+// Fast exception-free validation across YAML, TOML, KDL, and XML
+if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) || !XML.validate(rawXml)) {
+  console.warn("Invalid payload");
+}
+```
+
+---
+
+## Navigation
+
+- Previous: [Global Crypto (9 Sub-modules)](https://carlos-sweb.github.io/z-run/docs/en/crypto.txt)
+- Next: [ParseArgs (4-Tier CLI Parser)](https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

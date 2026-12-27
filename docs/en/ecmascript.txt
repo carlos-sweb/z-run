@@ -1,0 +1,45 @@
+# ECMAScript 2025 & Temporal (100% Test262)
+
+> Full modern language coverage: 45,639 / 45,639 Test262 executed tests passing, including Temporal and RegExp /v.
+
+- **Version**: v0.1.60
+- **Section**: `ecmascript` — Engine & Advanced (`engine`)
+- **Keywords**: temporal regexp iterator using disposable uint8array base64 hex proxy shadowrealm decorators tco atomics
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/ecmascript.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/ecmascript
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+| Standard Area | Status | Highlights |
+| --- | --- | --- |
+| test/language (28/28 areas) | 100.0% | Classes, private fields/methods, Stage 3 Decorators, `using`/`await using`, Proper Tail Calls (TCO), generators/async generators. |
+| Temporal (4,611 / 4,611) | 100.0% | `PlainDate`, `PlainTime`, `PlainDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Instant`, `Duration`, `ZonedDateTime`. |
+| RegExp (1,878 / 1,878) | 100.0% | `z-regex v1.0.0` with `/u` and `/v` flags (set operations `--`/`&&`, `\p{...}`, variable lookbehind, `iv` case-folding). |
+| ES2025 Built-ins | 100.0% | Iterator helpers (`.map`, `.filter`, `.take`, `.toArray`), `DisposableStack`, `Uint8Array` Base64/Hex, `ResizableArrayBuffer`, `ImmutableArrayBuffer`, `ShadowRealm`, `Proxy`, `Atomics.waitAsync`. |
+
+```js
+// Native Temporal (100% Test262)
+const today = Temporal.PlainDate.from("2026-12-10");
+const due = today.add({ days: 14 });
+console.log(due.toString()); // 2026-12-24
+
+// RegExp /v (Unicode set notation)
+const lowerOnly = /^[\p{L}--\p{Lu}]+$/v;
+console.log(lowerOnly.test("hello"), lowerOnly.test("Hello")); // true false
+
+// Iterator helpers + Uint8Array Base64/Hex (ES2025)
+const evens = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
+const bytes = Uint8Array.fromHex("deadbeef");
+console.log(evens, bytes.toBase64());
+```
+
+---
+
+## Navigation
+
+- Previous: [Web Scraping Guide](https://carlos-sweb.github.io/z-run/docs/en/scraping.txt)
+- Next: [Native Zig Extensions (Zero-FFI)](https://carlos-sweb.github.io/z-run/docs/en/native-zig.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

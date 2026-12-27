@@ -1,0 +1,65 @@
+# ES Modules e Importación (ESM)
+
+> Resolución relativa y por URL HTTPS (con caché automático), Top-Level await, dynamic import() y atributos de importación ES2025.
+
+- **Versión**: v0.1.60
+- **Sección**: `modules` — Primeros pasos (`start`)
+- **Palabras clave**: import export url https cdn jsdelivr esm.sh cache dynamic top-level await with json text bytes defer source
+- **Índice LLM (ES)**: https://carlos-sweb.github.io/z-run/llms-es.txt
+- **Documentación completa (ES)**: https://carlos-sweb.github.io/z-run/llms-es-full.txt
+- **Versión en inglés**: https://carlos-sweb.github.io/z-run/docs/en/modules.txt
+- **URL Web (SPA)**: https://carlos-sweb.github.io/z-run/#!/es/docs/modules
+- **Repositorio**: https://github.com/carlos-sweb/z-run
+
+---
+
+z-run implementa el grafo completo de ES Modules sobre `std.Io`, incluyendo imports directos desde URLs `https://` con caché local, módulos cíclicos asíncronos, Top-Level `await` automático, `import()` dinámico, atributos `with` para datos estáticos y las propuestas modernas `import defer` e `import source`.
+
+```js
+// Importación relativa estándar
+import { add } from "./utils/math.js";
+
+// Import attributes (ES2025): JSON, texto plano y bytes (Uint8Array)
+import pkg from "./package.json" with { type: "json" };
+import template from "./email.txt" with { type: "text" };
+import sig from "./key.bin" with { type: "bytes" };
+
+// Importación dinámica
+const mod = await import("./plugin.js");
+
+// Top-Level await (automático en archivos, -e, SDK y REPL)
+const value = await Promise.resolve(add(20, 22));
+console.log(pkg.name, value, sig.byteLength);
+```
+
+## Imports remotos por URL (https://) y caché automático
+
+Desde **v0.1.46**, puedes declarar URLs `https://` o `http://` directamente en `import` (por ejemplo CDNs ESM como `jsDelivr +esm`, `esm.sh` o `raw.githubusercontent.com`). En la primera ejecución z-run descarga el módulo (siguiendo redirects y resolviendo sub-imports internos del CDN) y lo guarda en disco usando un nombre determinístico con hash SHA-256 para reutilizarlo **100% offline** en ejecuciones posteriores.
+
+```js
+// Import directo desde URL ESM (descarga 1 vez y queda en caché)
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+// Las ejecuciones siguientes cargan desde disco en 0 ms sin red
+console.log(ppIs.isArray([1, 2]), ppIs.isObject({ ok: true }));
+```
+
+| Contexto | Directorio de caché | Comportamiento |
+| --- | --- | --- |
+| Proyecto `z-run sdk` | `.zrun-cache/` | Si existe `zrun.toml` en la carpeta, guarda las copias en `.zrun-cache/` local. `z-run sdk check` también las pre-descarga y escanea sus dependencias de plugins. |
+| CLI genérico (`z-run app.js`) | `~/.z-run/cache/` | Fuera de un proyecto SDK, guarda las copias en `~/.z-run/cache/` (junto al binario `~/.z-run/bin/z-run` y el SDK). |
+| `ZRUN_CACHE_DIR` | Ruta personalizada | Variable de entorno opcional para sobreescribir la ubicación del caché. |
+
+> [!TIP] Usa endpoints ESM (+esm / esm.sh / .mjs)
+> z-run solo carga ES Modules estándar (`export` / `export default`). En jsDelivr usa el sufijo `/+esm` (ej. `https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm`) o archivos `.mjs`. Si importas un bundle UMD/IIFE de navegador sin `export`, el motor lanzará un error estándar de módulo.
+
+> [!WARNING] Sin node_modules (solo rutas locales o URLs ESM)
+> Los especificadores deben ser relativos (`./...`, `../...`), rutas absolutas o URLs `https://` / `http://`. z-run no resuelve nombres bare desde `node_modules` (como `import 'lodash'`).
+
+---
+
+## Navegación
+
+- Anterior: [CLI, REPL y Modos de Ejecución](https://carlos-sweb.github.io/z-run/docs/es/cli.txt)
+- Siguiente: [Soporte TypeScript (z-ts)](https://carlos-sweb.github.io/z-run/docs/es/typescript.txt)
+- Índice completo: [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt)

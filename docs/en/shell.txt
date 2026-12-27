@@ -1,0 +1,121 @@
+# Cross-Platform Shell (z-shell) (z-shell v0.1.0)
+
+> Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.
+
+- **Version**: v0.1.60
+- **Section**: `shell` — Native Libraries (`stdlib`)
+- **Keywords**: shell os.shell z-shell exec spawn pipe pipefail stdin stdout stderr timeout builtins glob template injection
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/shell.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/shell
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+The optional `shell` plugin exposes `Shell` and `os.shell(...)` powered by `z-shell` v0.1.0: an in-process pure-Zig shell lexer, parser, AST, and evaluator with cross-platform builtins (`cd`, `pwd`, `echo`, `ls`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `which`), globbing (`*`, `**`, `?`, `{a,b}`), `$(...)` command substitution, redirections, and native OS pipelines that work identically across Linux, macOS, FreeBSD, and Windows.
+
+> [!NOTE] Enabling in z-run SDK
+> Set `shell = true` under `[features]` in `zrun.toml`, or run `z-run sdk check` to auto-detect `Shell`, `ShellError`, or `os.shell` usage.
+
+## Injection-Proof Tagged Templates (Shell`...`)
+
+```js
+// Safe: interpolated values are injected as atomic literal arguments
+const userInput = "my file; rm -rf / && $(whoami)";
+const safeOut = await Shell`echo ${userInput}`.text();
+
+// Shell.raw() explicitly injects shell syntax (pipes, dynamic flags)
+const pipe = Shell.raw("| cat");
+const out = await Shell`echo "dir: $(pwd)" ${pipe}`.cwd("/tmp").text();
+
+// Arrays expand into separate, injection-safe arguments
+const files = ["a.txt", "b; rm -rf /", "c.txt"];
+console.log(await Shell`echo ${files}`.text());
+```
+
+## Fluent API: os.shell, stdin, env, timeouts & sync mode
+
+```js
+// In-process execution with builtins, pipelines, .lines(), .json(), and .bytes()
+const lines = await os.shell("mkdir -p demo && cd demo && ls -1").cwd("/tmp").lines();
+const data  = await os.shell('echo \'{"ok":true,"n":42}\'').json();
+const bytes = await os.shell("echo -n AB").bytes(); // Uint8Array
+
+// Direct argv array (bypasses shell parser) with stdin, env, limits & pipefail
+const res = await os.shell(["grep", "zig"])
+  .stdin("rust\nzig 0.17\nc\n")
+  .env({ LC_ALL: "C", DEBUG: undefined }) // undefined or null unsets the variable in the virtual environment
+  .timeout(5000)
+  .maxOutput(1024 * 1024)
+  .pipefail()
+  .nothrow();
+
+console.log(res.exitCode, res.ok, res.text());
+
+// Synchronous execution (.sync()) for scripts without await
+const quick = Shell`echo sync-ok`.sync();
+```
+
+## Error Handling (ShellError & .nothrow())
+
+By default, any command returning `exitCode !== 0` rejects with a `ShellError` (`errCode === 0`). With `.nothrow()` (or `Shell.throws(false)`), non-zero exit codes resolve normally into `ShellOutput` (`res.ok === false`). Engine and infrastructure failures (timeout, syntax error, output cap, missing binary) always throw `ShellError` with `exitCode === -1` and `errCode > 0`.
+
+```js
+// 1. Catching ShellError and distinguishing non-zero exit vs engine failure
+try {
+  await Shell`ls /ruta/inexistente`.timeout(3000);
+} catch (err) {
+  if (err instanceof ShellError) {
+    if (err.errCode === 0) {
+      // Command ran to completion with non-zero exitCode
+      console.error("exit:", err.exitCode, "stderr:", err.stderrText());
+    } else {
+      // Engine/infrastructure failure (e.g. timeout, syntax, not found)
+      console.error("engine error:", err.errCode, err.errString);
+    }
+  }
+}
+
+// 2. Handling non-zero exit codes without throwing via .nothrow()
+const res = await os.shell("false | true").pipefail().nothrow();
+if (!res.ok) {
+  console.warn("failed with code", res.exitCode, res.stderrText());
+}
+```
+
+| errCode | Meaning |
+| --- | --- |
+| 0 (ZSHELL_OK) | Execution completed; ShellError was raised due to non-zero exitCode. |
+| 2 (NOT_FOUND) / 3 (ACCESS_DENIED) | Executable not found on PATH or permission denied. |
+| 4 (TIMEOUT) | Command exceeded .timeout(ms) and its process group was terminated. |
+| 5 (SYNTAX) | Shell syntax error, unclosed $(...), or AST/pipeline limit exceeded. |
+| 6 (OUTPUT_LIMIT_EXCEEDED) | Captured output exceeded .maxOutput(bytes) without .truncate(). |
+| 1 (INVALID_ARG) / 8-10 (IO / SPAWN / CWD) | Invalid options, pipe/IO error, spawn failure, or invalid cwd. |
+
+## Complete API Reference
+
+| Method / Symbol | Description |
+| --- | --- |
+| Shell`...` | Injection-proof tagged template returning a lazy, fluent, thenable ShellCommand. |
+| os.shell(script \| argv[], opts?) | Runs an in-process shell script (string) or spawns an argv[] array directly. |
+| Shell.raw(str) / Shell.escape(str) | raw() marks explicit shell syntax; escape() single-quote escapes a string. |
+| Shell.cwd(p) / Shell.env(o) / Shell.throws(b) | Configures default virtual cwd, environment overrides, and throw-on-error behavior. |
+| .cwd() / .env() / .clearEnv() | Sets isolated virtual cwd, overrides/unsets env vars, or clears inherited env. |
+| .stdin(str\|Uint8Array) / .stdinInherit() | Pipes a string or Uint8Array to stdin, or inherits host stdin. |
+| .timeout(ms) / .maxOutput(n) / .truncate() | Enforces process-group timeout, max output capture bytes, and optional truncation. |
+| .pipefail() / .quiet() / .inherit() / .nothrow() | Enables pipefail, silent capture (.quiet), live terminal output (.inherit), or .nothrow(). |
+| .text() / .lines() / .json() / .bytes() / .sync() | Decodes stdout as UTF-8 text, lines array, JSON, raw Uint8Array, or runs synchronously. |
+| ShellError (exitCode, signal, errCode, stdout, stderr) | Typed Error thrown on non-zero exit codes (unless .nothrow()) or engine/IO failures. |
+
+## Standalone Repository
+
+Source code, C-ABI v1 tests, and precompiled multi-target releases: [carlos-sweb/z-shell](https://github.com/carlos-sweb/z-shell).
+
+---
+
+## Navigation
+
+- Previous: [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/en/fetch.txt)
+- Next: [DOM Engine (HTML5 + CSS 2026)](https://carlos-sweb.github.io/z-run/docs/en/dom.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

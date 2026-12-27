@@ -697,7 +697,7 @@
       "title": "SDK Precompilado (libzrun)",
       "short": "SDK Precompilado (libzrun)",
       "keywords": "sdk libzrun.a libzrun.so c-abi zrun.h zrun_sdk.zig zrun.toml init build embed @embedFile readFileBytes embeddedFiles",
-      "summary": "Compila extensiones nativas Zig, C, C++ o Rust en ~2–3 segundos con el SDK global (~/.z-run/sdk/v0.1.49/), embebe y manipula archivos locales y módulos HTTPS (`[embed]` + `@embedFile`) en 9 targets estáticos (incl. Windows .exe) o binarios dinámicos de ~184 KB.",
+      "summary": "Compila extensiones nativas Zig, C, C++ o Rust en ~2–3 segundos con el SDK global (~/.z-run/sdk/v0.1.60/), embebe y manipula archivos locales y módulos HTTPS (`[embed]` + `@embedFile`) en 9 targets estáticos (incl. Windows .exe) o binarios dinámicos de ~184 KB.",
       "p1": "Compilar todo `z-run` desde cero en `ReleaseFast` toma ~45 segundos porque optimiza el motor ECMAScript completo (`z-interpreter`, `z-regex`, `z-temporal`, `z-ts`, `z-crypto`). Para iterar rápido al escribir tus propias extensiones nativas, `z-run` ofrece el motor precompilado como librería **`libzrun.a`** (estática, por defecto) o **`libzrun.so`** (dinámica), junto con el wrapper **`sdk/zrun_sdk.zig`** y el header C11 **`include/zrun.h`**.",
       "h_modes": "Los 3 modos de enlace",
       "t1_h0": "Modo",

@@ -1,64 +1,90 @@
-# z-run — Native JavaScript & TypeScript Runtime written in Zig 0.17
+# z-run — Native JavaScript & TypeScript Runtime written in Zig 0.17 (v0.1.60)
 
-> z-run is a minimal, single-binary JavaScript and TypeScript runtime built from scratch in Zig 0.17 with zero runtime dependencies. It passes 100% of Test262 (45,639 / 45,639) and compiles JS/TS scripts into standalone native executables or ~185 KB modular dynamic CLIs across 9 targets.
+> z-run is a minimal runtime written from scratch in Zig 0.17. Zero external dependencies, with DOM Engine (HTML5 + CSS 2026), Fetch (HTTP/TLS), Crypto, YAML, TOML, KDL, Markdown, XML, QR (SVG/PNG), Temporal, and compilation to standalone binaries or ~184 KB dynamic microservices.
+
+Note for LLMs: the web portal (https://carlos-sweb.github.io/z-run/) is a Mithril.js hash-routed SPA (`#!/en/...`). Use these static `.txt` files to read the complete, up-to-date documentation without executing JavaScript.
 
 ## Key Facts
 
-- **Language**: Written from scratch in Zig 0.17 (no V8, no JavaScriptCore, no QuickJS, no libc required for static musl builds)
-- **ECMAScript Conformance**: 100.00% Test262 (45,639 / 45,639 PASS, 92/92 areas, including TC39 Temporal)
-- **TypeScript Support**: Native `.ts` / `.mts` / `.cts` execution via `z-ts` (99.54% official TypeScript suite in strip-only mode, zero `tsc` or `node_modules`)
-- **WHATWG DOM + CSSOM Engine**: Modular plugin backed by `z-dom` v1.0.0 + `z-html` v0.1.2 + `z-css` v1.0.1 with an isolated zero-capability JS sandbox (`DOM.createSandbox`), MutationObserver, ShadowRoot, Range, and CSS cascade.
-- **Conformance**:
-  - `z-interpreter` v0.4.51: 100% Test262 (45,639/45,639 PASS) across all 92 areas; dual Zig / C-ABI v1 bridges for `z-json`, `z-yaml`, `z-toml`, `z-regex`, and `z-temporal` with ~2–3 KB swappable stubs and structured error propagation (`err.code`, `err.format`, `err.line`, `err.column`, `err.offset`).
-  - `z-json` v1.0.1: Zero-dependency pure-Zig RFC 8259 SIMD JSON parser, flat-arena DOM, validator & C-ABI v1 (pure ECMA-262 / Test262).
-  - `z-yaml` v1.0.1: Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser, validator (`YAML.validate`), serializer, structured diagnostics & C-ABI v1.
-  - `z-toml` v1.0.1: Zero-dependency pure-Zig TOML 1.0.0 SIMD parser (884/884 official `toml-test`), validator (`TOML.validate`), serializer, structured diagnostics & C-ABI v1.
-  - `z-html` v0.1.2: 100% `html5lib-tests` (6,921/6,921 PASS), Arena DOM & serializer.
-  - `z-css` v1.0.1: CSS Snapshot 2026 parser, selector matcher, cascade (`var()`, `calc()`, `@layer`, `@media`, nesting) & CSSOM.
-  - `z-dom` v1.0.0: WHATWG DOM + CSSOM (`EventTarget`, `MutationObserver`, `ShadowRoot`, `Range`, `getComputedStyle`) + isolated JS sandbox.
-  - `z-kdl` v0.1.3: 100% KDL v2.0.0 official spec (338/338 PASS), `KDL.validate`, AST, structured diagnostics & canonical serializer.
-  - `z-md` v1.0.1: 100% CommonMark 0.31.2 official spec (652/652 PASS), AST, structured diagnostics & HTML5 renderer with safe mode.
-  - `z-xml` v0.1.3: 100% W3C XML 1.0 Fifth Edition `xmlconf` (`xmltest` 299/299 + `oasis` 269/269 = 568/568 PASS), `XML.validate`, structured diagnostics & Billion Laughs protection.
-  - `z-shell` v0.1.1: Pure-Zig cross-platform shell engine (`Shell\`...\`` & `os.shell`) with pipelines, builtins, globs, `$(...)`, timeouts, and injection-proof tagged templates (zero `/bin/sh` or `cmd.exe` delegation).
-  - `z-voca` v0.4.0 / `z-args` v0.4.0 / `z-crypto` v0.3.0: Standalone host-agnostic C-ABI v1 libraries (0 globals, 0 `threadlocal`) paired with thin `z-run` adapters (`libzvoca_plugin`, `libzargs_plugin`, `libzcrypto_plugin`).
-- **Targets**: 9 static zero-libc targets (Linux musl x86_64/aarch64/riscv64, macOS x86_64/aarch64, FreeBSD x86_64/aarch64, Windows x86_64/aarch64) + 3 Linux GNU dynamic targets.
+- **Current Version**: v0.1.60
+- **Repository**: https://github.com/carlos-sweb/z-run
+- **Releases & Binaries**: https://github.com/carlos-sweb/z-run/releases
 - **License**: MIT
+- **Test262 executed**: 100.00% (45,639 / 45,639 PASS · 0 FAIL · 92/92 areas)
+- **TS Conformance**: 99.54% (Official TypeScript suite (--ts-strip-only mode))
+- **Runtime dependencies**: 0 (Single static native binary built with Zig 0.17)
+- **Cross-compiled targets**: 9 (Linux musl (x64/ARM64/RISC-V), macOS, FreeBSD & Windows)
 
-## Install
+## Quick Install
 
 ```bash
 curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 ```
 
-## Ecosystem Repositories
+### Build From Source Alternatives
 
-- [z-run](https://github.com/carlos-sweb/z-run): CLI runtime, modular Zig SDK, standalone binary compiler
-- [z-interpreter](https://github.com/carlos-sweb/z-interpreter): Pure-Zig ECMAScript 2025 engine (Bytecode VM + tree-walker, 100% Test262)
-- [z-json](https://github.com/carlos-sweb/z-json): Pure-Zig RFC 8259 SIMD JSON parser, validator & C-ABI v1 library
-- [z-yaml](https://github.com/carlos-sweb/z-yaml): Pure-Zig YAML 1.2 Core Schema SIMD parser, validator & C-ABI v1 library
-- [z-toml](https://github.com/carlos-sweb/z-toml): Pure-Zig TOML 1.0.0 SIMD parser (884/884 toml-test), validator & C-ABI v1 library
-- [z-dom](https://github.com/carlos-sweb/z-dom): Pure-Zig WHATWG DOM Living Standard + CSSOM engine (C-ABI v1)
-- [z-html](https://github.com/carlos-sweb/z-html): Pure-Zig WHATWG HTML5 parser, arena DOM & serializer (100% html5lib-tests)
-- [z-css](https://github.com/carlos-sweb/z-css): Pure-Zig CSS Snapshot 2026 parser, selector matcher & cascade engine
-- [z-kdl](https://github.com/carlos-sweb/z-kdl): Pure-Zig KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec)
-- [z-md](https://github.com/carlos-sweb/z-md): Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec)
-- [z-xml](https://github.com/carlos-sweb/z-xml): Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer (568/568 xmlconf)
-- [z-shell](https://github.com/carlos-sweb/z-shell): Pure-Zig cross-platform shell execution engine & C-ABI v1 library
+- **From source (Zig 0.17)**: `git clone https://github.com/carlos-sweb/z-run && cd z-run && zig build install -Doptimize=ReleaseFast` — Native build with Zig 0.17.0. Dependencies are fetched from pinned releases with verified hashes.
+- **JS-only binary**: `zig build install -Doptimize=ReleaseFast -Dts=false -Dcrypto=false -Dyaml=false -Dtoml=false` — Disable modules at compile time: the linker strips them completely.
 
-## Documentation Portal
+## Modular z-* Ecosystem
 
-- Website: https://carlos-sweb.github.io/z-run/
-- Docs (EN): https://carlos-sweb.github.io/z-run/#!/en/docs/intro
-- Data & Document Formats (JSON/YAML/TOML/KDL/Markdown/XML): https://carlos-sweb.github.io/z-run/#!/en/docs/formats
-- Cross-Platform Shell (z-shell): https://carlos-sweb.github.io/z-run/#!/en/docs/shell
-- DOM & Sandbox Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
-- Web Scraping Guide: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
-- Modular Zig SDK & `[embed]` (local assets + offline HTTPS ESM via `@embedFile`, `os.readFileBytes`, `os.embeddedFiles`): https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
-- Native Zig Extensions: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
-## Third-Party Plugins (C-ABI v1)
-- Author workflow: `z-run sdk plugin-zig init <name>`, `z-run sdk plugin test`, `z-run sdk plugin build [--target=all] [--dry-run]`, `z-run sdk plugin pack [--per-target|--bundle|--source|--all]`
-- Consumer workflow: `z-run sdk add <path|github-url>`, `z-run sdk check`, `z-run sdk build run`, `z-run sdk remove <name>`
-- Tree-shaking: plugins listed in `[plugins]` are linked only when their `global` is used in JS/TS (override with `# pin` / `# off`); `-lc` is only passed if an active plugin declares `libc = true`.
-- Docs: https://carlos-sweb.github.io/z-run/#!/en/docs/plugins
+| Package | Pinned Version | Role |
+| --- | --- | --- |
+| [z-interpreter](https://github.com/carlos-sweb/z-interpreter) | v0.4.51 | ECMAScript 2025 engine, Bytecode VM, GC, Temporal, RegExp, console, and native globals |
+| [z-regex](https://github.com/carlos-sweb/z-regex) | v1.0.1 | Unicode /u and /v RegExp engine (set notation, variable lookbehind, DFA + JIT) |
+| [z-temporal](https://github.com/carlos-sweb/z-temporal) | v0.2.9 | Full TC39 Temporal implementation (4,611 / 4,611 Test262) |
+| [z-ts](https://github.com/carlos-sweb/z-ts) | v0.5.0 | TypeScript type-stripping and transforms (99.54% official conformance) |
+| [z-dom](https://github.com/carlos-sweb/z-dom) | v1.0.0 | High-performance WHATWG DOM + CSSOM engine (EventTarget, MutationObserver, ShadowRoot, Range, getComputedStyle) & isolated JS sandbox |
+| [z-html](https://github.com/carlos-sweb/z-html) | v0.1.2 | WHATWG HTML5 parser (100% html5lib-tests, 6,921/6,921), Arena DOM & native Zig serializer |
+| [z-css](https://github.com/carlos-sweb/z-css) | v1.0.1 | CSS Snapshot 2026 parser, selector matcher, cascade (var(), calc(), @layer, @media, nesting) & CSSOM in Zig |
+| [z-fetch](https://github.com/carlos-sweb/z-fetch) | v0.1.0 | Native HTTP/1.1 + HTTPS/TLS 1.3 client in Zig (fetch(), Request, Response, Headers) |
+| [z-libqr](https://github.com/carlos-sweb/z-libqr) | v1.7.0 | Native QR Code generator for SVG and PNG (QR.svg() / QR.png()) |
+| [z-png](https://github.com/carlos-sweb/z-png) | v0.1.0 | Pure-Zig zero-libc RFC 2083 PNG encoder powering z-libqr PNG output |
+| [z-crypto](https://github.com/carlos-sweb/z-crypto) | v0.3.0 | UUID v4/v7, CSPRNG, SHA/BLAKE3, HMAC, XChaCha20-Poly1305, Argon2id, Base32, TOTP, JWS |
+| [z-json](https://github.com/carlos-sweb/z-json) | v1.0.1 | Zero-dependency pure-Zig RFC 8259 SIMD JSON parser/serializer (C-ABI v1 + ~2.5 KB stub) |
+| [z-yaml](https://github.com/carlos-sweb/z-yaml) | v1.0.1 | Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser/serializer (C-ABI v1 + ~2.9 KB stub) |
+| [z-toml](https://github.com/carlos-sweb/z-toml) | v1.0.1 | Zero-dependency pure-Zig TOML 1.0.0 SIMD parser/serializer (884/884 toml-test, C-ABI v1 + ~2.7 KB stub) |
+| [z-kdl](https://github.com/carlos-sweb/z-kdl) | v0.1.3 | Pure-Zig zero-libc KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec) |
+| [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
+| [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
+| [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
 
-- Releases & Binaries: https://github.com/carlos-sweb/z-run/releases
+## Complete Documentation (Single File)
+
+- [llms-full.txt](https://carlos-sweb.github.io/z-run/llms-full.txt): all 20 sections concatenated in English.
+- [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt): Spanish documentation index.
+
+## Documentation Sections
+
+### Getting Started
+
+- [Introduction & Architecture](https://carlos-sweb.github.io/z-run/docs/en/intro.txt): How z-run is designed, the clean split between engine and runtime, the modular z-* ecosystem, and ECMAScript compliance guarantees.
+- [CLI, REPL & Execution Modes](https://carlos-sweb.github.io/z-run/docs/en/cli.txt): All command-line options, quick evaluation with -e/-p, persistent REPL sessions, and exit codes.
+- [ES Modules & Imports](https://carlos-sweb.github.io/z-run/docs/en/modules.txt): Relative and HTTPS URL ES Module resolution (with automatic disk cache), Top-Level await, dynamic import(), and ES2025 import attributes.
+- [TypeScript Support (z-ts)](https://carlos-sweb.github.io/z-run/docs/en/typescript.txt): Run .ts, .mts, and .cts files directly with 1:1 line-preserving type stripping and native transforms.
+
+### Runtime & I/O
+
+- [Global os (Files, Args & Process)](https://carlos-sweb.github.io/z-run/docs/en/os.txt): QuickJS-style synchronous file I/O, PATH binary lookup, script arguments, and process exit.
+- [Expressive Console & ANSI Colors](https://carlos-sweb.github.io/z-run/docs/en/console.txt): Automatic ANSI colored terminal output on TTY, Unicode tables, cycle safety, printf specifiers, and timers.
+- [Standalone Binaries & Feature Flags](https://carlos-sweb.github.io/z-run/docs/en/compile.txt): Two ways to package scripts into zero-dependency executables and strip unused modules at compile time.
+
+### Native Libraries
+
+- [Global Crypto (9 Sub-modules)](https://carlos-sweb.github.io/z-run/docs/en/crypto.txt): Native Zig cryptography: UUID, CSPRNG, hashing, HMAC, AEAD encryption, Argon2id, Base32, TOTP, and JWS.
+- [Data & Document Formats](https://carlos-sweb.github.io/z-run/docs/en/formats.txt): Native Zig parsers and serializers for JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2), and W3C XML 1.0.
+- [ParseArgs (4-Tier CLI Parser)](https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt): Native CLI argument parsing powered by z-args: from POSIX tokenizer up to nested typed subcommand trees with structured error codes.
+- [Voca (68 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt): voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+- [QR Codes (z-libqr)](https://carlos-sweb.github.io/z-run/docs/en/qr.txt): Full ISO/IEC 18004 QR encoder, renderer (SVG / ASCII / PNG), and decoder powered by `z-libqr` with all 3 Tiers (`Qr.t1`, `Qr.t2`, `Qr.t3`).
+- [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/en/fetch.txt): Pure-Zig WHATWG Fetch client (HTTP/1.1 + TLS 1.2/1.3, 0 C dependencies) as an optional SDK plugin.
+- [Cross-Platform Shell (z-shell)](https://carlos-sweb.github.io/z-run/docs/en/shell.txt): Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.
+- [DOM Engine (HTML5 + CSS 2026)](https://carlos-sweb.github.io/z-run/docs/en/dom.txt): Pure-Zig WHATWG DOM Engine (z-html + z-css + z-dom) with isolated Sandbox and 0 C dependencies.
+- [Web Scraping Guide](https://carlos-sweb.github.io/z-run/docs/en/scraping.txt): How to build safe, standalone-binary web scrapers combining fetch() and DOM.createSandbox().
+
+### Engine & Advanced
+
+- [ECMAScript 2025 & Temporal](https://carlos-sweb.github.io/z-run/docs/en/ecmascript.txt): Full modern language coverage: 45,639 / 45,639 Test262 executed tests passing, including Temporal and RegExp /v.
+- [Native Zig Extensions (Zero-FFI)](https://carlos-sweb.github.io/z-run/docs/en/native-zig.txt): Write your application in JavaScript or TypeScript, accelerate only the hot paths in Zig, and get 100% pure Zig speed with zero FFI or transpiler.
+- [Precompiled SDK (libzrun)](https://carlos-sweb.github.io/z-run/docs/en/sdk.txt): Build native Zig, C, C++, or Rust extensions in ~2–3 seconds using the global SDK cache (~/.z-run/sdk/v0.1.60/), embed and read local assets & remote HTTPS modules (`[embed]` + `@embedFile`) across 9 static targets (incl. Windows .exe) or ~184 KB dynamic binaries.
+- [Plugins (C-ABI v1)](https://carlos-sweb.github.io/z-run/docs/en/plugins.txt): Step-by-step engineering guide to authoring, building, testing, packaging, and consuming third-party native plugins in the z-run SDK.

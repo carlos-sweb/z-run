@@ -1,0 +1,133 @@
+# Guía de Web Scraping (fetch + z-dom)
+
+> Cómo hacer web scraping seguro y compilado a binario nativo combinando fetch() y DOM.createSandbox().
+
+- **Versión**: v0.1.60
+- **Sección**: `scraping` — Librerías Nativas (`stdlib`)
+- **Palabras clave**: web scraping scraper html extract fetch dom sandbox links catalog json robots
+- **Índice LLM (ES)**: https://carlos-sweb.github.io/z-run/llms-es.txt
+- **Documentación completa (ES)**: https://carlos-sweb.github.io/z-run/llms-es-full.txt
+- **Versión en inglés**: https://carlos-sweb.github.io/z-run/docs/en/scraping.txt
+- **URL Web (SPA)**: https://carlos-sweb.github.io/z-run/#!/es/docs/scraping
+- **Repositorio**: https://github.com/carlos-sweb/z-run
+
+---
+
+Con `z-run` puedes construir scrapers nativos en un solo ejecutable (~5 MB estático o ~185 KB dinámico) combinando el cliente HTTP/TLS nativo (`z-fetch`) y el motor HTML5 + CSS Selectors (`z-dom` v1.0.0), sin navegador headless ni dependencias C.
+
+> [!NOTE] Detección automática de plugins
+> No necesitas configurar nada a mano: al usar `fetch(...)` y `DOM.createSandbox(...)` en `app.js`, `z-run sdk check build-static run` activa automáticamente `fetch = true`, `dom = true` y `regex = true` en `zrun.toml`.
+
+## 1. Crear el proyecto scraper
+
+Inicializa un proyecto SDK mínimo y deja que `z-run sdk check` enlace solo lo necesario:
+
+```bash
+mkdir my-scraper && cd my-scraper
+z-run sdk install
+z-run sdk init scraper
+# Pega el código del scraper en app.js y compila:
+z-run sdk check build-static run
+```
+
+## 2. Web scraping simple de un sitio web
+
+Este ejemplo descarga una página con `fetch()`, la parsea en un sandbox aislado con `runScripts: false`, extrae título, meta descripción, encabezados y enlaces, y guarda el resultado en `scraped.json`:
+
+```javascript
+async function scrapeSite(url) {
+  // 1. Descargar HTML con timeout y límite de tamaño
+  const res = await fetch(url, {
+    headers: { "User-Agent": "z-run-scraper/1.0 (+https://carlos-sweb.github.io/z-run/)" },
+    timeoutMs: 10000,
+    maxBodyBytes: 5 * 1024 * 1024,
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status + " en " + url);
+
+  const html = await res.text();
+
+  // 2. Parsear HTML5 de forma segura sin ejecutar scripts remotos
+  const sb = DOM.createSandbox(html, { url: res.url, runScripts: false });
+
+  // 3. Extraer datos estructurados con Selectors 4 y devolver JSON al host
+  const data = sb.eval(`({
+    title: (document.querySelector("title")?.textContent || "").trim(),
+    description: document.querySelector('meta[name="description"]')?.getAttribute("content") || "",
+    headings: document.querySelectorAll("h1, h2").map((h) => h.textContent.trim()).filter(Boolean),
+    links: document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    })).filter((l) => l.text.length > 0),
+  })`);
+
+  // 4. Liberar memoria del sandbox inmediatamente
+  sb.destroy();
+  return data;
+}
+
+const result = await scrapeSite("https://carlos-sweb.github.io/z-run/");
+console.log("Title:", result.title);
+console.log("Links:", result.links.length);
+os.writeFile("scraped.json", JSON.stringify(result, null, 2));
+```
+
+## 3. Extraer catálogos, tablas o tarjetas de productos
+
+Usa selectores CSS4 (`querySelectorAll`, `getAttribute`, `classList`) para transformar HTML estructurado en arreglos de objetos limpios:
+
+```javascript
+function extractCatalog(html) {
+  const sb = DOM.createSandbox(html, { runScripts: false });
+  const items = sb.eval(`
+    document.querySelectorAll("article.product").map((card) => ({
+      id: card.getAttribute("data-id") || "",
+      name: (card.querySelector("h2.name")?.textContent || "").trim(),
+      price: (card.querySelector(".price")?.textContent || "").trim(),
+      inStock: !card.classList.contains("out-of-stock"),
+      url: card.querySelector("a.buy")?.getAttribute("href") || "",
+    }))
+  `);
+  sb.destroy();
+  return items;
+}
+```
+
+## 4. Scraping en lote (múltiples URLs con memoria constante)
+
+Al recorrer decenas o cientos de páginas en bucle, llama siempre a `sb.destroy()` al final de cada iteración para liberar el motor y el árbol DOM de inmediato:
+
+```javascript
+async function scrapeMany(urls) {
+  const results = [];
+  for (const url of urls) {
+    const res = await fetch(url, { timeoutMs: 10000 });
+    if (!res.ok) continue;
+    const sb = DOM.createSandbox(await res.text(), { url, runScripts: false });
+    results.push({
+      url,
+      title: sb.eval('(document.querySelector("title")?.textContent || "").trim()'),
+      links: sb.eval('document.querySelectorAll("a[href]").length'),
+    });
+    sb.destroy(); // Libera el motor + DOM en cada vuelta (0 leaks)
+  }
+  return results;
+}
+```
+
+## Buenas prácticas y límites
+
+| Práctica | Recomendación |
+| --- | --- |
+| runScripts: false | Déjalo siempre en `false` al scrapear sitios externos para garantizar que ningún `<script>` remoto se ejecute. |
+| sb.destroy() | Llámalo siempre al terminar de extraer datos de cada página, especialmente dentro de bucles sobre múltiples URLs. |
+| timeoutMs / maxBodyBytes | Configura siempre `timeoutMs` y `maxBodyBytes` en `fetch()` para proteger tu scraper contra servidores lentos o respuestas gigantes. |
+| User-Agent & robots.txt | Identifica tu scraper con un `User-Agent` claro, respeta `robots.txt` y evita bombardear sitios con peticiones sin pausa. |
+| SPAs (CSR) | `z-dom` parsea HTML estático y SSR directamente en memoria. Si un sitio carga todos sus datos por JS en el cliente (SPA), suele ser más directo consultar su endpoint JSON con `fetch()`. |
+
+---
+
+## Navegación
+
+- Anterior: [DOM Engine (HTML5 + CSS 2026)](https://carlos-sweb.github.io/z-run/docs/es/dom.txt)
+- Siguiente: [ECMAScript 2025 y Temporal](https://carlos-sweb.github.io/z-run/docs/es/ecmascript.txt)
+- Índice completo: [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt)

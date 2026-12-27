@@ -1,0 +1,92 @@
+# Global os (Files, Args & Process) (Core)
+
+> QuickJS-style synchronous file I/O, PATH binary lookup, script arguments, and process exit.
+
+- **Version**: v0.1.60
+- **Section**: `os` — Runtime & I/O (`runtime`)
+- **Keywords**: readFile writeFile which args exit fs files enoent
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/os.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/os
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+| Member | Signature / Type | Description |
+| --- | --- | --- |
+| os.readFile | (path: string) => string | Reads an entire file as UTF-8 (256 MiB limit). Throws a catchable JS Error naming the Zig error and path. |
+| os.writeFile | (path: string, contents: string \| Uint8Array \| ArrayBuffer) => void | Creates or truncates a file and writes its contents synchronously (string, Uint8Array, or ArrayBuffer). |
+| os.which | (name: string) => string \| null | Resolves an executable in `PATH` (or explicit path) and returns its full path (e.g. `os.which('ls')` → `'/usr/bin/ls'`), or `null` if not found. |
+| os.args | string[] | Array of script arguments following the script path. |
+| os.exit | (code?: number) => never | Terminates the process with exit code (0–255; defaults to 0). |
+| os.crypto | typeof Crypto | Direct compatibility alias: `os.crypto === Crypto`. |
+| os.argsParser | { simple } | Compatibility shim delegating to `ParseArgs.simple`. |
+
+## Reading & writing files (os.readFile / os.writeFile)
+
+```js
+// Read UTF-8 text and write a transformed copy
+const text = os.readFile("notes.txt");
+os.writeFile("copy.txt", text.toUpperCase());
+
+// Write raw binary bytes directly (Uint8Array / ArrayBuffer)
+const bytes = new Uint8Array([0x5a, 0x2d, 0x52, 0x55, 0x4e]);
+os.writeFile("magic.bin", bytes);
+```
+
+## Resolving system executables (os.which)
+
+```js
+// Looks up a binary in PATH or validates an explicit path
+const gitPath = os.which("git");       // "/usr/bin/git" | null
+const missing = os.which("no-existe"); // null
+
+if (!gitPath) {
+  console.error("git is not installed in PATH");
+  os.exit(1);
+}
+console.log("git:", gitPath);
+```
+
+## CLI arguments & exit code (os.args / os.exit)
+
+```js
+// z-run script.js input.txt --verbose
+const inputPath = os.args[0];
+if (!inputPath) {
+  console.error("Usage: z-run count-words.js <file>");
+  os.exit(1);
+}
+
+try {
+  const text = os.readFile(inputPath);
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  os.writeFile("out.txt", `${words.length} words\n`);
+  console.log("Words:", words.length);
+} catch (err) {
+  console.error("Failed to read file:", err.message);
+  os.exit(1);
+}
+```
+
+## Built-in aliases (os.crypto / os.argsParser)
+
+```js
+// Direct alias of the Crypto global
+const id = os.crypto.uuid.v7();
+const digest = os.crypto.hash.sha256("z-run");
+console.log({ id, digest });
+
+// Direct alias of ParseArgs.simple
+const parsed = os.argsParser.simple(os.args);
+console.log(parsed.flags, parsed.positionals);
+```
+
+---
+
+## Navigation
+
+- Previous: [TypeScript Support (z-ts)](https://carlos-sweb.github.io/z-run/docs/en/typescript.txt)
+- Next: [Expressive Console & ANSI Colors](https://carlos-sweb.github.io/z-run/docs/en/console.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

@@ -1,0 +1,41 @@
+# Voca (68 String Utilities) (-Dvoca=true)
+
+> voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+
+- **Version**: v0.1.60
+- **Section**: `voca` — Native Libraries (`stdlib`)
+- **Keywords**: voca string slugify camelCase kebabCase sprintf chain escape strip
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/voca.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/voca
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+`Voca` exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
+
+```js
+Voca.slugify("Café del Mar!");                           // "cafe-del-mar"
+Voca.camelCase("bird flight");                           // "birdFlight"
+Voca.kebabCase("HelloWorldJS");                          // "hello-world-js"
+Voca.sprintf("%s has %d apples (%.1f kg)", "Ana", 3, 0.5);
+// "Ana has 3 apples (0.5 kg)"
+
+Voca.countWhere("hello123!", (c) => Voca.isAlpha(c));    // 5
+Voca.escapeHtml("<b>Hello</b>");                         // "&lt;b&gt;Hello&lt;/b&gt;"
+
+// Fluent chaining
+const out = Voca.chain("  Hello World in Zig!  ")
+  .trim()
+  .slugify()
+  .value(); // "hello-world-in-zig"
+```
+
+---
+
+## Navigation
+
+- Previous: [ParseArgs (4-Tier CLI Parser)](https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt)
+- Next: [QR Codes (z-libqr)](https://carlos-sweb.github.io/z-run/docs/en/qr.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

@@ -1,0 +1,64 @@
+# Standalone Binaries & Feature Flags (Standalone)
+
+> Two ways to package scripts into zero-dependency executables and strip unused modules at compile time.
+
+- **Version**: v0.1.60
+- **Section**: `compile` — Runtime & I/O (`runtime`)
+- **Keywords**: compile standalone embedFile -Dscript -Dts -Dcrypto -Dyaml -Dtoml musl kdl md xml
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/compile.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/compile
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+## Mode 1: z-run compile (no Zig required)
+
+Appends your `.js` or `.ts` script (pre-stripped to plain JS if TypeScript) to a copy of the `z-run` binary. Ideal for distributing CLI tools from any machine that already has `z-run`.
+
+```bash
+z-run compile app.ts -o ./my-cli        # fails if output already exists
+z-run compile app.ts -o ./my-cli -f     # overwrite with -f / --force
+./my-cli --port 8080                    # all args go straight to os.args (no -- needed)
+```
+
+## Mode 2: Build-time embed with Zig (-Dscript + cross-compile)
+
+```bash
+# Embeds script via @embedFile and cross-compiles to static Linux musl
+zig build install -Dscript=app.js -Dname=my-app \
+  -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast
+```
+
+## Compile-time feature flags
+
+| Build flag | Default | What is removed from the binary |
+| --- | --- | --- |
+| -Dts=false | true | Removes z-ts (TypeScript support). JavaScript-only binary. |
+| -Dregex=false | true | Replaces z-regex with a lightweight stub (~2 KB), saving ~1.6 MB. |
+| -Dtemporal=false | true | Replaces TC39 Temporal with a stub (~2 KB), saving ~1.8 MB. |
+| -Dcrypto=false | true | Removes Crypto and os.crypto (z-crypto + z-uuid). |
+| -Dcrypto-<submod>=false | true | Fine-grained: uuid, random, hash, hmac, aead, password, base32, totp, jws. |
+| -Dyaml=false | true | Removes YAML global and z-yaml. |
+| -Dtoml=false | true | Removes TOML global and z-toml. |
+| -Dvoca=false | true | Removes Voca global and z-voca. |
+| -Dargs=false | true | Removes ParseArgs and os.argsParser. |
+| qr = true (zrun.toml) | false | Optional SDK plugin: enables Qr global (SVG/ASCII/PNG) via libzqr. |
+| fetch = true (zrun.toml) | false | Optional SDK plugin: enables fetch() & Headers (HTTP/TLS 1.3) via libzfetch. |
+| dom = true (zrun.toml) | false | Optional SDK plugin: enables DOM (HTML5 + CSSOM + sandbox) via libzdom. |
+| kdl = true (zrun.toml) | false | Optional SDK plugin: enables KDL global (KDL v2.0.0) via libzkdl. |
+| md = true (zrun.toml) | false | Optional SDK plugin: enables Markdown global (CommonMark 0.31.2) via libzmd. |
+| xml = true (zrun.toml) | false | Optional SDK plugin: enables XML global (W3C XML 1.0) via libzxml. |
+| shell = true (zrun.toml) | false | Optional SDK plugin: enables Shell`...` and os.shell(...) via libzshell. |
+
+> [!NOTE] Single-file scope
+> Standalone binaries execute a single file as a strict Script. Multi-file `import`/`export` statements are not resolved inside baked binaries.
+
+---
+
+## Navigation
+
+- Previous: [Expressive Console & ANSI Colors](https://carlos-sweb.github.io/z-run/docs/en/console.txt)
+- Next: [Global Crypto (9 Sub-modules)](https://carlos-sweb.github.io/z-run/docs/en/crypto.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

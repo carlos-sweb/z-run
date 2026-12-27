@@ -697,7 +697,7 @@
       "title": "Precompiled SDK (libzrun)",
       "short": "Precompiled SDK (libzrun)",
       "keywords": "sdk libzrun.a libzrun.so c-abi zrun.h zrun_sdk.zig zrun.toml init build embed @embedFile readFileBytes embeddedFiles",
-      "summary": "Build native Zig, C, C++, or Rust extensions in ~2–3 seconds using the global SDK cache (~/.z-run/sdk/v0.1.49/), embed and read local assets & remote HTTPS modules (`[embed]` + `@embedFile`) across 9 static targets (incl. Windows .exe) or ~184 KB dynamic binaries.",
+      "summary": "Build native Zig, C, C++, or Rust extensions in ~2–3 seconds using the global SDK cache (~/.z-run/sdk/v0.1.60/), embed and read local assets & remote HTTPS modules (`[embed]` + `@embedFile`) across 9 static targets (incl. Windows .exe) or ~184 KB dynamic binaries.",
       "p1": "Compiling all of `z-run` from scratch in `ReleaseFast` takes ~45 seconds because LLVM optimizes the entire ECMAScript engine (`z-interpreter`, `z-regex`, `z-temporal`, `z-ts`, `z-crypto`). For fast iteration when writing native extensions, `z-run` ships the precompiled engine as **`libzrun.a`** (static, default) or **`libzrun.so`** (dynamic), paired with the idiomatic Zig wrapper **`sdk/zrun_sdk.zig`** and C11 header **`include/zrun.h`**.",
       "h_modes": "The 3 Linking Modes",
       "t1_h0": "Mode",

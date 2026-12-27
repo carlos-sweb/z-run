@@ -1,0 +1,223 @@
+# Extensiones Nativas en Zig (Zero-FFI) (Zero-FFI)
+
+> Escribe tu aplicación en JavaScript o TypeScript, acelera solo los hot paths en Zig y obtén el 100% del rendimiento de Zig puro sin FFI ni transpilador.
+
+- **Versión**: v0.1.60
+- **Sección**: `native-zig` — Motor y Avanzado (`engine`)
+- **Palabras clave**: zig native extension defineGlobal ffi benchmark fibonacci bun node uint8array buffer gcNewString gcNewTypedArray hot path
+- **Índice LLM (ES)**: https://carlos-sweb.github.io/z-run/llms-es.txt
+- **Documentación completa (ES)**: https://carlos-sweb.github.io/z-run/llms-es-full.txt
+- **Versión en inglés**: https://carlos-sweb.github.io/z-run/docs/en/native-zig.txt
+- **URL Web (SPA)**: https://carlos-sweb.github.io/z-run/#!/es/docs/native-zig
+- **Repositorio**: https://github.com/carlos-sweb/z-run
+
+---
+
+El mayor diferenciador de `z-run` + `z-interpreter` es su frontera nativa directa: en lugar de transpilar todo un programa JS a Zig o pagar serialización C-ABI FFI, escribes tu lógica de negocio en JavaScript/TypeScript y mueves únicamente los bucles críticos (*hot paths*) a funciones Zig compiladas con LLVM dentro del mismo binario.
+
+- **Cruce Zero-FFI (~30–80 ns)**: Sin `dlopen`, sin wrappers C-ABI y sin copiar estructuras. Retornar un número (`JSValue.fromNumber`) es un NaN-box en stack con 0 asignaciones en heap.
+- **Valores JS de primera clase**: Strings, objetos, arrays y `Uint8Array` creados con `interp.gcNew*` heredan sus prototipos completos: `hello("john").split(":")` funciona nativamente.
+- **Errores idiomáticos (try/catch)**: `interp.throwError(.type_error, ...)` y `.range_error` lanzan excepciones JS reales que tu código captura con `try / catch`.
+- **Mejor que un transpilador**: Mantienes el 100% de la semántica dinámica de ECMAScript 2025 en tu app y aceleras solo las funciones que consumen CPU o procesan buffers grandes.
+
+## Firma nativa y constructores GC-safe
+
+Toda función nativa registrada en `z-interpreter` comparte exactamente la misma firma Zig: `fn(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []const JSValue) anyerror!JSValue`.
+
+| API Zig | Retorno JS | Uso recomendado |
+| --- | --- | --- |
+| JSValue.fromNumber(f64) | number | NaN-box en stack (0 allocs). Ideal para retornos numéricos. |
+| JSValue.fromBool(bool) | boolean | Valor inmediato sin heap. |
+| interp.gcNewString(slice) | string | String trazado por el GC con `String.prototype` completo. |
+| interp.gcNewObject() / gcNewArray() | Object / Array | Contenedores JS rastreados automáticamente por el GC. |
+| interp.gcNewArrayBuffer(len) | ArrayBuffer | Buffer binario propiedad del GC (`ab.asArrayBuffer().value.bytes`). |
+| interp.gcNewTypedArray(ab, off, len, .u8) | Uint8Array | Vista tipada con `.toHex()`, `.toBase64()` e indexación nativa. |
+| interp.throwError(.type_error, fmt, args) | throw TypeError | Lanza `TypeError`, `RangeError`, `SyntaxError` o `Error` capturable. |
+
+## Ejemplo 1: Función global con strings reales y registro
+
+Valida argumentos, usa `allocator` únicamente como memoria temporal (*scratch*) liberada con `defer`, y devuelve un string JS real con `interp.gcNewString`:
+
+```zig
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const zinterpreter = @import("zinterpreter");
+const zvalue = @import("zvalue");
+const Interpreter = zinterpreter.Interpreter;
+const JSValue = zvalue.JSValue;
+
+fn helloNative(
+    ctx: *anyopaque,
+    allocator: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isString()) {
+        return interp.throwError(.type_error, "hello(name): expected string", .{});
+    }
+
+    const name = v.asString().value.data;
+    const out = try std.fmt.allocPrint(allocator, "hello:{s}", .{name});
+    defer allocator.free(out);
+
+    // String gestionado por el GC: soporta .split(), .toUpperCase(), etc.
+    return interp.gcNewString(out);
+}
+
+pub fn installExtensions(interp: *Interpreter) !void {
+    const arena = interp.arena_state.allocator();
+    const fn_val = try JSValue.newFunction(arena, .{
+        .ctx = interp,
+        .name = "hello",
+        .arity = 1,
+        .call = helloNative,
+    });
+    try interp.defineGlobal("hello", fn_val);
+}
+```
+
+```js
+// Desde JavaScript se comporta como cualquier función built-in
+const parts = hello("john").split(":"); // ["hello", "john"]
+console.log(parts[0].toUpperCase(), parts[1]);
+```
+
+## Ejemplo 2: Acelerar un hot path numérico (sumSquares)
+
+Para bucles numéricos pesados, el trabajo se ejecuta 100% en código máquina generado por Zig (`ReleaseFast`) y el resultado cruza de vuelta a JS sin tocar el heap:
+
+```zig
+fn sumSquaresImpl(n: u64) u64 {
+    var sum: u64 = 0;
+    var i: u64 = 1;
+    while (i <= n) : (i += 1) {
+        sum +%= i * i;
+    }
+    return sum;
+}
+
+fn sumSquaresNative(
+    ctx: *anyopaque,
+    _: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isNumber()) {
+        return interp.throwError(.type_error, "sumSquares(n): expected number", .{});
+    }
+    const f = v.asNumber();
+    if (f < 0 or !std.math.isFinite(f) or f > 100_000_000) {
+        return interp.throwError(.range_error, "sumSquares(n): n must be in [0, 1e8]", .{});
+    }
+    return JSValue.fromNumber(@floatFromInt(sumSquaresImpl(@intFromFloat(f))));
+}
+```
+
+## Ejemplo 3 (Avanzado): Procesamiento binario Zero-Copy con Uint8Array
+
+El patrón más potente en producción (hashing, compresión, parsing binario, imágenes o audio): JavaScript prepara un `Uint8Array`, Zig lee el slice de bytes directamente desde el `ArrayBuffer` subyacente sin copiar la entrada, y opcionalmente devuelve un nuevo `Uint8Array` gestionado por el GC.
+
+```zig
+/// Extrae el slice de bytes de un Uint8Array validando detach y límites.
+fn bytesFromUint8Array(interp: *Interpreter, v: JSValue) anyerror![]const u8 {
+    return switch (v.unpack()) {
+        .typed_array => |box| blk: {
+            const ta = &box.value;
+            if (ta.kind != .u8 and ta.kind != .u8_clamped) {
+                return interp.throwError(.type_error, "expected Uint8Array", .{});
+            }
+            const buf = &ta.owner.asArrayBuffer().value;
+            if (buf.isDetached()) {
+                return interp.throwError(.type_error, "TypedArray buffer is detached", .{});
+            }
+            if (ta.isOutOfBounds()) {
+                return interp.throwError(.type_error, "TypedArray view is out of bounds", .{});
+            }
+            break :blk buf.bytes[ta.byte_offset..][0..ta.byteLength()];
+        },
+        else => interp.throwError(.type_error, "expected Uint8Array", .{}),
+    };
+}
+
+/// Crea un nuevo Uint8Array rastreado por el GC (patrón oficial de z-interpreter).
+fn bytesToUint8Array(interp: *Interpreter, bytes: []const u8) !JSValue {
+    const buf_val = try interp.gcNewArrayBuffer(bytes.len);
+    errdefer buf_val.deinit();
+    @memcpy(buf_val.asArrayBuffer().value.bytes, bytes);
+    return interp.gcNewTypedArray(buf_val, 0, bytes.len, .u8);
+}
+
+/// xorChecksum(u8array) -> number (escaneo directo sin copias)
+fn xorChecksumNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return JSValue.fromNumber(@floatFromInt(acc));
+}
+
+/// reverseBytes(u8array) -> Uint8Array (escribe directo al ArrayBuffer del GC, 0 copias intermedias)
+fn reverseBytesNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    const buf_val = try interp.gcNewArrayBuffer(input.len);
+    errdefer buf_val.deinit();
+    const out = buf_val.asArrayBuffer().value.bytes;
+    for (input, 0..) |b, i| out[input.len - 1 - i] = b;
+    return interp.gcNewTypedArray(buf_val, 0, input.len, .u8);
+}
+```
+
+```js
+// Uso idiomático desde JavaScript
+const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+const sum = xorChecksum(payload);        // escaneo a velocidad Zig puro
+const rev = reverseBytes(payload);       // retorna un Uint8Array real
+console.log(sum, rev.toHex());           // 206 "efbeadde"
+```
+
+## Benchmarks reales medidos (Linux x86_64, ReleaseFast)
+
+Workloads binarios y numéricos (`examples/native_advanced`, mediana de 7 corridas): `sumSquares(10M)`, `xorChecksum(10 MB)` y `reverseBytes(1 MB)`:
+
+| Runtime | sumSq(10M) | xor(10MB) | rev(1MB) |
+| --- | --- | --- | --- |
+| pure-zig (ReleaseFast) | 0.000 ms* | 2.750 ms | 0.277 ms |
+| z-run + native (Zig) | 0.000 ms* | 2.580 ms | 0.754 ms |
+| bun (JS puro) | 11.415 ms | 3.244 ms | 0.793 ms |
+| node (JS puro) | 19.027 ms | 6.422 ms | 1.212 ms |
+
+Fibonacci recursivo (`examples/native_fib`, 29.860.703 llamadas recursivas en `fib(35)`):
+
+| Runtime / Implementación | 5 × fib(30) | fib(35) | Vs pure-zig |
+| --- | --- | --- | --- |
+| pure-zig (ReleaseFast, sin JS) | 10.795 ms | 24.074 ms | 1.00× (base) |
+| z-run + fibZig() (JS llamando global Zig) | 10.554 ms | 24.004 ms | 1.00× (idéntico) |
+| bun (JS puro) | 28.196 ms | 63.630 ms | 2.64× más lento |
+| z-run (JS puro, Bytecode VM) | 29.000 ms | 65.000 ms | 2.70× más lento |
+| node v26.5 (JS puro, V8) | 43.884 ms | 96.948 ms | 4.03× más lento |
+
+```bash
+# Reproduce ambos benchmarks oficiales en tu máquina
+cd ~/z-run
+zig build example-advanced -Doptimize=ReleaseFast && bash examples/native_advanced/run.sh
+zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh
+```
+
+> [!TIP] Checklist de memoria y GC al escribir extensiones
+> 1) Crea siempre cualquier valor que devuelvas a JS con `interp.gcNew*` (nunca `JSValue.newArrayBuffer`/`newString` directo con `allocator`, o el GC no podrá rastrearlo). 2) Usa el parámetro `allocator` solo para buffers temporales y libéralo con `defer`. 3) Valida `isDetached()` e `isOutOfBounds()` antes de leer un `TypedArray`. 4) Para construir clases nativas con `new` y estado privado (`\x00` slots), consulta `z-interpreter/docs/NATIVE_EXTENSIONS.md`.
+
+> [!NOTE] ¿Quieres compilar extensiones en ~2–3 s en lugar de recompilar todo el motor?
+> Usa el apartado **SDK Precompilado (`libzrun`)** justo debajo: enlazas solo tu `main.zig` contra `libzrun.a` (estático, default) o `libzrun.so` (dinámico) sin importar el grafo interno de `z-interpreter`, manteniendo 0% pérdida de rendimiento.
+
+---
+
+## Navegación
+
+- Anterior: [ECMAScript 2025 y Temporal](https://carlos-sweb.github.io/z-run/docs/es/ecmascript.txt)
+- Siguiente: [SDK Precompilado (libzrun)](https://carlos-sweb.github.io/z-run/docs/es/sdk.txt)
+- Índice completo: [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt)

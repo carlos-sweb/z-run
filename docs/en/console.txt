@@ -1,0 +1,59 @@
+# Expressive Console & ANSI Colors (18 methods)
+
+> Automatic ANSI colored terminal output on TTY, Unicode tables, cycle safety, printf specifiers, and timers.
+
+- **Version**: v0.1.60
+- **Section**: `console` — Runtime & I/O (`runtime`)
+- **Keywords**: log warn error dir table assert time timeEnd timeLog count group clear trace ansi no_color force_color
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/console.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/console
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+On interactive terminals (TTY), `console` automatically enables an ANSI color palette: yellow for numbers/booleans/BigInt, green for quoted strings and Symbols, dim gray for `undefined`, bold for `null`, cyan for functions, magenta for `Date`/`Temporal`, and red for `RegExp`/`Error`. Pipes receive clean plain text. Respects `NO_COLOR` and `FORCE_COLOR`.
+
+| Method | Stream | Behavior |
+| --- | --- | --- |
+| log / info / debug | stdout | Expressive formatting + `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%j`, `%%` specifiers. |
+| warn / error | stderr | Same rich formatter directed to stderr with independent TTY detection. |
+| dir(obj, opts?) | stdout | Configurable inspection with `{ depth: number \| null, colors: boolean }`. |
+| table(data, cols?) | stdout | Unicode box-drawing table (`┌─┬─┐`), ANSI-aware alignment, and optional column filter. |
+| assert(cond, ...args) | stderr | When `cond` is falsy, prints `Assertion failed: ...` to stderr. |
+| time / timeLog / timeEnd | stdout | High-resolution monotonic timers (`µs`, `ms`, `s`) per label. |
+| count / countReset | stdout | Per-label counters (`default: 1`, `req: 2`). |
+| group / groupCollapsed / groupEnd | stdout | Indents subsequent logs by 2 spaces per nesting level. |
+| clear() | stdout | Clears the terminal (`\x1b[2J\x1b[H`) only when stdout is a TTY. |
+| trace(...args) | stderr | Prints `Trace:` prefix followed by formatted arguments. |
+
+```js
+// Multi-line objects, rich types, and safe circular references
+const a = { ok: true, count: 42n };
+a.self = a;
+console.log(a);
+console.log(new Map([["k", 1]]), new Set(["a", "b"]), new Uint8Array([1, 2, 255]));
+
+// Compact Unicode table + column filter
+console.table([
+  { lang: "Zig", speed: 100, mem: "manual" },
+  { lang: "JS",  speed: 85,  mem: "gc" },
+], ["lang", "speed"]);
+
+// Timers, counters, and groups
+console.time("job");
+console.group("step 1");
+console.count("item");
+console.log("user=%s age=%d json=%j", "John", 30, { role: "dev" });
+console.groupEnd();
+console.timeEnd("job");
+```
+
+---
+
+## Navigation
+
+- Previous: [Global os (Files, Args & Process)](https://carlos-sweb.github.io/z-run/docs/en/os.txt)
+- Next: [Standalone Binaries & Feature Flags](https://carlos-sweb.github.io/z-run/docs/en/compile.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

@@ -1,0 +1,61 @@
+# CLI, REPL & Execution Modes (CLI)
+
+> All command-line options, quick evaluation with -e/-p, persistent REPL sessions, and exit codes.
+
+- **Version**: v0.1.60
+- **Section**: `cli` — Getting Started (`start`)
+- **Keywords**: eval print repl engine bytecode disasm preload script module exit
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/cli.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/cli
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+| Command / Flag | Description |
+| --- | --- |
+| z-run <file> [args...] | Runs a .js, .mjs, .ts, .mts, or .cts file. Auto-detects ES Module vs Script and TypeScript. |
+| -e, --eval <code> | Evaluates a code string directly. Like Node, does not auto-print unless -p is passed. |
+| -p, --print | With -e, prints the resulting value using the colored formatter. |
+| --ts | Enables TypeScript mode for -e, --preload, REPL, or extensionless files. |
+| --ts-strip-only | Strict Node-compatible mode: rejects enum, namespace, and parameter properties. |
+| --module / --script | Forces strict ES Module or Classic Script goal symbol. |
+| --preload <file> | Evaluates a preload script before the main target (repeatable). |
+| --engine=bytecode\|ast\|tree | Selects execution engine (bytecode by default). |
+| --disasm | Prints bytecode disassembly and fallback diagnostics before running. |
+| -- | Ends z-run flag parsing; every following argument goes to os.args. |
+| z-run compile <in> -o <out> | Packages a .js or .ts script into a standalone executable. |
+| z-run update [--version <tag>] [-f] | Updates z-run to the latest release (or a pinned tag). |
+| z-run uninstall [-y] [--keep-path] | Uninstalls ~/.z-run and cleans the PATH block from shell rc files. |
+| -v, --version / -h, --help | Prints installed version or CLI usage. |
+
+## Quick evaluation & interactive REPL
+
+```bash
+# Evaluate without printing (requires console.log)
+z-run -e "console.log('Hello world')"
+
+# Evaluate and print the formatted colored result
+z-run -e "[1, 2, 3].map(x => x * 10)" -p
+
+# Evaluate TypeScript inline
+z-run --ts -e "const n: number = 21; n * 2" -p
+
+# Pass flags to your script without z-run consuming them (using --)
+z-run my_cli.js -- -v --port 3000
+
+# Start REPL (bindings persist across lines; Ctrl+D exits)
+z-run
+```
+
+> [!NOTE] Exit codes & deterministic flushing
+> z-run always flushes stdout before reporting any error on stderr, so logs emitted prior to a failure land in order. Exits 0 on success and 1 on usage errors, syntax errors, or uncaught exceptions (`Uncaught TypeError: ...`).
+
+---
+
+## Navigation
+
+- Previous: [Introduction & Architecture](https://carlos-sweb.github.io/z-run/docs/en/intro.txt)
+- Next: [ES Modules & Imports](https://carlos-sweb.github.io/z-run/docs/en/modules.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

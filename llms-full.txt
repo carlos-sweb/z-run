@@ -1,0 +1,2585 @@
+# z-run — Native JavaScript & TypeScript Runtime written in Zig 0.17 (v0.1.60)
+
+> z-run is a minimal runtime written from scratch in Zig 0.17. Zero external dependencies, with DOM Engine (HTML5 + CSS 2026), Fetch (HTTP/TLS), Crypto, YAML, TOML, KDL, Markdown, XML, QR (SVG/PNG), Temporal, and compilation to standalone binaries or ~184 KB dynamic microservices.
+
+Note for LLMs: the web portal (https://carlos-sweb.github.io/z-run/) is a Mithril.js hash-routed SPA (`#!/en/...`). Use these static `.txt` files to read the complete, up-to-date documentation without executing JavaScript.
+
+## Key Facts
+
+- **Current Version**: v0.1.60
+- **Repository**: https://github.com/carlos-sweb/z-run
+- **Releases & Binaries**: https://github.com/carlos-sweb/z-run/releases
+- **License**: MIT
+- **Test262 executed**: 100.00% (45,639 / 45,639 PASS · 0 FAIL · 92/92 areas)
+- **TS Conformance**: 99.54% (Official TypeScript suite (--ts-strip-only mode))
+- **Runtime dependencies**: 0 (Single static native binary built with Zig 0.17)
+- **Cross-compiled targets**: 9 (Linux musl (x64/ARM64/RISC-V), macOS, FreeBSD & Windows)
+
+## Quick Install
+
+```bash
+curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
+```
+
+### Build From Source Alternatives
+
+- **From source (Zig 0.17)**: `git clone https://github.com/carlos-sweb/z-run && cd z-run && zig build install -Doptimize=ReleaseFast` — Native build with Zig 0.17.0. Dependencies are fetched from pinned releases with verified hashes.
+- **JS-only binary**: `zig build install -Doptimize=ReleaseFast -Dts=false -Dcrypto=false -Dyaml=false -Dtoml=false` — Disable modules at compile time: the linker strips them completely.
+
+## Modular z-* Ecosystem
+
+| Package | Pinned Version | Role |
+| --- | --- | --- |
+| [z-interpreter](https://github.com/carlos-sweb/z-interpreter) | v0.4.51 | ECMAScript 2025 engine, Bytecode VM, GC, Temporal, RegExp, console, and native globals |
+| [z-regex](https://github.com/carlos-sweb/z-regex) | v1.0.1 | Unicode /u and /v RegExp engine (set notation, variable lookbehind, DFA + JIT) |
+| [z-temporal](https://github.com/carlos-sweb/z-temporal) | v0.2.9 | Full TC39 Temporal implementation (4,611 / 4,611 Test262) |
+| [z-ts](https://github.com/carlos-sweb/z-ts) | v0.5.0 | TypeScript type-stripping and transforms (99.54% official conformance) |
+| [z-dom](https://github.com/carlos-sweb/z-dom) | v1.0.0 | High-performance WHATWG DOM + CSSOM engine (EventTarget, MutationObserver, ShadowRoot, Range, getComputedStyle) & isolated JS sandbox |
+| [z-html](https://github.com/carlos-sweb/z-html) | v0.1.2 | WHATWG HTML5 parser (100% html5lib-tests, 6,921/6,921), Arena DOM & native Zig serializer |
+| [z-css](https://github.com/carlos-sweb/z-css) | v1.0.1 | CSS Snapshot 2026 parser, selector matcher, cascade (var(), calc(), @layer, @media, nesting) & CSSOM in Zig |
+| [z-fetch](https://github.com/carlos-sweb/z-fetch) | v0.1.0 | Native HTTP/1.1 + HTTPS/TLS 1.3 client in Zig (fetch(), Request, Response, Headers) |
+| [z-libqr](https://github.com/carlos-sweb/z-libqr) | v1.7.0 | Native QR Code generator for SVG and PNG (QR.svg() / QR.png()) |
+| [z-png](https://github.com/carlos-sweb/z-png) | v0.1.0 | Pure-Zig zero-libc RFC 2083 PNG encoder powering z-libqr PNG output |
+| [z-crypto](https://github.com/carlos-sweb/z-crypto) | v0.3.0 | UUID v4/v7, CSPRNG, SHA/BLAKE3, HMAC, XChaCha20-Poly1305, Argon2id, Base32, TOTP, JWS |
+| [z-json](https://github.com/carlos-sweb/z-json) | v1.0.1 | Zero-dependency pure-Zig RFC 8259 SIMD JSON parser/serializer (C-ABI v1 + ~2.5 KB stub) |
+| [z-yaml](https://github.com/carlos-sweb/z-yaml) | v1.0.1 | Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser/serializer (C-ABI v1 + ~2.9 KB stub) |
+| [z-toml](https://github.com/carlos-sweb/z-toml) | v1.0.1 | Zero-dependency pure-Zig TOML 1.0.0 SIMD parser/serializer (884/884 toml-test, C-ABI v1 + ~2.7 KB stub) |
+| [z-kdl](https://github.com/carlos-sweb/z-kdl) | v0.1.3 | Pure-Zig zero-libc KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec) |
+| [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
+| [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
+| [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
+
+## Complete Documentation (Single File)
+
+- [llms-full.txt](https://carlos-sweb.github.io/z-run/llms-full.txt): all 20 sections concatenated in English.
+- [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt): Spanish documentation index.
+
+## Documentation Sections
+
+### Getting Started
+
+- [Introduction & Architecture](https://carlos-sweb.github.io/z-run/docs/en/intro.txt): How z-run is designed, the clean split between engine and runtime, the modular z-* ecosystem, and ECMAScript compliance guarantees.
+- [CLI, REPL & Execution Modes](https://carlos-sweb.github.io/z-run/docs/en/cli.txt): All command-line options, quick evaluation with -e/-p, persistent REPL sessions, and exit codes.
+- [ES Modules & Imports](https://carlos-sweb.github.io/z-run/docs/en/modules.txt): Relative and HTTPS URL ES Module resolution (with automatic disk cache), Top-Level await, dynamic import(), and ES2025 import attributes.
+- [TypeScript Support (z-ts)](https://carlos-sweb.github.io/z-run/docs/en/typescript.txt): Run .ts, .mts, and .cts files directly with 1:1 line-preserving type stripping and native transforms.
+
+### Runtime & I/O
+
+- [Global os (Files, Args & Process)](https://carlos-sweb.github.io/z-run/docs/en/os.txt): QuickJS-style synchronous file I/O, PATH binary lookup, script arguments, and process exit.
+- [Expressive Console & ANSI Colors](https://carlos-sweb.github.io/z-run/docs/en/console.txt): Automatic ANSI colored terminal output on TTY, Unicode tables, cycle safety, printf specifiers, and timers.
+- [Standalone Binaries & Feature Flags](https://carlos-sweb.github.io/z-run/docs/en/compile.txt): Two ways to package scripts into zero-dependency executables and strip unused modules at compile time.
+
+### Native Libraries
+
+- [Global Crypto (9 Sub-modules)](https://carlos-sweb.github.io/z-run/docs/en/crypto.txt): Native Zig cryptography: UUID, CSPRNG, hashing, HMAC, AEAD encryption, Argon2id, Base32, TOTP, and JWS.
+- [Data & Document Formats](https://carlos-sweb.github.io/z-run/docs/en/formats.txt): Native Zig parsers and serializers for JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2), and W3C XML 1.0.
+- [ParseArgs (4-Tier CLI Parser)](https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt): Native CLI argument parsing powered by z-args: from POSIX tokenizer up to nested typed subcommand trees with structured error codes.
+- [Voca (68 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt): voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+- [QR Codes (z-libqr)](https://carlos-sweb.github.io/z-run/docs/en/qr.txt): Full ISO/IEC 18004 QR encoder, renderer (SVG / ASCII / PNG), and decoder powered by `z-libqr` with all 3 Tiers (`Qr.t1`, `Qr.t2`, `Qr.t3`).
+- [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/en/fetch.txt): Pure-Zig WHATWG Fetch client (HTTP/1.1 + TLS 1.2/1.3, 0 C dependencies) as an optional SDK plugin.
+- [Cross-Platform Shell (z-shell)](https://carlos-sweb.github.io/z-run/docs/en/shell.txt): Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.
+- [DOM Engine (HTML5 + CSS 2026)](https://carlos-sweb.github.io/z-run/docs/en/dom.txt): Pure-Zig WHATWG DOM Engine (z-html + z-css + z-dom) with isolated Sandbox and 0 C dependencies.
+- [Web Scraping Guide](https://carlos-sweb.github.io/z-run/docs/en/scraping.txt): How to build safe, standalone-binary web scrapers combining fetch() and DOM.createSandbox().
+
+### Engine & Advanced
+
+- [ECMAScript 2025 & Temporal](https://carlos-sweb.github.io/z-run/docs/en/ecmascript.txt): Full modern language coverage: 45,639 / 45,639 Test262 executed tests passing, including Temporal and RegExp /v.
+- [Native Zig Extensions (Zero-FFI)](https://carlos-sweb.github.io/z-run/docs/en/native-zig.txt): Write your application in JavaScript or TypeScript, accelerate only the hot paths in Zig, and get 100% pure Zig speed with zero FFI or transpiler.
+- [Precompiled SDK (libzrun)](https://carlos-sweb.github.io/z-run/docs/en/sdk.txt): Build native Zig, C, C++, or Rust extensions in ~2–3 seconds using the global SDK cache (~/.z-run/sdk/v0.1.60/), embed and read local assets & remote HTTPS modules (`[embed]` + `@embedFile`) across 9 static targets (incl. Windows .exe) or ~184 KB dynamic binaries.
+- [Plugins (C-ABI v1)](https://carlos-sweb.github.io/z-run/docs/en/plugins.txt): Step-by-step engineering guide to authoring, building, testing, packaging, and consuming third-party native plugins in the z-run SDK.
+
+---
+
+## 1. Introduction & Architecture (v0.1.60)
+
+> How z-run is designed, the clean split between engine and runtime, the modular z-* ecosystem, and ECMAScript compliance guarantees.
+
+- **Section**: `intro` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/intro.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/intro
+
+z-run is a minimal JavaScript and TypeScript script runtime written from scratch in Zig 0.17. It deliberately follows QuickJS's clean boundary: the engine (`z-interpreter`) knows nothing about files or processes, while `z-run` provides OS capabilities (`os`, relative ES Module loader, CLI, REPL, modular native plugins, and standalone binary compilation).
+
+- **Test262 100.00%**: 45,639 / 45,639 executed tests passing (0 FAIL, 0 CRASH, 0 TIMEOUT) across all 92 areas.
+- **Bytecode VM + Tree-Walker**: Compiles scripts to register bytecode with seamless fallback to the tree-walker for advanced syntax.
+- **Zero-dependency static binary**: On Linux musl it produces a 100% static ELF with zero glibc dependency — runs on any distro or minimal container.
+- **Linker & SDK modularity**: Every native plugin (Shell, DOM/CSSOM, Fetch, QR, KDL, Markdown, XML, TypeScript, Crypto, YAML, TOML, Voca, ParseArgs) is linked only when used, enabling ~185 KB modular dynamic CLIs.
+
+### Modular z-* Ecosystem
+
+| Package | Pinned Version | Role |
+| --- | --- | --- |
+| [z-interpreter](https://github.com/carlos-sweb/z-interpreter) | v0.4.51 | ECMAScript 2025 engine, Bytecode VM, GC, Temporal, RegExp, console, and native globals |
+| [z-regex](https://github.com/carlos-sweb/z-regex) | v1.0.1 | Unicode /u and /v RegExp engine (set notation, variable lookbehind, DFA + JIT) |
+| [z-temporal](https://github.com/carlos-sweb/z-temporal) | v0.2.9 | Full TC39 Temporal implementation (4,611 / 4,611 Test262) |
+| [z-ts](https://github.com/carlos-sweb/z-ts) | v0.5.0 | TypeScript type-stripping and transforms (99.54% official conformance) |
+| [z-dom](https://github.com/carlos-sweb/z-dom) | v1.0.0 | High-performance WHATWG DOM + CSSOM engine (EventTarget, MutationObserver, ShadowRoot, Range, getComputedStyle) & isolated JS sandbox |
+| [z-html](https://github.com/carlos-sweb/z-html) | v0.1.2 | WHATWG HTML5 parser (100% html5lib-tests, 6,921/6,921), Arena DOM & native Zig serializer |
+| [z-css](https://github.com/carlos-sweb/z-css) | v1.0.1 | CSS Snapshot 2026 parser, selector matcher, cascade (var(), calc(), @layer, @media, nesting) & CSSOM in Zig |
+| [z-fetch](https://github.com/carlos-sweb/z-fetch) | v0.1.0 | Native HTTP/1.1 + HTTPS/TLS 1.3 client in Zig (fetch(), Request, Response, Headers) |
+| [z-libqr](https://github.com/carlos-sweb/z-libqr) | v1.7.0 | Native QR Code generator for SVG and PNG (QR.svg() / QR.png()) |
+| [z-png](https://github.com/carlos-sweb/z-png) | v0.1.0 | Pure-Zig zero-libc RFC 2083 PNG encoder powering z-libqr PNG output |
+| [z-crypto](https://github.com/carlos-sweb/z-crypto) | v0.3.0 | UUID v4/v7, CSPRNG, SHA/BLAKE3, HMAC, XChaCha20-Poly1305, Argon2id, Base32, TOTP, JWS |
+| [z-json](https://github.com/carlos-sweb/z-json) | v1.0.1 | Zero-dependency pure-Zig RFC 8259 SIMD JSON parser/serializer (C-ABI v1 + ~2.5 KB stub) |
+| [z-yaml](https://github.com/carlos-sweb/z-yaml) | v1.0.1 | Zero-dependency pure-Zig YAML 1.2 Core Schema SIMD parser/serializer (C-ABI v1 + ~2.9 KB stub) |
+| [z-toml](https://github.com/carlos-sweb/z-toml) | v1.0.1 | Zero-dependency pure-Zig TOML 1.0.0 SIMD parser/serializer (884/884 toml-test, C-ABI v1 + ~2.7 KB stub) |
+| [z-kdl](https://github.com/carlos-sweb/z-kdl) | v0.1.3 | Pure-Zig zero-libc KDL v2.0.0 parser, AST & canonical serializer (338/338 official spec) |
+| [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
+| [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
+| [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
+
+---
+
+## 2. CLI, REPL & Execution Modes (CLI)
+
+> All command-line options, quick evaluation with -e/-p, persistent REPL sessions, and exit codes.
+
+- **Section**: `cli` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/cli.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/cli
+
+| Command / Flag | Description |
+| --- | --- |
+| z-run <file> [args...] | Runs a .js, .mjs, .ts, .mts, or .cts file. Auto-detects ES Module vs Script and TypeScript. |
+| -e, --eval <code> | Evaluates a code string directly. Like Node, does not auto-print unless -p is passed. |
+| -p, --print | With -e, prints the resulting value using the colored formatter. |
+| --ts | Enables TypeScript mode for -e, --preload, REPL, or extensionless files. |
+| --ts-strip-only | Strict Node-compatible mode: rejects enum, namespace, and parameter properties. |
+| --module / --script | Forces strict ES Module or Classic Script goal symbol. |
+| --preload <file> | Evaluates a preload script before the main target (repeatable). |
+| --engine=bytecode\|ast\|tree | Selects execution engine (bytecode by default). |
+| --disasm | Prints bytecode disassembly and fallback diagnostics before running. |
+| -- | Ends z-run flag parsing; every following argument goes to os.args. |
+| z-run compile <in> -o <out> | Packages a .js or .ts script into a standalone executable. |
+| z-run update [--version <tag>] [-f] | Updates z-run to the latest release (or a pinned tag). |
+| z-run uninstall [-y] [--keep-path] | Uninstalls ~/.z-run and cleans the PATH block from shell rc files. |
+| -v, --version / -h, --help | Prints installed version or CLI usage. |
+
+### Quick evaluation & interactive REPL
+
+```bash
+# Evaluate without printing (requires console.log)
+z-run -e "console.log('Hello world')"
+
+# Evaluate and print the formatted colored result
+z-run -e "[1, 2, 3].map(x => x * 10)" -p
+
+# Evaluate TypeScript inline
+z-run --ts -e "const n: number = 21; n * 2" -p
+
+# Pass flags to your script without z-run consuming them (using --)
+z-run my_cli.js -- -v --port 3000
+
+# Start REPL (bindings persist across lines; Ctrl+D exits)
+z-run
+```
+
+> [!NOTE] Exit codes & deterministic flushing
+> z-run always flushes stdout before reporting any error on stderr, so logs emitted prior to a failure land in order. Exits 0 on success and 1 on usage errors, syntax errors, or uncaught exceptions (`Uncaught TypeError: ...`).
+
+---
+
+## 3. ES Modules & Imports (ESM)
+
+> Relative and HTTPS URL ES Module resolution (with automatic disk cache), Top-Level await, dynamic import(), and ES2025 import attributes.
+
+- **Section**: `modules` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/modules.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/modules
+
+z-run implements the full ES Module graph over `std.Io`, including direct `https://` URL imports with local caching, cyclic async modules, automatic Top-Level `await`, dynamic `import()`, `with` import attributes for static data, and modern `import defer` / `import source`.
+
+```js
+// Standard relative import
+import { add } from "./utils/math.js";
+
+// ES2025 import attributes: JSON, plain text, and raw bytes (Uint8Array)
+import pkg from "./package.json" with { type: "json" };
+import template from "./email.txt" with { type: "text" };
+import sig from "./key.bin" with { type: "bytes" };
+
+// Dynamic import
+const mod = await import("./plugin.js");
+
+// Top-Level await (automatic in files, -e, SDK, and REPL)
+const value = await Promise.resolve(add(20, 22));
+console.log(pkg.name, value, sig.byteLength);
+```
+
+### Remote URL Imports (https://) & Automatic Cache
+
+Starting in **v0.1.46**, you can declare `https://` or `http://` URLs directly in `import` statements (such as ESM CDNs like `jsDelivr +esm`, `esm.sh`, or `raw.githubusercontent.com`). On first run, z-run downloads the module (following redirects and resolving internal CDN sub-imports) and caches it on disk under a deterministic SHA-256 filename so subsequent runs load **100% offline**.
+
+```js
+// Direct import from an ESM URL (downloaded once and cached)
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+// Subsequent runs load from disk in 0 ms with zero network calls
+console.log(ppIs.isArray([1, 2]), ppIs.isObject({ ok: true }));
+```
+
+| Context | Cache directory | Behavior |
+| --- | --- | --- |
+| `z-run sdk` project | `.zrun-cache/` | When `zrun.toml` is present in the folder, stores cached copies in local `.zrun-cache/`. `z-run sdk check` also pre-fetches them and scans them for required plugins. |
+| Generic CLI (`z-run app.js`) | `~/.z-run/cache/` | Outside an SDK project, stores cached copies in `~/.z-run/cache/` (alongside `~/.z-run/bin/z-run` and `~/.z-run/sdk/`). |
+| `ZRUN_CACHE_DIR` | Custom path | Optional environment variable to override the cache location. |
+
+> [!TIP] Use ESM endpoints (+esm / esm.sh / .mjs)
+> z-run loads standard ES Modules (`export` / `export default`). On jsDelivr use the `/+esm` suffix (e.g. `https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm`) or `.mjs` files. Importing a browser UMD/IIFE script without exports will throw a standard JS module error.
+
+> [!WARNING] No node_modules (local paths or ESM URLs only)
+> Module specifiers must be relative (`./...`, `../...`), absolute paths, or `https://` / `http://` URLs. z-run does not resolve bare package names from `node_modules` (such as `import 'lodash'`).
+
+---
+
+## 4. TypeScript Support (z-ts) (-Dts=true)
+
+> Run .ts, .mts, and .cts files directly with 1:1 line-preserving type stripping and native transforms.
+
+- **Section**: `typescript` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/typescript.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/typescript
+
+Like Bun, Deno, and Node, z-run executes TypeScript directly without running a static type-checker at runtime (use `tsc --noEmit` in your editor or CI). The built-in `z-ts` engine scores 99.54% on the official TypeScript conformance suite (`--ts-strip-only`) and 98.81% in full transform mode.
+
+### What works
+
+| Category | Supported features |
+| --- | --- |
+| Erasable syntax (1:1 lines) | Type annotations on variables, destructuring, parameters (`?`, `...rest`, `this: Ctx`), `catch (e: unknown)`, `interface`, `type`, `declare`, generics `<T extends U = V>`, `as`, `as const`, `satisfies`, `<Type>expr`, non-null `!`, `abstract`, `implements`, `override`, `accessor`, and overload signatures. |
+| Transforms (enabled by default) | `enum` (numeric with constant expressions `1 << 2`, auto-increment, reverse mapping, string enums, `export enum`, `const enum`), constructor parameter properties (`constructor(public x: number)` respecting `super()`), `namespace` (simple, `export`, `A.B`, declaration merging), and automatic elision of type-only import bindings. |
+| TS module resolution | Extensionless imports (`'./lib'` → `.ts`/`.mts`/`.js`/`.mjs`), directory index resolution (`'./pkg'` → `/index.ts`), and TS ESM fallback (`'./lib.js'` → `'./lib.ts'`). |
+| Real-world libraries verified | Tested directly from `.ts` source with zero pre-transpilation: Zod v4, Valibot, Radash, Neverthrow, and Superstruct. |
+
+```ts
+interface Config {
+  host: string;
+  port: number;
+}
+
+enum Perm {
+  Read = 1 << 0,
+  Write = 1 << 1,
+  RW = Read | Write,
+}
+
+class Server {
+  constructor(public readonly cfg: Config, private retries = 3) {}
+  label(): string {
+    return `${this.cfg.host}:${this.cfg.port} (perm=${Perm[Perm.RW]})`;
+  }
+}
+
+console.log(new Server({ host: "127.0.0.1", port: 8080 }).label());
+```
+
+### Strict mode (--ts-strip-only) & scope limits
+
+```bash
+# Standard execution (supports enum, namespace & parameter properties)
+z-run app.ts
+
+# Strict Node-compatible mode (rejects non-erasable syntax with file:line:col)
+z-run --ts-strip-only app.ts
+```
+
+> [!WARNING] What is deliberately NOT supported
+> No static type-checking at runtime; `tsconfig.json` (`paths`, `baseUrl`) is ignored; no `node_modules` resolution; no legacy `experimentalDecorators` (standard ES2025 Stage 3 decorators are supported natively); no legacy CommonJS TS (`import x = require(...)` / `export =`); and `const enum` emits as a local enum object without cross-file inlining.
+
+---
+
+## 5. Global os (Files, Args & Process) (Core)
+
+> QuickJS-style synchronous file I/O, PATH binary lookup, script arguments, and process exit.
+
+- **Section**: `os` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/os.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/os
+
+| Member | Signature / Type | Description |
+| --- | --- | --- |
+| os.readFile | (path: string) => string | Reads an entire file as UTF-8 (256 MiB limit). Throws a catchable JS Error naming the Zig error and path. |
+| os.writeFile | (path: string, contents: string \| Uint8Array \| ArrayBuffer) => void | Creates or truncates a file and writes its contents synchronously (string, Uint8Array, or ArrayBuffer). |
+| os.which | (name: string) => string \| null | Resolves an executable in `PATH` (or explicit path) and returns its full path (e.g. `os.which('ls')` → `'/usr/bin/ls'`), or `null` if not found. |
+| os.args | string[] | Array of script arguments following the script path. |
+| os.exit | (code?: number) => never | Terminates the process with exit code (0–255; defaults to 0). |
+| os.crypto | typeof Crypto | Direct compatibility alias: `os.crypto === Crypto`. |
+| os.argsParser | { simple } | Compatibility shim delegating to `ParseArgs.simple`. |
+
+### Reading & writing files (os.readFile / os.writeFile)
+
+```js
+// Read UTF-8 text and write a transformed copy
+const text = os.readFile("notes.txt");
+os.writeFile("copy.txt", text.toUpperCase());
+
+// Write raw binary bytes directly (Uint8Array / ArrayBuffer)
+const bytes = new Uint8Array([0x5a, 0x2d, 0x52, 0x55, 0x4e]);
+os.writeFile("magic.bin", bytes);
+```
+
+### Resolving system executables (os.which)
+
+```js
+// Looks up a binary in PATH or validates an explicit path
+const gitPath = os.which("git");       // "/usr/bin/git" | null
+const missing = os.which("no-existe"); // null
+
+if (!gitPath) {
+  console.error("git is not installed in PATH");
+  os.exit(1);
+}
+console.log("git:", gitPath);
+```
+
+### CLI arguments & exit code (os.args / os.exit)
+
+```js
+// z-run script.js input.txt --verbose
+const inputPath = os.args[0];
+if (!inputPath) {
+  console.error("Usage: z-run count-words.js <file>");
+  os.exit(1);
+}
+
+try {
+  const text = os.readFile(inputPath);
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  os.writeFile("out.txt", `${words.length} words\n`);
+  console.log("Words:", words.length);
+} catch (err) {
+  console.error("Failed to read file:", err.message);
+  os.exit(1);
+}
+```
+
+### Built-in aliases (os.crypto / os.argsParser)
+
+```js
+// Direct alias of the Crypto global
+const id = os.crypto.uuid.v7();
+const digest = os.crypto.hash.sha256("z-run");
+console.log({ id, digest });
+
+// Direct alias of ParseArgs.simple
+const parsed = os.argsParser.simple(os.args);
+console.log(parsed.flags, parsed.positionals);
+```
+
+---
+
+## 6. Expressive Console & ANSI Colors (18 methods)
+
+> Automatic ANSI colored terminal output on TTY, Unicode tables, cycle safety, printf specifiers, and timers.
+
+- **Section**: `console` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/console.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/console
+
+On interactive terminals (TTY), `console` automatically enables an ANSI color palette: yellow for numbers/booleans/BigInt, green for quoted strings and Symbols, dim gray for `undefined`, bold for `null`, cyan for functions, magenta for `Date`/`Temporal`, and red for `RegExp`/`Error`. Pipes receive clean plain text. Respects `NO_COLOR` and `FORCE_COLOR`.
+
+| Method | Stream | Behavior |
+| --- | --- | --- |
+| log / info / debug | stdout | Expressive formatting + `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%j`, `%%` specifiers. |
+| warn / error | stderr | Same rich formatter directed to stderr with independent TTY detection. |
+| dir(obj, opts?) | stdout | Configurable inspection with `{ depth: number \| null, colors: boolean }`. |
+| table(data, cols?) | stdout | Unicode box-drawing table (`┌─┬─┐`), ANSI-aware alignment, and optional column filter. |
+| assert(cond, ...args) | stderr | When `cond` is falsy, prints `Assertion failed: ...` to stderr. |
+| time / timeLog / timeEnd | stdout | High-resolution monotonic timers (`µs`, `ms`, `s`) per label. |
+| count / countReset | stdout | Per-label counters (`default: 1`, `req: 2`). |
+| group / groupCollapsed / groupEnd | stdout | Indents subsequent logs by 2 spaces per nesting level. |
+| clear() | stdout | Clears the terminal (`\x1b[2J\x1b[H`) only when stdout is a TTY. |
+| trace(...args) | stderr | Prints `Trace:` prefix followed by formatted arguments. |
+
+```js
+// Multi-line objects, rich types, and safe circular references
+const a = { ok: true, count: 42n };
+a.self = a;
+console.log(a);
+console.log(new Map([["k", 1]]), new Set(["a", "b"]), new Uint8Array([1, 2, 255]));
+
+// Compact Unicode table + column filter
+console.table([
+  { lang: "Zig", speed: 100, mem: "manual" },
+  { lang: "JS",  speed: 85,  mem: "gc" },
+], ["lang", "speed"]);
+
+// Timers, counters, and groups
+console.time("job");
+console.group("step 1");
+console.count("item");
+console.log("user=%s age=%d json=%j", "John", 30, { role: "dev" });
+console.groupEnd();
+console.timeEnd("job");
+```
+
+---
+
+## 7. Standalone Binaries & Feature Flags (Standalone)
+
+> Two ways to package scripts into zero-dependency executables and strip unused modules at compile time.
+
+- **Section**: `compile` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/compile.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/compile
+
+### Mode 1: z-run compile (no Zig required)
+
+Appends your `.js` or `.ts` script (pre-stripped to plain JS if TypeScript) to a copy of the `z-run` binary. Ideal for distributing CLI tools from any machine that already has `z-run`.
+
+```bash
+z-run compile app.ts -o ./my-cli        # fails if output already exists
+z-run compile app.ts -o ./my-cli -f     # overwrite with -f / --force
+./my-cli --port 8080                    # all args go straight to os.args (no -- needed)
+```
+
+### Mode 2: Build-time embed with Zig (-Dscript + cross-compile)
+
+```bash
+# Embeds script via @embedFile and cross-compiles to static Linux musl
+zig build install -Dscript=app.js -Dname=my-app \
+  -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast
+```
+
+### Compile-time feature flags
+
+| Build flag | Default | What is removed from the binary |
+| --- | --- | --- |
+| -Dts=false | true | Removes z-ts (TypeScript support). JavaScript-only binary. |
+| -Dregex=false | true | Replaces z-regex with a lightweight stub (~2 KB), saving ~1.6 MB. |
+| -Dtemporal=false | true | Replaces TC39 Temporal with a stub (~2 KB), saving ~1.8 MB. |
+| -Dcrypto=false | true | Removes Crypto and os.crypto (z-crypto + z-uuid). |
+| -Dcrypto-<submod>=false | true | Fine-grained: uuid, random, hash, hmac, aead, password, base32, totp, jws. |
+| -Dyaml=false | true | Removes YAML global and z-yaml. |
+| -Dtoml=false | true | Removes TOML global and z-toml. |
+| -Dvoca=false | true | Removes Voca global and z-voca. |
+| -Dargs=false | true | Removes ParseArgs and os.argsParser. |
+| qr = true (zrun.toml) | false | Optional SDK plugin: enables Qr global (SVG/ASCII/PNG) via libzqr. |
+| fetch = true (zrun.toml) | false | Optional SDK plugin: enables fetch() & Headers (HTTP/TLS 1.3) via libzfetch. |
+| dom = true (zrun.toml) | false | Optional SDK plugin: enables DOM (HTML5 + CSSOM + sandbox) via libzdom. |
+| kdl = true (zrun.toml) | false | Optional SDK plugin: enables KDL global (KDL v2.0.0) via libzkdl. |
+| md = true (zrun.toml) | false | Optional SDK plugin: enables Markdown global (CommonMark 0.31.2) via libzmd. |
+| xml = true (zrun.toml) | false | Optional SDK plugin: enables XML global (W3C XML 1.0) via libzxml. |
+| shell = true (zrun.toml) | false | Optional SDK plugin: enables Shell`...` and os.shell(...) via libzshell. |
+
+> [!NOTE] Single-file scope
+> Standalone binaries execute a single file as a strict Script. Multi-file `import`/`export` statements are not resolved inside baked binaries.
+
+---
+
+## 8. Global Crypto (9 Sub-modules) (-Dcrypto=true)
+
+> Native Zig cryptography: UUID, CSPRNG, hashing, HMAC, AEAD encryption, Argon2id, Base32, TOTP, and JWS.
+
+- **Section**: `crypto` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/crypto.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/crypto
+
+`Crypto` is a top-level native global provided by `z-interpreter` (with compatibility alias `os.crypto === Crypto`). Byte outputs return full ECMA-262 `Uint8Array` instances, so `.toHex()`, `.toBase64()`, and `Crypto.base32.encode(...)` work natively.
+
+| Sub-module | Methods (exact signatures) | Algorithm / Standard |
+| --- | --- | --- |
+| Crypto.uuid | v4(), v7() | RFC 9562 (random v4, time-ordered v7) |
+| Crypto.random | bytes(n), int(min, max), string(len[, alphabet]) | OS CSPRNG |
+| Crypto.hash | sha256(data), sha512(data), blake3(data) | Returns Uint8Array (32 / 64 / 32 bytes) |
+| Crypto.hmac | sha256(key, data), sha512(key, data) | Authenticated HMAC (returns Uint8Array) |
+| Crypto.aead | encrypt(key, plaintext[, aad]), decrypt(key, blob[, aad]) | XChaCha20-Poly1305 (32-byte key, throws on tampering) |
+| Crypto.password | hash(password), verify(phcHash, password) | Argon2id self-describing PHC string |
+| Crypto.base32 | encode(data), decode(encoded) | RFC 4648 Base32 |
+| Crypto.totp | hotp(secret, counter, digits), totp(secret, unixTime, step, digits), totpNow(secret, step, digits), verifyTotp(secret, code, unixTime, step, digits, window) | RFC 4226 / RFC 6238 (1–9 digits) |
+| Crypto.jws | sign(headerJson, payloadJson, key), verify(token, key) | Compact JWS with HS256 signature integrity |
+
+```js
+// UUID & CSPRNG
+const id = Crypto.uuid.v7();
+const token = Crypto.random.string(16);
+
+// Hashing + hex/base32 encoding
+const digestHex = Crypto.hash.sha256("hello").toHex();
+const b3 = Crypto.base32.encode(Crypto.hash.blake3("hello"));
+
+// Authenticated encryption with XChaCha20-Poly1305 (AEAD)
+const key = Crypto.random.bytes(32);
+const blob = Crypto.aead.encrypt(key, "secret message", "optional-aad");
+const plainBytes = Crypto.aead.decrypt(key, blob, "optional-aad");
+
+// Password hashing with Argon2id
+const phc = Crypto.password.hash("correct horse battery staple");
+const ok = Crypto.password.verify(phc, "correct horse battery staple"); // true
+
+// TOTP (2FA) & JWS (HS256)
+const code = Crypto.totp.totpNow("my-shared-secret", 30, 6);
+const valid = Crypto.totp.verifyTotp(
+  "my-shared-secret", code, Math.floor(Date.now() / 1000), 30, 6, 1
+);
+
+const header = JSON.stringify({ alg: "HS256", typ: "JWT" });
+const payload = JSON.stringify({ sub: "john", admin: true });
+const jws = Crypto.jws.sign(header, payload, "signing-key");
+const verified = Crypto.jws.verify(jws, "signing-key");
+console.log(JSON.parse(verified.payload).sub); // "john"
+```
+
+---
+
+## 9. Data & Document Formats (JSON · YAML · TOML · KDL · MD · XML)
+
+> Native Zig parsers and serializers for JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2), and W3C XML 1.0.
+
+- **Section**: `formats` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/formats.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/formats
+
+z-run ships decoupled pure-Zig zero-libc C-ABI v1 engine libraries with ~2.5–2.9 KB swappable stubs for **JSON**, **YAML 1.2**, and **TOML 1.0.0**, plus modular SDK plugins for **KDL v2.0.0**, **Markdown (CommonMark 0.31.2)**, and **W3C XML 1.0**. Every format can be toggled individually in `zrun.toml` (and auto-detected via `z-run sdk check`).
+
+| Global | Methods | SDK Flag | Notes |
+| --- | --- | --- | --- |
+| JSON | JSON.parse, JSON.stringify, JSON.rawJSON, JSON.isRawJSON | json = true | RFC 8259 (`z-json v1.0.1`, SIMD) + ES2025 `JSON.rawJSON`; `json = false` links `libzjson_stub` (~2.5 KB). |
+| YAML | YAML.parse(str), YAML.parseAll(str), YAML.stringify(val), YAML.validate(str) | yaml = true | YAML 1.2 Core Schema (`z-yaml v1.0.1`, SIMD): `parse`, `parseAll` (`---`), `stringify`, `validate`, and structured diagnostics. |
+| TOML | TOML.parse(str), TOML.stringify(obj), TOML.validate(str) | toml = true | TOML 1.0.0 (`z-toml v1.0.1`, 884/884 `toml-test`): tables, arrays of tables, RFC 3339 datetimes, `validate`, and structured diagnostics. |
+| KDL | KDL.parse(str), KDL.validate(str), KDL.format(str, opts?), KDL.stringify(str, opts?), KDL.version() | kdl = true | KDL v2.0.0 (`z-kdl v0.1.3`, 338/338 official spec, `validate`, and structured errors) powered by [z-kdl](https://github.com/carlos-sweb/z-kdl). |
+| Markdown | Markdown.toHtml(str, opts?), Markdown.render(str, opts?), Markdown.parse(str), Markdown.version() | md = true | CommonMark 0.31.2 (`z-md v1.0.1`, 652/652 official spec, safe mode, and diagnostics) powered by [z-md](https://github.com/carlos-sweb/z-md). |
+| XML | XML.parse(str), XML.validate(str), XML.format(str, opts?), XML.stringify(str, opts?), XML.version() | xml = true | W3C XML 1.0 5th Ed. (`z-xml v0.1.3`, 568/568 xmltest+oasis, `validate`, and structured errors) powered by [z-xml](https://github.com/carlos-sweb/z-xml). |
+
+> [!NOTE] Automatic detection & importing data files
+> Enable `json`, `yaml`, `toml`, `kdl`, `md`, or `xml` in `zrun.toml` or run `z-run sdk check`. To load `.yaml`, `.toml`, `.kdl`, `.xml`, or `.md` files (including offline via `[embed]`), import them as text with `import raw from "./config.yaml" with { type: "text" }` and pass the text to the corresponding parser.
+
+### YAML & TOML
+
+```js
+// Import, validate, mutate, and serialize YAML 1.2
+import rawYaml from "./config.yaml" with { type: "text" };
+if (YAML.validate(rawYaml)) {
+  const cfg = YAML.parse(rawYaml);
+  cfg.features.push("crypto");
+  os.writeFile("config.yaml", YAML.stringify(cfg));
+}
+
+// Multi-document YAML streams with YAML.parseAll
+const docs = YAML.parseAll("---\nenv: dev\n---\nenv: prod\n");
+console.log(docs.length, docs[1].env); // 2 "prod"
+
+// Import, validate, and round-trip TOML 1.0.0
+import rawToml from "./config.toml" with { type: "text" };
+console.log(TOML.validate(rawToml)); // true
+const tomlStr = TOML.stringify({
+  name: "z-run",
+  server: { host: "0.0.0.0", port: 8080 },
+});
+const parsed = TOML.parse(tomlStr);
+console.log(parsed.server.port); // 8080
+```
+
+### KDL v2.0.0 (z-kdl)
+
+`KDL.parse(input)` returns an array of nodes shaped as `{ name, type, args, props, children }` with native JS values (`string`, `number`, `boolean`, `null`, `Infinity`, `-Infinity`, `NaN`). `KDL.format(input, opts?)` (alias `KDL.stringify`) emits canonical KDL v2.0.0. Repository: [carlos-sweb/z-kdl](https://github.com/carlos-sweb/z-kdl).
+
+```js
+// Parse KDL v2.0.0 configuration with nested blocks and properties
+const nodes = KDL.parse(`
+  server "127.0.0.1" port=8080 tls=#true {
+    route "/api" timeout=30.5
+  }
+`);
+console.log(nodes[0].name, nodes[0].args[0], nodes[0].props.port);
+// "server" "127.0.0.1" 8080
+
+// Canonical formatting with configurable indentation
+const formatted = KDL.format('node "hello" b=1 { child 42 }', { indent: 2 });
+console.log(formatted);
+```
+
+### Markdown / CommonMark 0.31.2 (z-md)
+
+`Markdown.toHtml(input, opts?)` (alias `Markdown.render`) converts CommonMark to HTML5, while `Markdown.parse(input)` returns the full AST (`document`, `heading`, `paragraph`, `list`, `code_block`, `link`, `image`, etc.). Repository: [carlos-sweb/z-md](https://github.com/carlos-sweb/z-md).
+
+```js
+// Convert CommonMark to HTML5
+const html = Markdown.toHtml("# Hello **z-run**\n\nVisit [docs](https://carlos-sweb.github.io/z-run/).");
+console.log(html);
+
+// Safe mode for untrusted content
+const safeHtml = Markdown.toHtml(
+  "<script>alert(1)</script>\n\n[click](javascript:alert(1))",
+  { safe: true }
+);
+
+// Inspect the CommonMark AST
+const ast = Markdown.parse("# Title\n\nParagraph with *emphasis*.");
+console.log(ast.type, ast.children[0].type, ast.children[0].level);
+// "document" "heading" 1
+```
+
+> [!TIP] Safe Mode ({ safe: true })
+> When `safe: true` is enabled, `Markdown.toHtml` strips raw HTML blocks/inlines and blocks unsafe URLs (`javascript:`, `vbscript:`, `file:`, leading control bytes, and `data:image/svg+xml`), allowing only raster `data:image/png;`, `gif`, `jpeg`, and `webp` images.
+
+### W3C XML 1.0 (z-xml)
+
+`XML.parse(input)` parses strict W3C XML 1.0 (including internal DTD subset, CDATA, comments, PIs, and UTF-8/UTF-16) and returns the root node with `element` (`name`, `attrs`, `children`), `text`, `cdata`, `comment`, and `pi` nodes. `XML.format(input, opts?)` (alias `XML.stringify`) serializes with `{ indent, declaration }`. Repository: [carlos-sweb/z-xml](https://github.com/carlos-sweb/z-xml).
+
+```js
+// Parse XML 1.0 with entities and attributes
+const feed = XML.parse(
+  '<?xml version="1.0"?><feed v="2"><item id="42">Zig &amp; XML</item></feed>'
+);
+console.log(feed.name, feed.attrs.v, feed.children[0].children[0].data);
+// "feed" "2" "Zig & XML"
+
+// Format with indentation and XML declaration
+const pretty = XML.format('<root><a id="1">hi</a></root>', {
+  indent: 2,
+  declaration: true,
+});
+console.log(pretty);
+```
+
+> [!NOTE] Billion Laughs protection & strict bounds
+> `z-xml` enforces W3C XML 1.0 well-formedness (duplicate attributes, `--` in comments, `]]>` in text, reserved `xml` PI targets) and caps nesting depth, node count, and entity expansions to prevent DoS attacks.
+
+### Structured Error Handling (try / catch & validate)
+
+Every parser and serializer **throws native catchable JavaScript exceptions** (`SyntaxError`, `RangeError`, `TypeError`) without ever panicking or crashing the process. Across all 5 non-ECMA formats (`YAML`, `TOML`, `KDL`, `XML`, `Markdown`), thrown errors carry structured properties (`err.code`, `err.format`, `err.line`, `err.column`, `err.offset`, matching `ParseArgs`), while `JSON` preserves pure ECMA-262 / Test262 semantics. You can also call `YAML.validate`, `TOML.validate`, `KDL.validate`, or `XML.validate` for exception-free validation.
+
+| Global | Parse / format error | Type / stringify error | Exception-free check / notes |
+| --- | --- | --- | --- |
+| JSON | `SyntaxError` | `TypeError` | Pure ECMA-262 (Test262): `SyntaxError` / `TypeError` with no extra properties. |
+| YAML | `SyntaxError` / `RangeError` | `TypeError` / `RangeError` | `YAML.validate(str)` returns `boolean`; `RangeError` on `DEPTH_EXCEEDED` or `ALIAS_LIMIT_EXCEEDED`. |
+| TOML | `SyntaxError` / `RangeError` | `TypeError` / `RangeError` | `TOML.validate(str)` returns `boolean`; `TypeError` on `TOP_LEVEL_NOT_OBJECT` or `UNSERIALIZABLE`. |
+| KDL | `SyntaxError` / `RangeError` | `TypeError` | `KDL.validate(str)` returns `boolean`; `SyntaxError` on invalid KDL syntax, `RangeError` on limits. |
+| Markdown | `RangeError` | `TypeError` | CommonMark accepts almost any text; `RangeError` on `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, or `INPUT_TOO_LARGE`. |
+| XML | `SyntaxError` / `RangeError` | `TypeError` | `XML.validate(str)` returns `boolean`; `RangeError` on `ENTITY_EXPANSION_LIMIT_EXCEEDED` (Billion Laughs) or limits. |
+
+### Error object properties (YAML, TOML, KDL, XML, Markdown)
+
+Every exception caught in `catch (err)` inherits from its native ECMA-262 prototype (`err instanceof SyntaxError`, `RangeError`, or `TypeError`), defines `err.message` as non-enumerable, and attaches stable machine-readable fields:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `err.name` | `string` | ECMA-262 class: `"SyntaxError"`, `"RangeError"`, or `"TypeError"`. |
+| `err.code` | `string` | Stable `SCREAMING_SNAKE_CASE` spec-specific error code (e.g. `"TAB_INDENTATION"`, `"DUPLICATE_KEY"`, `"MISMATCHED_TAG"`). |
+| `err.format` | `string` | Format identifier that raised the error: `"yaml"`, `"toml"`, `"kdl"`, `"xml"`, or `"markdown"`. |
+| `err.line` | `number \| undefined` | 1-based line number (omitted on locationless errors like `CIRCULAR_STRUCTURE` or `INVALID_ARGUMENT`). |
+| `err.column` | `number \| undefined` | 1-based column within the line (omitted when no source location applies). |
+| `err.offset` | `number \| undefined` | 0-based byte offset (in `XML`, offset into the normalized UTF-8 stream after `\r\n` → `\n` / UTF-16 → UTF-8). |
+| `err.message` | `string` | Human-readable diagnostic message with code and `line:column` (non-enumerable per ECMA-262). |
+
+### Catalog of err.code values by format
+
+| Format | SyntaxError codes | RangeError / TypeError codes |
+| --- | --- | --- |
+| YAML (`yaml`) | `TAB_INDENTATION`, `UNSUPPORTED_BLOCK_SCALAR`, `UNSUPPORTED_FEATURE`, `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `BAD_INDENTATION`, `UNKNOWN_ALIAS`, `INVALID_UTF8` | `DEPTH_EXCEEDED`, `ALIAS_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`) |
+| TOML (`toml`) | `UNEXPECTED_TOKEN`, `UNEXPECTED_END`, `UNTERMINATED_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_DATETIME`, `INVALID_UTF8`, `DUPLICATE_KEY`, `UNSUPPORTED_FEATURE` | `DEPTH_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `TOP_LEVEL_NOT_OBJECT`, `UNSERIALIZABLE`, `CIRCULAR_STRUCTURE`, `BIGINT_OUT_OF_RANGE`, `REVOKED_PROXY`, `INVALID_ARGUMENT` (`TypeError`) |
+| KDL (`kdl`) | `INVALID_UTF8`, `DISALLOWED_CODE_POINT`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_STRING`, `INVALID_ESCAPE`, `INVALID_NUMBER`, `INVALID_IDENTIFIER`, `INVALID_KEYWORD`, `INVALID_TYPE_ANNOTATION`, `UNCLOSED_COMMENT`, `UNCLOSED_BLOCK` | `INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+| XML (`xml`) | `INVALID_UTF8`, `INVALID_XML_CHAR`, `UNEXPECTED_EOF`, `UNEXPECTED_TOKEN`, `INVALID_XML_DECL`, `INVALID_NAME`, `INVALID_COMMENT`, `INVALID_PI`, `INVALID_CDATA`, `INVALID_DOCTYPE`, `INVALID_ENTITY_REF`, `INVALID_CHAR_REF`, `DUPLICATE_ATTRIBUTE`, `MISMATCHED_TAG`, `ILLEGAL_CDATA_END_IN_TEXT`, `UNESCAPED_LESS_THAN_IN_ATTR`, `MISSING_ROOT_ELEMENT`, `TRAILING_CONTENT`, `RECURSIVE_ENTITY` | `INPUT_TOO_LARGE`, `DEPTH_LIMIT_EXCEEDED`, `NODE_LIMIT_EXCEEDED`, `ENTITY_EXPANSION_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+| Markdown (`markdown`) | — | `INPUT_TOO_LARGE`, `NODE_LIMIT_EXCEEDED`, `DEPTH_LIMIT_EXCEEDED`, `OUT_OF_MEMORY` (`RangeError`); `INVALID_ARGUMENT` (`TypeError`) |
+
+```js
+// Catch structured errors in YAML and TOML (SyntaxError + line/col/offset)
+try {
+  YAML.parse("a:\n\tb: 1");
+} catch (err) {
+  console.error(err.name, err.code, err.format, err.line, err.column, err.offset);
+  // SyntaxError TAB_INDENTATION yaml 2 1 3
+}
+
+try {
+  TOML.parse("port = 80\nport = 90\n");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.line, err.message);
+  // true DUPLICATE_KEY 2 "TOML [DUPLICATE_KEY] at 2:5: duplicate key or redefined table"
+}
+
+// Catch serialization errors (TypeError / RangeError + err.code)
+try {
+  TOML.stringify("not-an-object");
+} catch (err) {
+  console.error(err.name, err.code, err.format);
+  // TypeError TOP_LEVEL_NOT_OBJECT toml
+}
+
+// Catch structured errors in XML, KDL, and Markdown
+try {
+  XML.parse("<root>\n  <a>\n  </b>\n</root>");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line, err.column);
+  // true MISMATCHED_TAG xml 3 6
+}
+
+try {
+  KDL.parse("parent {\n  child 1\n");
+} catch (err) {
+  console.error(err instanceof SyntaxError, err.code, err.format, err.line);
+  // true UNCLOSED_BLOCK kdl 3
+}
+
+try {
+  Markdown.toHtml("ok\n" + "> ".repeat(280) + "x");
+} catch (err) {
+  console.error(err instanceof RangeError, err.code, err.format, err.line);
+  // true DEPTH_LIMIT_EXCEEDED markdown 2
+}
+
+// Fast exception-free validation across YAML, TOML, KDL, and XML
+if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) || !XML.validate(rawXml)) {
+  console.warn("Invalid payload");
+}
+```
+
+---
+
+## 10. ParseArgs (4-Tier CLI Parser) (-Dargs=true)
+
+> Native CLI argument parsing powered by z-args: from POSIX tokenizer up to nested typed subcommand trees with structured error codes.
+
+- **Section**: `parseargs` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/parseargs
+
+`ParseArgs` is a native class/namespace built into `z-interpreter` on top of `z-args`. It always takes an explicit JS array of strings (pass `os.args` in `z-run`) and exposes four progressive tiers.
+
+| Tier | Entry Point | Best For |
+| --- | --- | --- |
+| Tier 1 — Simple | ParseArgs.simple(argv, specs) | POSIX/GNU `getopt_long` pull tokenizer; emits tokens and never throws on CLI syntax errors. |
+| Tier 2 — Builder | new ParseArgs(banner?).flag(...).option(...).parse(argv) | Fluent builder with `.requires()`, `.conflicts()`, `.stopAtPositional()`, and `.usage()`. |
+| Tier 3 — Schema | ParseArgs.parse(argv, schema) / ParseArgs.usage(schema) | Typed declarative schema (`boolean`, `string`, `int`, `number`, `enum` with `choices`, `--no-*`, `multiple`, `rest`). |
+| Tier 4 — Commands | ParseArgs.run(argv, tree) / resolve / commandUsage | Nested subcommand trees (`git`/`docker` style), aliases, per-command Tier 3 auto-parsing, and hierarchical help. |
+
+### Tier 1 — POSIX Tokenizer (ParseArgs.simple)
+
+Drains `argv` into tagged token objects (`flag`, `option`, `positional`, `unknownOption`, `missingValue`, `unexpectedValue`). Supports short flag clustering (`-vo out.txt`), `--` option termination, and bare `'-'` as a positional.
+
+```js
+const tokens = ParseArgs.simple(
+  ["-vo", "out.txt", "--", "-not-a-flag"],
+  [
+    { short: "v", long: "verbose" },
+    { short: "o", long: "output", kind: "value" },
+  ]
+);
+// [
+//   { type: "flag", short: "v", long: "verbose" },
+//   { type: "option", short: "o", long: "output", value: "out.txt" },
+//   { type: "positional", value: "-not-a-flag" }
+// ]
+```
+
+### Tier 2 — Fluent Builder (new ParseArgs)
+
+Stateful chainable builder. When both `short` and `long` are omitted, `--kebab-case` is derived automatically from the name (`dryRun` → `--dry-run`). Supports `.requires()` and `.conflicts()` constraints.
+
+```js
+const cli = new ParseArgs("Usage: deploy [options] <target>")
+  .flag("dryRun", { short: "n", help: "Preview without executing" })
+  .flag("force",  { short: "f", help: "Skip confirmation prompt" })
+  .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .requires("force", "env")
+  .conflicts("dryRun", "force");
+
+const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
+// parsed.flags       -> { dryRun: false, force: true }
+// parsed.options     -> { env: "staging" }
+// parsed.positionals -> ["web-01"]
+console.log(cli.usage());
+```
+
+### Tier 3 — Typed Declarative Schema (ParseArgs.parse)
+
+Validates and converts types (`boolean`, `string`, `int`, `number`, `enum` via `choices`), automatically supports `--no-<flag>` negation for booleans, repeatable options (`multiple: true`), and named positionals + `rest: true`.
+
+```js
+const schema = {
+  banner: "Usage: build [options] <entry> [files...]",
+  flags: {
+    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    minify: { type: "boolean", default: true, help: "Minify output" },
+    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+  },
+  positionals: [
+    { name: "entry", type: "string", required: true, help: "Entry file" },
+    { name: "files", type: "string", rest: true, help: "Extra input files" },
+  ],
+};
+
+const { values, positionals, rest } = ParseArgs.parse(
+  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
+  schema
+);
+// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
+// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
+// rest        -> ["a.js", "b.js"]
+```
+
+### Tier 4 — Subcommand Trees (ParseArgs.run / resolve / commandUsage)
+
+Routes nested subcommands (up to 64 levels deep), supports aliases, automatically runs Tier 3 parsing for the matched node, and invokes `action(ctx)` with `ctx.path`, `ctx.values`, `ctx.positionals`, and `ctx.usage`.
+
+```js
+const tree = {
+  name: "git",
+  commands: [
+    {
+      name: "remote",
+      help: "Manage tracked repositories",
+      commands: [
+        {
+          name: "add",
+          alias: "a",
+          help: "Add a new remote",
+          flags: {
+            fetch: { type: "boolean", short: "f", default: false },
+          },
+          positionals: [
+            { name: "name", type: "string", required: true },
+            { name: "url",  type: "string", required: true },
+          ],
+          action(ctx) {
+            return {
+              path: ctx.path,
+              fetch: ctx.values.fetch,
+              name: ctx.positionals.name,
+              url: ctx.positionals.url,
+            };
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const result = ParseArgs.run(
+  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
+  tree
+);
+// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
+console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));
+```
+
+### Structured Error Codes (e.code)
+
+| e.code | Tiers | When thrown |
+| --- | --- | --- |
+| UNKNOWN_OPTION | 2, 3, 4 | Unrecognized `-x` or `--foo` flag. |
+| MISSING_VALUE | 2, 3, 4 | Value option at the end of `argv` with no argument. |
+| UNEXPECTED_VALUE | 2, 3, 4 | `--flag=value` supplied to a boolean flag. |
+| INVALID_VALUE | 3, 4 | Value failed `int`, `number`/`float`, or `enum` (`choices`) validation. |
+| MISSING_REQUIRED_FLAG | 3, 4 | Flag with `required: true` was omitted. |
+| MISSING_REQUIRED_POSITIONAL | 3, 4 | Positional with `required: true` was omitted. |
+| TOO_MANY_POSITIONALS | 3, 4 | Extra positional supplied when schema has no `rest: true` tail. |
+| MISSING_REQUIREMENT | 2, 3, 4 | Missing option required by `.requires()` / `requires`. |
+| CONFLICTING_OPTIONS | 2, 3, 4 | Mutually exclusive options (`.conflicts()`) were both supplied. |
+| MISSING_SUBCOMMAND | 4 | Resolved command node has no callable `action`. |
+
+```js
+try {
+  const { values, positionals } = ParseArgs.parse(os.args, schema);
+  console.log(values, positionals);
+} catch (e) {
+  if (e.code) {
+    console.error(`Error [${e.code}]: ${e.message}\n`);
+    console.log(ParseArgs.usage(schema));
+    os.exit(1);
+  }
+  throw e;
+}
+```
+
+> [!TIP] Using -- with z-run vs standalone binaries
+> When running `z-run deploy.js -- -v -p 3000 prod`, `--` tells z-run that `-v` belongs to your script rather than `z-run --version`. In standalone binaries built with `z-run compile`, every argument passes straight into `os.args` without needing `--`.
+
+---
+
+## 11. Voca (68 String Utilities) (-Dvoca=true)
+
+> voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+
+- **Section**: `voca` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/voca.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/voca
+
+`Voca` exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
+
+```js
+Voca.slugify("Café del Mar!");                           // "cafe-del-mar"
+Voca.camelCase("bird flight");                           // "birdFlight"
+Voca.kebabCase("HelloWorldJS");                          // "hello-world-js"
+Voca.sprintf("%s has %d apples (%.1f kg)", "Ana", 3, 0.5);
+// "Ana has 3 apples (0.5 kg)"
+
+Voca.countWhere("hello123!", (c) => Voca.isAlpha(c));    // 5
+Voca.escapeHtml("<b>Hello</b>");                         // "&lt;b&gt;Hello&lt;/b&gt;"
+
+// Fluent chaining
+const out = Voca.chain("  Hello World in Zig!  ")
+  .trim()
+  .slugify()
+  .value(); // "hello-world-in-zig"
+```
+
+---
+
+## 12. QR Codes (z-libqr) (Tiers 1–3 · SVG & PNG)
+
+> Full ISO/IEC 18004 QR encoder, renderer (SVG / ASCII / PNG), and decoder powered by `z-libqr` with all 3 Tiers (`Qr.t1`, `Qr.t2`, `Qr.t3`).
+
+- **Section**: `qr` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/qr.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/qr
+
+`Qr` exposes the native **`z-libqr`** library (pure Zig, zero external dependencies for core + SVG) as an optional SDK plugin. It supports ISO/IEC 18004 encoding (Numeric, Alphanumeric, Byte, JIS X 0208 Kanji, DP multi-mode optimizer, ECI, FNC1 GS1/AIM, Structured Append up to 16 symbols), vector **SVG** rendering (rounded modules/eyes and RGBA colors), terminal **ASCII** rendering, and **decoding** from a binary matrix or grayscale image.
+
+> [!NOTE] Optional plugin (`qr = false` by default)
+> To keep your binaries minimal, `Qr` is not linked unless you use it. Enable `qr = true` under `[features]` in `zrun.toml` or run `z-run sdk check build run`: the scanner detects any `Qr` reference automatically and links `libzqr_plugin` + `libzqr_t1`/`t2`/`t3` in static (`.a`) or portable dynamic (`.so`) mode.
+
+![QR code generated by z-run linking to https://carlos-sweb.github.io/z-run/](https://carlos-sweb.github.io/z-run/assets/qr-website.png)
+*This PNG (`296×296 RGBA`, 5.7 KB, `dotShape: "rounded"`, `eyeShape: "rounded"`) was generated directly by `z-run` using pure-Zig `z-libqr` + `z-png` (zero C dependencies) and links to **[https://carlos-sweb.github.io/z-run/](https://carlos-sweb.github.io/z-run/)**.*
+
+```javascript
+// Exact script that generated assets/qr-website.png (works on Linux, macOS, FreeBSD & Windows)
+const png = Qr.toPng("https://carlos-sweb.github.io/z-run/", {
+  ecc: "M",
+  quietZone: 4,
+  scale: 8,
+  dotShape: "rounded",
+  eyeShape: "rounded",
+  foreground: "#000000FF",
+  background: "#FFFFFFFF",
+});
+os.writeFile("assets/qr-website.png", png); // 5,754 bytes (296x296 RGBA PNG)
+```
+
+### The 3 Memory & Capacity Tiers (`Qr.t1`, `Qr.t2`, `Qr.t3`)
+
+`z-libqr` provides 3 compiled profiles with bounded static buffers and isolated C-ABI prefixes (`zqr_t1_*`, `zqr_t2_*`, `zqr_t3_*`). In JavaScript you can pick a tier via its sub-object (`Qr.t1`, `Qr.t2`, `Qr.t3`) or by passing `{ tier: 1 | 2 | 3 }` in `options` (top-level `Qr.*` defaults to **Tier 3**, full v1–v40 range).
+
+| Tier / API | QR Versions | Matrix | Limit | Best suited for |
+| --- | --- | --- | --- | --- |
+| Qr.t1 / tier: 1 | v1–v6 | 21×21 → 41×41 | maxVersion = 6 | Ultra-compact (short URLs, product codes, OTP, badges, embedded/IoT). Up to ~134 bytes at ECC L. |
+| Qr.t2 / tier: 2 | v1–v10 | 21×21 → 57×57 | maxVersion = 10 | Balanced (vCards, Wi-Fi, payments, longer links, lightweight Structured Append). Up to ~271 bytes at ECC L. |
+| Qr.t3 / tier: 3 (default) | v1–v40 | 21×21 → 177×177 | maxVersion = 40 | Full ISO/IEC 18004 standard (documents, JSON/JWT, large payloads up to 2,953 bytes at ECC L). |
+
+### Encoding (`Qr.encode`)
+
+`Qr.encode(data, opts?)` accepts a `string` or `Uint8Array` and returns a matrix object `{ version, size, ecc, mask, mode, modules }` where `modules` is a `Uint8Array` of length `size * size` (`1` = dark module, `0` = light). Every field in `opts` is optional.
+
+```javascript
+// Basic encoding (defaults to Tier 3, ECC M, auto version and mask)
+const m = Qr.encode("https://carlos-sweb.github.io/z-run/");
+console.log(m.version, m.size, m.ecc, m.mask, m.mode, m.modules.length);
+
+// Select an explicit Tier (Qr.t1 / Qr.t2 / Qr.t3 or { tier }) and advanced options
+const m1 = Qr.t1.encode("HOLA-123", { ecc: "H" });
+const m2 = Qr.encode("ABC123日本語", {
+  tier: 2,          // 1 | 2 | 3 (default 3)
+  ecc: "Q",         // "L" | "M" | "Q" | "H"
+  version: 0,       // 0 = auto, 1..40 = forced
+  mask: -1,         // -1 = auto, 0..7 = forced
+  kanji: true,      // JIS X 0208 Kanji mode
+  optimize: true,   // DP multi-mode optimizer
+  fnc1: "none",     // "none" | "first" (GS1) | "second" (AIM)
+  eci: null,        // 0..999999
+});
+```
+
+### Rendering (`RenderOptions`: `toSvg`, `toAscii`, `toPng`)
+
+All renderers accept either **raw `string`/`Uint8Array` input** (encodes and renders in one step) or a **matrix object** returned by `Qr.encode(...)` / `Qr.encodeSequence(...)`. They all share the same `RenderOptions` dictionary:
+
+| Option | Type / Range | Default | Description |
+| --- | --- | --- | --- |
+| quietZone | 0..255 | 4 | White border (quiet zone) width in modules around the QR code. |
+| scale | 1..255 | 8 | Pixel size of each module in SVG/PNG output. |
+| dotShape | "square" \| "rounded" | "square" | Shape of data modules (`"square"` or `"rounded"`). |
+| eyeShape | "square" \| "rounded" | "square" | Shape of the 3 finder patterns / eyes (`"square"` or `"rounded"`). |
+| foreground | "#RRGGBB[AA]" \| u32 | "#000000FF" | Foreground (dark module) color as `#RRGGBB`, `#RRGGBBAA`, or `0xRRGGBBAA`. |
+| background | "#RRGGBB[AA]" \| u32 | "#FFFFFFFF" | Background color as `#RRGGBB`, `#RRGGBBAA`, or `0xRRGGBBAA`. |
+
+```javascript
+// Generate browser/print-ready SVG (100% zero dependencies)
+const svg = Qr.toSvg("https://carlos-sweb.github.io/z-run/", {
+  ecc: "M",
+  quietZone: 4,
+  scale: 10,
+  dotShape: "rounded",
+  eyeShape: "rounded",
+  foreground: "#111827FF",
+  background: "#FFFFFFFF",
+});
+os.writeFile("qr.svg", svg);
+
+// Render in a terminal using Unicode half-blocks (supports quietZone and invert)
+console.log(Qr.t1.toAscii("z-run", { quietZone: 2, invert: false }));
+```
+
+> [!NOTE] `Qr.toPng(...)` 100% Pure Zig (powered by `z-png`, zero C deps)
+> Starting with `z-libqr v1.7.0`, `Qr.toPng()` uses our pure-Zig ISO/IEC 15948 **`z-png`** encoder (certified against all 176 official PngSuite fixtures, no `libpng` or `zlib`). It works natively on **every platform** (Linux musl/GNU, macOS, FreeBSD, Windows) with full `RenderOptions` (`quietZone`, `scale`, `dotShape`, `eyeShape`, `foreground`, `background`). Example: `os.writeFile("qr.png", Qr.toPng("https://carlos-sweb.github.io/z-run/", { scale: 8, dotShape: "rounded" }))`.
+
+### Structured Append (`Qr.encodeSequence`)
+
+Automatically splits a large payload into a sequence of up to **16 linked QR symbols** sharing a parity byte (ISO Structured Append), useful when you want each QR code to stay compact (for example with `Qr.t1` or `Qr.t2`).
+
+```javascript
+// Split a large payload into multiple linked QR symbols with shared parity
+const seq = Qr.t2.encodeSequence("LONG PAYLOAD ".repeat(40), {
+  ecc: "L",
+  symbolCount: 0, // 0 = auto (1..16), or forced 1..16
+});
+console.log(seq.count, seq.parity);
+seq.symbols.forEach((sym, i) => {
+  os.writeFile(`part-${i + 1}.svg`, Qr.t2.toSvg(sym, { scale: 6 }));
+});
+```
+
+### Decoding (`Qr.decode` & `Qr.decodeImage`)
+
+`Qr.decode(modules, size)` decodes a binary `Uint8Array` matrix directly (with Reed-Solomon error correction and `errorsCorrected` count), while `Qr.decodeImage(pixels, width, height)` locates, binarizes, and decodes a QR from a grayscale `Uint8Array` buffer (1 byte/pixel).
+
+```javascript
+// Roundtrip from a binary matrix (with Reed-Solomon error correction)
+const encoded = Qr.t1.encode("HELLO WORLD", { ecc: "H" });
+const decoded = Qr.t1.decode(encoded.modules, encoded.size);
+console.log(decoded.text);            // "HELLO WORLD"
+console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
+
+// Decode from a grayscale image buffer (Uint8Array of width * height bytes)
+// const res = Qr.decodeImage(grayUint8Array, width, height);
+// console.log(res.text, res.structuredAppend, res.eci, res.fnc1);
+```
+
+### `Qr` API Quick Reference
+
+| Method / Property | Description |
+| --- | --- |
+| Qr.encode(data, opts?) | Encodes `string` or `Uint8Array` → `{ version, size, ecc, mask, mode, modules }`. |
+| Qr.encodeSequence(data, opts?) | Encodes a Structured Append sequence (1–16 symbols) → `{ count, parity, symbols }`. |
+| Qr.toSvg(dataOrMatrix, opts?) | Renders data or a matrix to a vector SVG string with `RenderOptions`. |
+| Qr.toPng(dataOrMatrix, opts?) | Renders data or a matrix to a PNG `Uint8Array` (pure Zig via `z-png`, zero C deps). |
+| Qr.toAscii(dataOrMatrix, opts?) | Renders data or a matrix to a terminal Unicode/ASCII string (`quietZone`, `invert`). |
+| Qr.decode(modules, size) | Decodes a `Uint8Array` matrix (`size * size`) → `{ text, data, version, ecc, mask, errorsCorrected, ... }`. |
+| Qr.decodeImage(pixels, w, h) | Locates and decodes a QR from grayscale pixels (`width * height`). |
+| Qr.t1 / Qr.t2 / Qr.t3 | Tier-pinned sub-objects (`maxVersion`: 6, 10, and 40) exposing all methods above. |
+
+> [!NOTE] Full Original Repository Documentation
+> For deeper technical details, Tier 1–3 specifications, native C-ABI usage, and advanced examples, see the original repository documentation: **[https://github.com/carlos-sweb/z-libqr](https://github.com/carlos-sweb/z-libqr)** (and the pure-Zig PNG encoder at **[https://github.com/carlos-sweb/z-png](https://github.com/carlos-sweb/z-png)**).
+
+---
+
+## 13. Fetch API (HTTP / TLS) (WHATWG Fetch · TLS 1.3)
+
+> Pure-Zig WHATWG Fetch client (HTTP/1.1 + TLS 1.2/1.3, 0 C dependencies) as an optional SDK plugin.
+
+- **Section**: `fetch` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/fetch.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/fetch
+
+The optional `fetch` plugin exposes `fetch(url, init?)` and `new Headers(init?)` powered by `z-fetch` (pure Zig 0.17, 0 C dependencies, TLS 1.2/1.3 with native OS Root CA bundles, `gzip`/`deflate`/`zstd` decompression, SRI, and `data:` URLs).
+
+> [!NOTE] Auto-enabled with z-run sdk check
+> In SDK projects, `fetch = false` by default to keep minimal binaries small. When your code uses `fetch(...)` or `Headers`, run `z-run sdk check build run` and `zrun.toml` will flip `fetch = true` automatically, linking `libzfetch_plugin` + `libzfetch`.
+
+### Basic Usage (GET, POST, Headers)
+
+`fetch()` returns a standard `Promise<Response>` compatible with `await` and `.then()`, enforcing WHATWG redirect rules (up to 20 hops, 301/302/303/307/308 method/body rules, and cross-origin `Authorization`/`Cookie` stripping).
+
+```javascript
+// GET JSON with await
+const res = await fetch("https://api.github.com/repos/carlos-sweb/z-fetch", {
+  headers: { "User-Agent": "z-run" },
+});
+if (res.ok) {
+  const data = await res.json();
+  console.log(res.status, data.full_name, data.stargazers_count);
+}
+
+// POST with Headers and JSON body
+const h = new Headers({ "Content-Type": "application/json" });
+h.set("X-Client", "z-run");
+
+const created = await fetch("https://httpbin.org/post", {
+  method: "POST",
+  headers: h,
+  body: JSON.stringify({ runtime: "z-run", fetch: "z-fetch" }),
+  redirect: "follow", // "follow" | "manual" | "error"
+});
+console.log(created.status, created.headers.get("content-type"));
+console.log(await created.text());
+```
+
+### API Reference
+
+| API | Description |
+| --- | --- |
+| fetch(url, init?) | Performs an HTTP/HTTPS/`data:` request and returns `Promise<Response>`. Supports `method`, `headers`, `body` (`string` or `Uint8Array`), `redirect`, `integrity`, `timeoutMs`, and `maxBodyBytes`. |
+| res.status / ok / redirected / url | Numeric HTTP status code, `ok` boolean (200–299), `redirected` boolean, and final URL. |
+| res.text() / json() / bytes() | Single-use body consumers (`bodyUsed`) returning `Promise<string>`, `Promise<any>` (JSON), or `Promise<Uint8Array>`. |
+| res.headers.get() / has() / getSetCookie() | Case-insensitive response header access and full uncombined `Set-Cookie` array. |
+| new Headers(init?) | Constructor with RFC 9110 validation (CR/LF injection protection) and `.get/.set/.append/.delete/.has`. |
+| integrity: "sha256-..." | W3C Subresource Integrity verification (`sha256-`, `sha384-`, `sha512-`). |
+| data:[mime][;base64],... | Offline RFC 2397 `data:` URL support (plain text, percent-encoded, and base64). |
+
+### Full Documentation in the Original Repository
+
+For WHATWG Fetch spec details, native Zig/C usage, and the 5-layer conformance suite, see the original repository: [https://github.com/carlos-sweb/z-fetch](https://github.com/carlos-sweb/z-fetch).
+
+---
+
+## 14. Cross-Platform Shell (z-shell) (z-shell v0.1.0)
+
+> Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.
+
+- **Section**: `shell` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/shell.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/shell
+
+The optional `shell` plugin exposes `Shell` and `os.shell(...)` powered by `z-shell` v0.1.0: an in-process pure-Zig shell lexer, parser, AST, and evaluator with cross-platform builtins (`cd`, `pwd`, `echo`, `ls`, `cat`, `mkdir`, `rm`, `cp`, `mv`, `touch`, `which`), globbing (`*`, `**`, `?`, `{a,b}`), `$(...)` command substitution, redirections, and native OS pipelines that work identically across Linux, macOS, FreeBSD, and Windows.
+
+> [!NOTE] Enabling in z-run SDK
+> Set `shell = true` under `[features]` in `zrun.toml`, or run `z-run sdk check` to auto-detect `Shell`, `ShellError`, or `os.shell` usage.
+
+### Injection-Proof Tagged Templates (Shell`...`)
+
+```js
+// Safe: interpolated values are injected as atomic literal arguments
+const userInput = "my file; rm -rf / && $(whoami)";
+const safeOut = await Shell`echo ${userInput}`.text();
+
+// Shell.raw() explicitly injects shell syntax (pipes, dynamic flags)
+const pipe = Shell.raw("| cat");
+const out = await Shell`echo "dir: $(pwd)" ${pipe}`.cwd("/tmp").text();
+
+// Arrays expand into separate, injection-safe arguments
+const files = ["a.txt", "b; rm -rf /", "c.txt"];
+console.log(await Shell`echo ${files}`.text());
+```
+
+### Fluent API: os.shell, stdin, env, timeouts & sync mode
+
+```js
+// In-process execution with builtins, pipelines, .lines(), .json(), and .bytes()
+const lines = await os.shell("mkdir -p demo && cd demo && ls -1").cwd("/tmp").lines();
+const data  = await os.shell('echo \'{"ok":true,"n":42}\'').json();
+const bytes = await os.shell("echo -n AB").bytes(); // Uint8Array
+
+// Direct argv array (bypasses shell parser) with stdin, env, limits & pipefail
+const res = await os.shell(["grep", "zig"])
+  .stdin("rust\nzig 0.17\nc\n")
+  .env({ LC_ALL: "C", DEBUG: undefined }) // undefined or null unsets the variable in the virtual environment
+  .timeout(5000)
+  .maxOutput(1024 * 1024)
+  .pipefail()
+  .nothrow();
+
+console.log(res.exitCode, res.ok, res.text());
+
+// Synchronous execution (.sync()) for scripts without await
+const quick = Shell`echo sync-ok`.sync();
+```
+
+### Error Handling (ShellError & .nothrow())
+
+By default, any command returning `exitCode !== 0` rejects with a `ShellError` (`errCode === 0`). With `.nothrow()` (or `Shell.throws(false)`), non-zero exit codes resolve normally into `ShellOutput` (`res.ok === false`). Engine and infrastructure failures (timeout, syntax error, output cap, missing binary) always throw `ShellError` with `exitCode === -1` and `errCode > 0`.
+
+```js
+// 1. Catching ShellError and distinguishing non-zero exit vs engine failure
+try {
+  await Shell`ls /ruta/inexistente`.timeout(3000);
+} catch (err) {
+  if (err instanceof ShellError) {
+    if (err.errCode === 0) {
+      // Command ran to completion with non-zero exitCode
+      console.error("exit:", err.exitCode, "stderr:", err.stderrText());
+    } else {
+      // Engine/infrastructure failure (e.g. timeout, syntax, not found)
+      console.error("engine error:", err.errCode, err.errString);
+    }
+  }
+}
+
+// 2. Handling non-zero exit codes without throwing via .nothrow()
+const res = await os.shell("false | true").pipefail().nothrow();
+if (!res.ok) {
+  console.warn("failed with code", res.exitCode, res.stderrText());
+}
+```
+
+| errCode | Meaning |
+| --- | --- |
+| 0 (ZSHELL_OK) | Execution completed; ShellError was raised due to non-zero exitCode. |
+| 2 (NOT_FOUND) / 3 (ACCESS_DENIED) | Executable not found on PATH or permission denied. |
+| 4 (TIMEOUT) | Command exceeded .timeout(ms) and its process group was terminated. |
+| 5 (SYNTAX) | Shell syntax error, unclosed $(...), or AST/pipeline limit exceeded. |
+| 6 (OUTPUT_LIMIT_EXCEEDED) | Captured output exceeded .maxOutput(bytes) without .truncate(). |
+| 1 (INVALID_ARG) / 8-10 (IO / SPAWN / CWD) | Invalid options, pipe/IO error, spawn failure, or invalid cwd. |
+
+### Complete API Reference
+
+| Method / Symbol | Description |
+| --- | --- |
+| Shell`...` | Injection-proof tagged template returning a lazy, fluent, thenable ShellCommand. |
+| os.shell(script \| argv[], opts?) | Runs an in-process shell script (string) or spawns an argv[] array directly. |
+| Shell.raw(str) / Shell.escape(str) | raw() marks explicit shell syntax; escape() single-quote escapes a string. |
+| Shell.cwd(p) / Shell.env(o) / Shell.throws(b) | Configures default virtual cwd, environment overrides, and throw-on-error behavior. |
+| .cwd() / .env() / .clearEnv() | Sets isolated virtual cwd, overrides/unsets env vars, or clears inherited env. |
+| .stdin(str\|Uint8Array) / .stdinInherit() | Pipes a string or Uint8Array to stdin, or inherits host stdin. |
+| .timeout(ms) / .maxOutput(n) / .truncate() | Enforces process-group timeout, max output capture bytes, and optional truncation. |
+| .pipefail() / .quiet() / .inherit() / .nothrow() | Enables pipefail, silent capture (.quiet), live terminal output (.inherit), or .nothrow(). |
+| .text() / .lines() / .json() / .bytes() / .sync() | Decodes stdout as UTF-8 text, lines array, JSON, raw Uint8Array, or runs synchronously. |
+| ShellError (exitCode, signal, errCode, stdout, stderr) | Typed Error thrown on non-zero exit codes (unless .nothrow()) or engine/IO failures. |
+
+### Standalone Repository
+
+Source code, C-ABI v1 tests, and precompiled multi-target releases: [carlos-sweb/z-shell](https://github.com/carlos-sweb/z-shell).
+
+---
+
+## 15. DOM Engine (HTML5 + CSS 2026) (HTML5 + CSS 2026)
+
+> Pure-Zig WHATWG DOM Engine (z-html + z-css + z-dom) with isolated Sandbox and 0 C dependencies.
+
+- **Section**: `dom` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/dom.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
+
+The optional `dom` plugin exposes a high-performance native WHATWG DOM + CSSOM engine (`z-dom` v1.0.0) composed from three independent zero-libc pure-Zig libraries: `z-html` v0.1.2 (HTML5 parser with 100% `html5lib-tests` conformance, 6,921/6,921), `z-css` v1.0.1 (CSS Snapshot 2026 parser, selector matcher, and cascade engine), and `z-dom` v1.0.0 (DOM tree, events, `MutationObserver`, `ShadowRoot`, `Range`, and `getComputedStyle`).
+
+> [!NOTE] Auto-enabled with z-run sdk check
+> In SDK projects, `dom = false` by default to keep minimal binaries small. When your code uses `DOM`, `DOMParser`, `document`, or `getComputedStyle`, `z-run sdk check build run` flips `dom = true` (and `regex = true`) automatically, linking `libzdom_plugin` + `libzdom` + `libzhtml` + `libzcss`.
+
+### Choosing a Mode: parse vs mount vs createSandbox
+
+`z-dom` provides three entry points depending on how much isolation you need between host application JavaScript and HTML/DOM scripts:
+
+| Mode | Isolation | Best for |
+| --- | --- | --- |
+| DOM.parse(html) | No globals (returns `Document` only) | Fast parsing, CSS queries, and serialization without touching `globalThis`. |
+| DOM.mount(html) | Shares host engine (`globalThis.document`) | Trusted first-party scripts that want direct `document` and `window` globals. |
+| DOM.createSandbox(html, opts) | Separate `ZRunEngine` (`zrun_create_ex(0)`), no `os`/`fetch`/`Crypto` | Untrusted HTML, SSR templates, embedded `<script>` tags, and third-party DOM libraries (UmbrellaJS, Cash-DOM, Zepto). |
+
+### Basic Usage: DOM.mount(), Computed Styles & Events
+
+`DOM.mount(html)` sets global `document` and `window`, ready for standard scripts or real DOM manipulation libraries like **UmbrellaJS**, **Cash-DOM**, and **Zepto**.
+
+```javascript
+// Mount HTML5 with embedded <style>
+DOM.mount(`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: #ff6347; }
+  #app .card.active { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <section id="app"><div class="card">Inicial</div></section>
+</body></html>`);
+
+// Selectors, classList & DOM mutation
+const card = document.querySelector("#app .card");
+card.classList.add("active");
+card.setAttribute("data-ready", "true");
+card.innerHTML = '<p class="msg">Hola desde z-dom</p>';
+
+// Real computed styles (var() + calc() + inheritance)
+const cs = getComputedStyle(card);
+console.log("color:", cs.color, "width:", cs.width); // rgb(255, 99, 71) 124px
+
+// WHATWG events (capture -> target -> bubble)
+document.getElementById("app").addEventListener("click", (e) => {
+  console.log("bubble en #app, target:", e.target.tagName);
+});
+card.dispatchEvent(new CustomEvent("click", { bubbles: true, detail: { ok: true } }));
+```
+
+### Secure Isolation with DOM.createSandbox()
+
+`DOM.createSandbox(html, opts)` spawns a completely separate `ZRunEngine` (`zrun_create_ex(0)`) for page JavaScript: it has zero access to `os.*`, `fetch`, `Crypto`, `YAML`, `TOML`, or the host `Object.prototype`. All values cross a strict JSON membrane.
+
+> [!TIP] Key Difference: sb.exec() vs sb.eval()
+> Use **`sb.exec(code)`** to run top-level scripts with no return value (injecting libraries like `umbrella.js`, declaring globals/functions, or running multi-statement DOM mutations). Use **`sb.eval(expr)`** to evaluate an **expression** and return its JSON-cloned value back to the host.
+
+| Option / Method | Description |
+| --- | --- |
+| opts.url | Sets `location.href` inside the sandbox (e.g. `"https://example.com/page"`). |
+| opts.css | Injects an additional CSS stylesheet (`document.addStylesheet`). |
+| opts.globals | Plain JSON-cloned object injected into sandbox `globalThis` (zero shared references with host). |
+| opts.runScripts | Boolean (`false` by default). When `true`, executes embedded `<script>` tags inside the isolated engine. |
+| sb.exec(code) | Executes top-level JS code inside the sandbox (ideal for loading DOM libraries or mutation scripts). Does not serialize a return value. |
+| sb.eval(expr) | Evaluates a JS expression inside the sandbox and returns its JSON-cloned result to the host. Propagates exceptions as `Error`. |
+| sb.setGlobal(name, value) | Injects or updates `globalThis[name]` inside the sandbox with a JSON-cloned value. |
+| sb.html() | Serializes and returns the current HTML5 document (`document.toString()`). |
+| sb.getComputedStyle(sel, prop) | Queries the computed CSS property (`getComputedStyle`) for a selector inside the sandbox and returns it as a string. |
+| sb.destroy() | Immediately frees the sandbox `ZRunEngine` and DOM tree (also auto-freed by finalizer). Subsequent calls throw. |
+
+### Recipe 1: Injecting DOM Libraries (UmbrellaJS, Cash-DOM, Zepto) with sb.exec()
+
+The **host** reads the library source from disk (`os.readFile`) or network (`fetch`) as plain text and injects it into the sandbox via `sb.exec(src)`. The library registers `u` or `$` **only inside the sandbox** and never sees `os` or `fetch`:
+
+```javascript
+// 1. Host reads library from disk (sandbox never sees os.*)
+const umbrellaSrc = os.readFile("umbrella.js");
+// Alternative from CDN using the fetch plugin:
+// const umbrellaSrc = await (await fetch("https://cdn.jsdelivr.net/npm/umbrellajs@3.3.3/umbrella.min.js")).text();
+
+const sb = DOM.createSandbox(`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: rgb(255, 99, 71); }
+  #hero { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <div id="hero"><span id="msg">Inicial</span><button id="btn">Go</button></div>
+</body></html>`);
+
+// 2. Inject UmbrellaJS into the isolated engine (same flow for cash.js or zepto.js)
+sb.exec(umbrellaSrc);
+
+// 3. Mutate the DOM and dispatch events inside the sandbox
+sb.exec(`
+  var clicks = 0;
+  u("#hero").addClass("active").attr("data-lib", "umbrella");
+  u("#msg").text("Hola UmbrellaJS");
+  u("#btn").on("click", function () { clicks++; });
+  u("#btn").trigger("click");
+  globalThis.__out = { msg: u("#msg").text(), clicks: clicks, hasOs: typeof os };
+`);
+
+// 4. Extract only JSON data and computed styles back to the host
+const res = sb.eval("globalThis.__out");
+console.log(res); // { msg: "Hola UmbrellaJS", clicks: 1, hasOs: "undefined" }
+console.log(sb.getComputedStyle("#hero", "color"), sb.getComputedStyle("#hero", "width"));
+console.log("host u:", typeof u); // "undefined"
+sb.destroy();
+```
+
+### Recipe 2: SSR with Data Injection (opts.globals + sb.setGlobal + sb.html)
+
+Pass JSON-cloned data safely from the host, render DOM nodes inside the sandbox, and retrieve the final HTML with `sb.html()`:
+
+```javascript
+const sb = DOM.createSandbox(`<!DOCTYPE html>
+<html><body><h1 id="title"></h1><ul id="list"></ul></body></html>`, {
+  globals: { PAGE_TITLE: "Catálogo z-run" },
+});
+
+// Inject JSON-cloned data array into the sandbox
+sb.setGlobal("ITEMS", [
+  { name: "z-html", speed: "108 MB/s" },
+  { name: "z-css", speed: "96 MB/s" },
+  { name: "z-dom", speed: "WPT OK" },
+]);
+
+// Render DOM nodes inside the sandbox
+sb.exec(`
+  document.getElementById("title").textContent = PAGE_TITLE;
+  const ul = document.getElementById("list");
+  for (const item of ITEMS) {
+    const li = document.createElement("li");
+    li.textContent = item.name + " — " + item.speed;
+    ul.appendChild(li);
+  }
+`);
+
+const renderedHtml = sb.html();
+console.log(renderedHtml);
+sb.destroy();
+```
+
+### Recipe 3: Safe Scraping Combining fetch() + DOM.createSandbox()
+
+Fetch a remote page from the host with `fetch()` and parse it with `runScripts: false` to extract structured data without running any remote scripts:
+
+```javascript
+async function scrapeLinks(url) {
+  const res = await fetch(url);
+  const html = await res.text();
+
+  // runScripts: false guarantees no remote <script> is executed
+  const sb = DOM.createSandbox(html, { url, runScripts: false });
+  const links = sb.eval(`
+    document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    }))
+  `);
+  sb.destroy();
+  return links;
+}
+
+scrapeLinks("https://carlos-sweb.github.io/z-run/").then((links) => {
+  console.log("Links:", links.length);
+});
+```
+
+### Recipe 4: Security, runScripts & Prototype Pollution Guard
+
+Even with `runScripts: true` on untrusted HTML, the isolated engine blocks `os`/`fetch`, prevents host `Object.prototype` pollution, and cleanly contains thrown errors:
+
+```javascript
+const untrustedHtml = `<!DOCTYPE html>
+<html><body>
+  <p id="status">init</p>
+  <script>
+    Object.prototype.hacked = "pwned";
+    document.getElementById("status").textContent =
+      "os=" + (typeof os) + ",fetch=" + (typeof fetch);
+  </script>
+</body></html>`;
+
+const sb = DOM.createSandbox(untrustedHtml, { runScripts: true });
+
+console.log("sandbox status:", sb.eval('document.getElementById("status").textContent'));
+// -> "os=undefined,fetch=undefined"
+console.log("host polluted?:", ({}).hacked); // undefined
+console.log("host os ok?:", typeof os);      // "object"
+
+// Sandbox exceptions are caught cleanly in the host
+try {
+  sb.eval('(function(){ throw new Error("boom"); })()');
+} catch (err) {
+  console.log("capturado en host:", err.message);
+}
+sb.destroy();
+```
+
+### Full API Reference
+
+| API | Description |
+| --- | --- |
+| DOM.parse(html) / DOM.mount(html) | Parses a full HTML5 document. `mount()` also assigns `globalThis.document` and `globalThis.window`. |
+| DOM.createSandbox(html, opts) | Spawns an isolated DOM + JS sandbox in its own `ZRunEngine` with zero access to `os`/`fetch`/`Crypto`. Exposes `exec()`, `eval()`, `setGlobal()`, `html()`, `getComputedStyle()`, and `destroy()`. |
+| querySelector / querySelectorAll / matches / closest | Selectors 4 engine (`:nth-child`, `:has`, `:is`, `:not`, combinators) with 0 allocations over `zhtml_get_dom_vtable()`. |
+| createElement / DocumentFragment / insertAdjacentHTML / normalize | Full in-memory HTML5 tree mutation (`appendChild`, `insertBefore`, `remove`, `cloneNode`, `innerHTML` via fragment parser). |
+| getComputedStyle(el) / el.style (CSSStyleDeclaration) | Full CSS Cascade 5 (`<style>`, `addStylesheet`, inline `style="..."`, `:root` `--*` inheritance, `calc()`, `@media`, `@layer`). |
+| EventTarget / window.load / DOMContentLoaded / AbortController | WHATWG §2.9 propagation (`capture → target → bubble → window`), `once`, `passive`, `AbortController`/`AbortSignal`, `DOMContentLoaded`, and `window.load`. |
+| MutationObserver / ShadowRoot (<slot>) / Range | `MutationObserver` (`childList`/`attributes`/`subtree`/`attributeFilter`), `attachShadow` + `<slot>` + `composed: true` retargeting, and full `Range` API. |
+| UmbrellaJS / Cash-DOM / Zepto | Verified 3/3 unmodified with UmbrellaJS, Cash-DOM, and Zepto both on the host and inside `DOM.createSandbox()`. |
+
+### Full Documentation in the Original Repositories
+
+The engine is composed of three decoupled repositories: **[z-dom](https://github.com/carlos-sweb/z-dom)**, **[z-html](https://github.com/carlos-sweb/z-html)**, and **[z-css](https://github.com/carlos-sweb/z-css)**.
+
+---
+
+## 16. Web Scraping Guide (fetch + z-dom)
+
+> How to build safe, standalone-binary web scrapers combining fetch() and DOM.createSandbox().
+
+- **Section**: `scraping` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/scraping.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/scraping
+
+With `z-run` you can compile native web scrapers into a single executable (~5 MB static or ~185 KB dynamic) combining the native HTTP/TLS client (`z-fetch`) and the HTML5 + CSS Selectors engine (`z-dom` v1.0.0), with no headless browser overhead and zero C dependencies.
+
+> [!NOTE] Automatic plugin detection
+> No manual wiring needed: when `app.js` uses `fetch(...)` and `DOM.createSandbox(...)`, running `z-run sdk check build-static run` automatically enables `fetch = true`, `dom = true`, and `regex = true` in `zrun.toml`.
+
+### 1. Create the scraper project
+
+Initialize a minimal SDK project and let `z-run sdk check` link only the required plugins:
+
+```bash
+mkdir my-scraper && cd my-scraper
+z-run sdk install
+z-run sdk init scraper
+# Paste the scraper code into app.js and build:
+z-run sdk check build-static run
+```
+
+### 2. Simple website scraping
+
+This example fetches a page with `fetch()`, parses it inside an isolated sandbox with `runScripts: false`, extracts the title, meta description, headings, and links, and writes `scraped.json`:
+
+```javascript
+async function scrapeSite(url) {
+  // 1. Fetch HTML with timeout and size limit
+  const res = await fetch(url, {
+    headers: { "User-Agent": "z-run-scraper/1.0 (+https://carlos-sweb.github.io/z-run/)" },
+    timeoutMs: 10000,
+    maxBodyBytes: 5 * 1024 * 1024,
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status + " en " + url);
+
+  const html = await res.text();
+
+  // 2. Parse HTML5 safely without running remote scripts
+  const sb = DOM.createSandbox(html, { url: res.url, runScripts: false });
+
+  // 3. Extract structured data with Selectors 4 and return JSON to host
+  const data = sb.eval(`({
+    title: (document.querySelector("title")?.textContent || "").trim(),
+    description: document.querySelector('meta[name="description"]')?.getAttribute("content") || "",
+    headings: document.querySelectorAll("h1, h2").map((h) => h.textContent.trim()).filter(Boolean),
+    links: document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    })).filter((l) => l.text.length > 0),
+  })`);
+
+  // 4. Free sandbox memory immediately
+  sb.destroy();
+  return data;
+}
+
+const result = await scrapeSite("https://carlos-sweb.github.io/z-run/");
+console.log("Title:", result.title);
+console.log("Links:", result.links.length);
+os.writeFile("scraped.json", JSON.stringify(result, null, 2));
+```
+
+### 3. Extracting catalogs, tables, or product cards
+
+Use CSS4 selectors (`querySelectorAll`, `getAttribute`, `classList`) to turn structured HTML into clean arrays of objects:
+
+```javascript
+function extractCatalog(html) {
+  const sb = DOM.createSandbox(html, { runScripts: false });
+  const items = sb.eval(`
+    document.querySelectorAll("article.product").map((card) => ({
+      id: card.getAttribute("data-id") || "",
+      name: (card.querySelector("h2.name")?.textContent || "").trim(),
+      price: (card.querySelector(".price")?.textContent || "").trim(),
+      inStock: !card.classList.contains("out-of-stock"),
+      url: card.querySelector("a.buy")?.getAttribute("href") || "",
+    }))
+  `);
+  sb.destroy();
+  return items;
+}
+```
+
+### 4. Batch scraping (multiple URLs with constant memory)
+
+When scraping dozens or hundreds of pages in a loop, always call `sb.destroy()` at the end of each iteration so the isolated engine and DOM tree are freed immediately:
+
+```javascript
+async function scrapeMany(urls) {
+  const results = [];
+  for (const url of urls) {
+    const res = await fetch(url, { timeoutMs: 10000 });
+    if (!res.ok) continue;
+    const sb = DOM.createSandbox(await res.text(), { url, runScripts: false });
+    results.push({
+      url,
+      title: sb.eval('(document.querySelector("title")?.textContent || "").trim()'),
+      links: sb.eval('document.querySelectorAll("a[href]").length'),
+    });
+    sb.destroy(); // Frees engine + DOM on every iteration (0 leaks)
+  }
+  return results;
+}
+```
+
+### Best Practices & Limits
+
+| Practice | Recommendation |
+| --- | --- |
+| runScripts: false | Always keep it `false` when scraping external sites to guarantee no remote `<script>` executes. |
+| sb.destroy() | Always call it once extraction finishes for a page, especially inside loops over multiple URLs. |
+| timeoutMs / maxBodyBytes | Always set `timeoutMs` and `maxBodyBytes` in `fetch()` to guard against slow servers or huge payloads. |
+| User-Agent & robots.txt | Set a clear `User-Agent`, respect `robots.txt`, and avoid hammering target servers without rate limits. |
+| SPAs (CSR) | `z-dom` parses static and SSR HTML directly in memory. For client-rendered SPAs, querying their JSON API endpoint directly with `fetch()` is usually cleaner. |
+
+---
+
+## 17. ECMAScript 2025 & Temporal (100% Test262)
+
+> Full modern language coverage: 45,639 / 45,639 Test262 executed tests passing, including Temporal and RegExp /v.
+
+- **Section**: `ecmascript` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/ecmascript.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/ecmascript
+
+| Standard Area | Status | Highlights |
+| --- | --- | --- |
+| test/language (28/28 areas) | 100.0% | Classes, private fields/methods, Stage 3 Decorators, `using`/`await using`, Proper Tail Calls (TCO), generators/async generators. |
+| Temporal (4,611 / 4,611) | 100.0% | `PlainDate`, `PlainTime`, `PlainDateTime`, `PlainYearMonth`, `PlainMonthDay`, `Instant`, `Duration`, `ZonedDateTime`. |
+| RegExp (1,878 / 1,878) | 100.0% | `z-regex v1.0.0` with `/u` and `/v` flags (set operations `--`/`&&`, `\p{...}`, variable lookbehind, `iv` case-folding). |
+| ES2025 Built-ins | 100.0% | Iterator helpers (`.map`, `.filter`, `.take`, `.toArray`), `DisposableStack`, `Uint8Array` Base64/Hex, `ResizableArrayBuffer`, `ImmutableArrayBuffer`, `ShadowRealm`, `Proxy`, `Atomics.waitAsync`. |
+
+```js
+// Native Temporal (100% Test262)
+const today = Temporal.PlainDate.from("2026-12-10");
+const due = today.add({ days: 14 });
+console.log(due.toString()); // 2026-12-24
+
+// RegExp /v (Unicode set notation)
+const lowerOnly = /^[\p{L}--\p{Lu}]+$/v;
+console.log(lowerOnly.test("hello"), lowerOnly.test("Hello")); // true false
+
+// Iterator helpers + Uint8Array Base64/Hex (ES2025)
+const evens = [1, 2, 3, 4, 5].values().filter(x => x % 2 === 0).map(x => x * 10).toArray();
+const bytes = Uint8Array.fromHex("deadbeef");
+console.log(evens, bytes.toBase64());
+```
+
+---
+
+## 18. Native Zig Extensions (Zero-FFI) (Zero-FFI)
+
+> Write your application in JavaScript or TypeScript, accelerate only the hot paths in Zig, and get 100% pure Zig speed with zero FFI or transpiler.
+
+- **Section**: `native-zig` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/native-zig.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/native-zig
+
+The biggest differentiator of `z-run` + `z-interpreter` is its direct native boundary: instead of transpiling an entire JS codebase to Zig or paying C-ABI FFI marshaling, you write application logic in JavaScript/TypeScript and move only CPU-critical loops (*hot paths*) into LLVM-compiled Zig functions inside the exact same binary.
+
+- **Zero-FFI boundary (~30–80 ns)**: No `dlopen`, no C-ABI wrappers, no struct copying. Returning a number (`JSValue.fromNumber`) is a stack NaN-box with 0 heap allocations.
+- **First-class JS values**: Strings, objects, arrays, and `Uint8Array`s created via `interp.gcNew*` inherit their full JS prototypes: `hello("john").split(":")` works natively.
+- **Idiomatic errors (try/catch)**: `interp.throwError(.type_error, ...)` and `.range_error` throw real JS exceptions catchable with `try / catch`.
+- **Better than a transpiler**: Keep 100% dynamic ECMAScript 2025 semantics across your app while accelerating only the functions that crunch numbers or large buffers.
+
+### Native function signature & GC-safe constructors
+
+Every native host function registered in `z-interpreter` uses the exact same Zig signature: `fn(ctx: *anyopaque, allocator: Allocator, this_value: JSValue, args: []const JSValue) anyerror!JSValue`.
+
+| Zig API | JS Return Type | Recommended use |
+| --- | --- | --- |
+| JSValue.fromNumber(f64) | number | Stack NaN-box (0 allocs). Ideal for numeric results. |
+| JSValue.fromBool(bool) | boolean | Immediate value, no heap. |
+| interp.gcNewString(slice) | string | GC-tracked string with full `String.prototype` methods. |
+| interp.gcNewObject() / gcNewArray() | Object / Array | JS containers automatically traced by the GC. |
+| interp.gcNewArrayBuffer(len) | ArrayBuffer | GC-owned binary buffer (`ab.asArrayBuffer().value.bytes`). |
+| interp.gcNewTypedArray(ab, off, len, .u8) | Uint8Array | Typed view with `.toHex()`, `.toBase64()`, and native indexing. |
+| interp.throwError(.type_error, fmt, args) | throw TypeError | Throws catchable `TypeError`, `RangeError`, `SyntaxError`, or `Error`. |
+
+### Example 1: Global function returning a first-class JS string
+
+Validate arguments, use `allocator` strictly as temporary scratch memory freed with `defer`, and return a GC-tracked JS string via `interp.gcNewString`:
+
+```zig
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const zinterpreter = @import("zinterpreter");
+const zvalue = @import("zvalue");
+const Interpreter = zinterpreter.Interpreter;
+const JSValue = zvalue.JSValue;
+
+fn helloNative(
+    ctx: *anyopaque,
+    allocator: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isString()) {
+        return interp.throwError(.type_error, "hello(name): expected string", .{});
+    }
+
+    const name = v.asString().value.data;
+    const out = try std.fmt.allocPrint(allocator, "hello:{s}", .{name});
+    defer allocator.free(out);
+
+    // GC-tracked JS string: .split(), .toUpperCase(), etc. work natively
+    return interp.gcNewString(out);
+}
+
+pub fn installExtensions(interp: *Interpreter) !void {
+    const arena = interp.arena_state.allocator();
+    const fn_val = try JSValue.newFunction(arena, .{
+        .ctx = interp,
+        .name = "hello",
+        .arity = 1,
+        .call = helloNative,
+    });
+    try interp.defineGlobal("hello", fn_val);
+}
+```
+
+```js
+// Behaves like any built-in function from JavaScript
+const parts = hello("john").split(":"); // ["hello", "john"]
+console.log(parts[0].toUpperCase(), parts[1]);
+```
+
+### Example 2: Accelerating a numeric hot path (sumSquares)
+
+For tight numeric loops, all computation runs in LLVM-optimized Zig machine code (`ReleaseFast`) and returns across the boundary with zero heap allocation:
+
+```zig
+fn sumSquaresImpl(n: u64) u64 {
+    var sum: u64 = 0;
+    var i: u64 = 1;
+    while (i <= n) : (i += 1) {
+        sum +%= i * i;
+    }
+    return sum;
+}
+
+fn sumSquaresNative(
+    ctx: *anyopaque,
+    _: Allocator,
+    _: JSValue,
+    args: []const JSValue,
+) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const v = if (args.len > 0) args[0] else JSValue.UNDEFINED;
+    if (!v.isNumber()) {
+        return interp.throwError(.type_error, "sumSquares(n): expected number", .{});
+    }
+    const f = v.asNumber();
+    if (f < 0 or !std.math.isFinite(f) or f > 100_000_000) {
+        return interp.throwError(.range_error, "sumSquares(n): n must be in [0, 1e8]", .{});
+    }
+    return JSValue.fromNumber(@floatFromInt(sumSquaresImpl(@intFromFloat(f))));
+}
+```
+
+### Example 3 (Advanced): Zero-Copy binary processing with Uint8Array
+
+The real production pattern (hashing, compression, binary parsing, image/audio buffers): JavaScript prepares a `Uint8Array`, Zig reads the underlying `ArrayBuffer` slice directly with zero input copies, and optionally returns a fresh GC-tracked `Uint8Array`.
+
+```zig
+/// Extracts the byte slice of a Uint8Array after checking detached/bounds state.
+fn bytesFromUint8Array(interp: *Interpreter, v: JSValue) anyerror![]const u8 {
+    return switch (v.unpack()) {
+        .typed_array => |box| blk: {
+            const ta = &box.value;
+            if (ta.kind != .u8 and ta.kind != .u8_clamped) {
+                return interp.throwError(.type_error, "expected Uint8Array", .{});
+            }
+            const buf = &ta.owner.asArrayBuffer().value;
+            if (buf.isDetached()) {
+                return interp.throwError(.type_error, "TypedArray buffer is detached", .{});
+            }
+            if (ta.isOutOfBounds()) {
+                return interp.throwError(.type_error, "TypedArray view is out of bounds", .{});
+            }
+            break :blk buf.bytes[ta.byte_offset..][0..ta.byteLength()];
+        },
+        else => interp.throwError(.type_error, "expected Uint8Array", .{}),
+    };
+}
+
+/// Allocates a new GC-tracked Uint8Array (official z-interpreter pattern).
+fn bytesToUint8Array(interp: *Interpreter, bytes: []const u8) !JSValue {
+    const buf_val = try interp.gcNewArrayBuffer(bytes.len);
+    errdefer buf_val.deinit();
+    @memcpy(buf_val.asArrayBuffer().value.bytes, bytes);
+    return interp.gcNewTypedArray(buf_val, 0, bytes.len, .u8);
+}
+
+/// xorChecksum(u8array) -> number (zero-copy scan)
+fn xorChecksumNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return JSValue.fromNumber(@floatFromInt(acc));
+}
+
+/// reverseBytes(u8array) -> Uint8Array (writes straight into GC ArrayBuffer, 0 intermediate copies)
+fn reverseBytesNative(ctx: *anyopaque, _: Allocator, _: JSValue, args: []const JSValue) anyerror!JSValue {
+    const interp: *Interpreter = @ptrCast(@alignCast(ctx));
+    const input = try bytesFromUint8Array(interp, if (args.len > 0) args[0] else JSValue.UNDEFINED);
+    const buf_val = try interp.gcNewArrayBuffer(input.len);
+    errdefer buf_val.deinit();
+    const out = buf_val.asArrayBuffer().value.bytes;
+    for (input, 0..) |b, i| out[input.len - 1 - i] = b;
+    return interp.gcNewTypedArray(buf_val, 0, input.len, .u8);
+}
+```
+
+```js
+// Idiomatic usage from JavaScript
+const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+const sum = xorChecksum(payload);        // pure Zig scan speed
+const rev = reverseBytes(payload);       // returns a real Uint8Array
+console.log(sum, rev.toHex());           // 206 "efbeadde"
+```
+
+### Measured Benchmarks (Linux x86_64, ReleaseFast)
+
+Binary & numeric workloads (`examples/native_advanced`, median of 7 runs): `sumSquares(10M)`, `xorChecksum(10 MB)`, and `reverseBytes(1 MB)`:
+
+| Runtime | sumSq(10M) | xor(10MB) | rev(1MB) |
+| --- | --- | --- | --- |
+| pure-zig (ReleaseFast) | 0.000 ms* | 2.750 ms | 0.277 ms |
+| z-run + native (Zig) | 0.000 ms* | 2.580 ms | 0.754 ms |
+| bun (pure JS) | 11.415 ms | 3.244 ms | 0.793 ms |
+| node (pure JS) | 19.027 ms | 6.422 ms | 1.212 ms |
+
+Recursive Fibonacci (`examples/native_fib`, 29,860,703 recursive calls in `fib(35)`):
+
+| Runtime / Implementation | 5 × fib(30) | fib(35) | Vs pure-zig |
+| --- | --- | --- | --- |
+| pure-zig (ReleaseFast, no JS) | 10.795 ms | 24.074 ms | 1.00× (baseline) |
+| z-run + fibZig() (JS calling Zig global) | 10.554 ms | 24.004 ms | 1.00× (identical) |
+| bun (pure JS) | 28.196 ms | 63.630 ms | 2.64× slower |
+| z-run (pure JS, Bytecode VM) | 29.000 ms | 65.000 ms | 2.70× slower |
+| node v26.5 (pure JS, V8) | 43.884 ms | 96.948 ms | 4.03× slower |
+
+```bash
+# Reproduce both official benchmarks on your own machine
+cd ~/z-run
+zig build example-advanced -Doptimize=ReleaseFast && bash examples/native_advanced/run.sh
+zig build example-fib -Doptimize=ReleaseFast && bash examples/native_fib/run.sh
+```
+
+> [!TIP] Memory & GC checklist for native extensions
+> 1) Always create JS return values with `interp.gcNew*` (never raw `JSValue.newArrayBuffer`/`newString` on `allocator`, or the GC cannot trace them). 2) Use the `allocator` parameter only for temporary scratch buffers and free them with `defer`. 3) Always check `isDetached()` and `isOutOfBounds()` before reading a `TypedArray`. 4) For constructable native classes with `new` and private `\x00` slots, see `z-interpreter/docs/NATIVE_EXTENSIONS.md`.
+
+> [!NOTE] Want ~2–3 s builds instead of recompiling the entire engine?
+> See the **Precompiled SDK (`libzrun`)** section right below: link only your `main.zig` against `libzrun.a` (static, default) or `libzrun.so` (dynamic) with zero imports of `z-interpreter` internals and 0% runtime overhead.
+
+---
+
+## 19. Precompiled SDK (libzrun) (C-ABI · 3 s)
+
+> Build native Zig, C, C++, or Rust extensions in ~2–3 seconds using the global SDK cache (~/.z-run/sdk/v0.1.60/), embed and read local assets & remote HTTPS modules (`[embed]` + `@embedFile`) across 9 static targets (incl. Windows .exe) or ~184 KB dynamic binaries.
+
+- **Section**: `sdk` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/sdk.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/sdk
+
+Compiling all of `z-run` from scratch in `ReleaseFast` takes ~45 seconds because LLVM optimizes the entire ECMAScript engine (`z-interpreter`, `z-regex`, `z-temporal`, `z-ts`, `z-crypto`). For fast iteration when writing native extensions, `z-run` ships the precompiled engine as **`libzrun.a`** (static, default) or **`libzrun.so`** (dynamic), paired with the idiomatic Zig wrapper **`sdk/zrun_sdk.zig`** and C11 header **`include/zrun.h`**.
+
+### The 3 Linking Modes
+
+| Mode | Artifact | Cold ReleaseFast | Dependencies | Best For |
+| --- | --- | --- | --- | --- |
+| static (default) | libzrun.a (7.6 MB) | 3.01 s | None (zero libc) | Production & distribution: standalone binary on Linux, macOS, FreeBSD, and Windows (.exe). |
+| dynamic | libzrun.so / .dylib (6.3 MB) | 2.41 s | libc + rpath | Microservices & fast iteration: each binary is only ~184 KB sharing a single libzrun-core.so (20 microservices = ~9 MB total instead of ~120 MB, plus shared OS RAM pages). |
+| source | zig build example-* | ~45 s | Zig toolchain + source tree | Modifying engine internals or bypassing the C-ABI boundary. |
+
+> [!NOTE] Cross-platform SDK (Linux, macOS, FreeBSD, and Windows)
+> The unified `zrun-sdk-v0.1.40.tar.gz` bundle (43 MB) is installed **once** into `~/.z-run/sdk/v0.1.40/` (or `$ZRUN_SDK_ROOT`) and ships **9 static targets** (`.a` for Linux musl x64/ARM64/RISC-V, macOS Apple Silicon/Intel, and FreeBSD x64/ARM64; `.lib` to cross-compile native **Windows x64 & ARM64 `.exe`** binaries directly from Linux) plus **3 dynamic `.so` targets** (Linux GNU x64/ARM64/RISC-V) for deploying ~184 KB microservices.
+
+### Quickstart (Recommended): z-run sdk install, init & build
+
+The SDK lives in the global **`~/.z-run/sdk/v0.1.60/`** cache (or `$ZRUN_SDK_ROOT`) so projects never duplicate SDK files. `z-run sdk init` creates only `zrun.toml`, `main.zig`, `src/app.js`, and `.gitignore` (~2 KB) and reuses the cached SDK instantly:
+
+```bash
+z-run sdk install                      # downloads the global SDK once into ~/.z-run/sdk/v0.1.60/ (SHA256 verified)
+mkdir my-zrun-app && cd my-zrun-app
+z-run sdk init my-app                  # pass --ts for src/app.ts, or --local to vendor ./zrun-sdk/
+z-run sdk check build run              # scans src/app.js, updates zrun.toml, builds ./bin/my-app (~3 s) & runs it
+z-run sdk build-dynamic run            # lightweight microservices: ./bin/my-app (~184 KB) + portable ./bin/lib/
+z-run sdk check build-static target=all # cross-compiles all 9 targets (incl. Windows .exe) into ./bin/<target>/
+```
+
+The generated **`zrun.toml`** controls the binary name, output directory (`bin`), optimization mode, linkage (`static` or `dynamic`), every toggleable JS feature (`[features]`), and **which local files & remote HTTPS modules are embedded and accessed inside the binary (`[embed]`)**:
+
+```bash
+[app]
+name = "my-app"
+entry = "main.zig"
+script = "src/app.js"
+out_dir = "bin"          # ./bin/my-app (or ./bin/<target>/my-app with target=...)
+optimize = "ReleaseFast" # Debug | ReleaseSafe | ReleaseFast | ReleaseSmall
+strip = true
+
+[sdk]
+version = "0.1.60"
+# dir = "zrun-sdk"       # optional: omit to use global ~/.z-run/sdk/v0.1.60 (or $ZRUN_SDK_ROOT)
+linkage = "static"       # static (.a/.lib, default) | dynamic (.so portable in ./bin/lib/)
+
+[features]
+ts = true                # TypeScript (.ts/.mts/.cts via z-ts)
+regex = true             # RegExp (libzregex; false links ~2 KB stub saving ~1.6 MB)
+json = true              # ECMA-262 JSON (libzjson v1.0.1; false links ~2.5 KB stub)
+temporal = false         # TC39 Temporal + TZDB (false links ~2 KB stub saving ~800 KB+ from core)
+yaml = false             # YAML 1.2 (libzyaml v1.0.0; false links ~2.9 KB stub)
+toml = false             # TOML 1.0 (libztoml v1.0.0; false links ~2.7 KB stub)
+crypto = false           # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
+args = false             # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
+voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
+qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
+fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
+dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
+kdl = false              # Plugin libzkdl (KDL v2.0.0: KDL.parse / validate / format / stringify)
+md = false               # Plugin libzmd (CommonMark 0.31.2: Markdown.toHtml / render / parse)
+xml = false              # Plugin libzxml (W3C XML 1.0: XML.parse / validate / format / stringify)
+shell = false            # Plugin libzshell (Shell`...` & os.shell: pipelines, builtins, globs, timeouts)
+os = true                # Global os (readFile, readFileBytes, embeddedFiles, writeFile, args, exit)
+
+[embed]
+enabled = true           # Embed app.js, local imports, assets & HTTPS URLs via @embedFile (100% self-contained binary)
+urls = true              # Also embed `import ... from "https://..."` modules via .zrun-cache/ (100% offline binary)
+include = ["."]          # Root files or directories to scan (relative to project root)
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10
+```
+
+> [!WARNING] Modular architecture: [features] & linkage = "dynamic" physically change your binary
+> The SDK is always modular: the global `zrun-sdk-v0.1.60.tar.gz` bundle in `~/.z-run/sdk/v0.1.60/` ships `libzrun-core`, the 5 decoupled engine libraries with ~2–3 KB swappable stubs (`libzregex`/`libzregex-stub`, `libzjson`/`libzjson_stub`, `libztemporal_builtin`/`libztemporal_stub`, `libzyaml`/`libzyaml_stub`, `libztoml`/`libztoml_stub`), and all official plugins (`voca`, `args`, `crypto`, `qr`, `fetch`, `dom`, `kdl`, `md`, `xml`, `shell`). During `z-run sdk build`, only modules set to `true` in `[features]` are linked — setting any module to `false` **physically omits its code from your final binary**. With `linkage = "dynamic"` on Linux, each binary is only **~184 KB** and shares `libzrun-core.so` on disk and in RAM.
+
+| Command | What it does |
+| --- | --- |
+| z-run sdk install [ver] | Downloads and caches the unified SDK once into `~/.z-run/sdk/v<ver>/` (or `$ZRUN_SDK_ROOT`) with SHA256 verification. Shared read-only across all your projects. |
+| z-run sdk list / path / uninstall | Lists installed SDK versions (`list`), prints the resolved SDK path (`path`), or removes old versions (`uninstall <ver>`). |
+| z-run sdk init [name] [--local] | Scaffolds `zrun.toml`, `main.zig`, `src/app.js` (`--ts` for `src/app.ts`), and `.gitignore` reusing the global `~/.z-run/sdk/v0.1.60/` cache (pass `--local` to vendor into `./zrun-sdk/`). |
+| z-run sdk check [--dry-run] | Scans `app.js`/`app.ts` + local imports (with or without extensions, including `${...}`, `if (...) /re/`, `.match()`/`.search()`, `JSON.*`, `.json()`, `import ... with { type: "json" }`, and `dom → regex + json`) and updates `[features]` in `zrun.toml`. Pin any flag with `# pin` or `# keep` (e.g. `json = true # pin`). |
+| z-run sdk check build [run] | Runs `check` (updates `zrun.toml`), builds `./bin/<app.name>`, and optionally runs it (also supports `check build-static` / `check build-dynamic`). |
+| z-run sdk build [run] | Builds into `./bin/<app.name>` obeying `zrun.toml` as-is without modifying it (alias: `z-run sdk run`). |
+| z-run sdk build-static [run] | Sets `linkage = "static"` in `zrun.toml` and builds a standalone binary (~4.7 MB without regex, ~5.8 MB with regex). |
+| z-run sdk build-dynamic [run] | Sets `linkage = "dynamic"` in `zrun.toml`, builds `./bin/<app.name>` (~184 KB), and copies required `.so` files into `./bin/lib/` (`$ORIGIN/lib`, 100% portable). |
+| z-run sdk build --target=all | Multi-target cross-compilation into `./bin/<target>/<app.name>`. Accepts `all` (9 static targets incl. Windows `.exe`, or 3 `.so`), `host`, `linux`, `arm64`, `riscv64`, `macos`, `macos-x64`, `freebsd`, `freebsd-arm64`, `windows`, `win-arm64`, or Zig triples. Also supports `--sdk-dir` and `$ZRUN_SDK_ROOT`. |
+| z-run sdk cache-clean | Removes local project caches (`.zig-cache/`, `.zrun-cache/`, `zig-out/`) and reports how much disk space was freed. |
+| z-run sdk update | Updates `zrun-sdk/` to the latest release (or `--version <tag>`). |
+
+### Manual Step-by-Step Guide (without z-run sdk CLI)
+
+You do **not** need to clone `z-run` or `z-interpreter`. You only need **Zig 0.17.0** installed and these 4 literal steps. At the end, your project folder will look like this:
+
+```bash
+my-zrun-app/
+├── main.zig          # Engine entry point + commented minimal Zig native example
+├── src/
+│   └── app.js        # Your JS (or src/app.ts) entry point
+├── bin/              # ./bin/my-app (or ./bin/<target>/my-app)
+└── zrun-sdk/         # Unified all-in-one bundle (9 static incl. Windows + 3 .so)
+    ├── lib/<target>/libzrun-core.a (+ .so on Linux)
+    ├── sdk/zrun_sdk.zig
+    └── include/zrun.h
+```
+
+**Step 1 — Create the folder and download the unified SDK bundle (includes all targets):**
+
+```bash
+mkdir -p my-zrun-app/src && cd my-zrun-app
+
+# One single archive contains all architectures (.a and Linux .so):
+curl -fsSLO https://github.com/carlos-sweb/z-run/releases/download/v0.1.60/zrun-sdk-v0.1.60.tar.gz
+mkdir -p ~/.z-run/sdk/v0.1.60 && tar -xzf zrun-sdk-v0.1.60.tar.gz -C ~/.z-run/sdk/v0.1.60
+```
+
+**Step 2 — Create `src/app.js`** (or `src/app.ts`; `evalFile` auto-detects TypeScript by file extension):
+
+```bash
+cat << 'EOF' > src/app.js
+console.log("Hello z-run!");
+EOF
+```
+
+**Step 3 — Create `main.zig`** booting the engine and running `src/app.js` via `engine.evalFile` (with a minimal commented example for exposing Zig functions to JS):
+
+```bash
+cat << 'EOF' > main.zig
+const zrun = @import("zrun_sdk");
+
+// Minimal native Zig function example (uncomment to expose to JavaScript).
+// For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
+// IMPORTANT: every native SDK callback must use `callconv(.c)`
+//
+// fn addNative(
+//     engine: *zrun.Engine,
+//     _: ?*anyopaque,
+//     _: zrun.Value,
+//     args: [*]const zrun.Value,
+//     argc: usize,
+// ) callconv(.c) zrun.Value {
+//     if (argc < 2) return engine.throwTypeError("add(a, b): expected 2 numbers");
+//     const a = args[0].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     const b = args[1].asNumber() orelse return engine.throwTypeError("add(a, b): expected number");
+//     return zrun.Value.fromNumber(a + b);
+// }
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    // try engine.defineFn("add", 2, addNative, null);
+    try engine.evalFile("src/app.js");
+}
+EOF
+```
+
+**Step 4 — Compile and run (~3 seconds in ReleaseFast):** use either a single `zig build-exe` command **or** a standard `build.zig`.
+
+```bash
+# Option A: single command (no build.zig required)
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=$HOME/.z-run/sdk/v0.1.60/sdk/zrun_sdk.zig \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzrun-core.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzregex-stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzjson_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libztemporal_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libzyaml_stub.a \
+  $HOME/.z-run/sdk/v0.1.60/lib/x86_64-linux-musl/libztoml_stub.a \
+  -femit-bin=./my-app
+
+./my-app
+# Expected output:
+# Hello z-run!
+```
+
+```zig
+// Option B (optional): build.zig to build & run with `zig build run -Doptimize=ReleaseFast`
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const sdk_mod = b.createModule(.{
+        .root_source_file = b.path("zrun-sdk/sdk/zrun_sdk.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const root_mod = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    root_mod.addImport("zrun_sdk", sdk_mod);
+    root_mod.addObjectFile(b.path("zrun-sdk/lib/libzrun.a"));
+
+    const exe = b.addExecutable(.{
+        .name = "my-app",
+        .root_module = root_mod,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    const run_step = b.step("run", "Run the app");
+    run_step.dependOn(&run_cmd.step);
+}
+```
+
+> [!TIP] Common gotchas when getting started
+> 1) **Path to `zrun_sdk.zig`**: extracting the tarball into `zrun-sdk/` places the wrapper at `zrun-sdk/sdk/zrun_sdk.zig` and the archive at `zrun-sdk/lib/libzrun.a`. 2) **`callconv(.c)` is required**: every callback passed to `engine.defineFn` must declare `callconv(.c)`. 3) **Match your target**: download the `libzrun-<target>.tar.gz` matching your OS and CPU (Linux uses `*-linux-musl`; Apple Silicon macOS uses `aarch64-macos`).
+
+### Building the SDK Locally (.a and .so)
+
+```bash
+cd ~/z-run
+zig build lib -Doptimize=ReleaseFast                 # default: zig-out/lib/libzrun.a (7.6 MB, zero libc)
+zig build lib -Dlinkage=dynamic -Doptimize=ReleaseFast # dynamic only: zig-out/lib/libzrun.so (6.3 MB)
+zig build lib -Dlinkage=both -Doptimize=ReleaseFast    # both: .a + .so + sdk/ + include/
+```
+
+### Zig Example Using sdk/zrun_sdk.zig
+
+Your extension imports only `std` and `zrun_sdk` (zero imports of `z-interpreter`, `z-value`, or `z-regex`). Every `zrun.Value` travels in a single 64-bit register (the raw `JSValue` NaN-box), so crossing the C-ABI boundary adds virtually zero overhead:
+
+```zig
+const std = @import("std");
+const zrun = @import("zrun_sdk");
+
+fn xorChecksumFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("xorChecksum: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    var acc: u8 = 0;
+    for (input) |b| acc ^= b;
+    return zrun.Value.fromNumber(@floatFromInt(acc));
+}
+
+fn reverseBytesFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc == 0) return engine.throwTypeError("reverseBytes: expected Uint8Array");
+    const input = engine.uint8ArraySlice(args[0]) orelse return zrun.Value.undefinedVal();
+    const out = engine.allocUint8Array(input.len) orelse return zrun.Value.undefinedVal();
+    for (input, 0..) |b, i| out.bytes[input.len - 1 - i] = b;
+    return out.value;
+}
+
+pub fn main() !void {
+    const engine = try zrun.Engine.init();
+    defer engine.deinit();
+
+    try engine.defineFn("xorChecksum", 1, xorChecksumFn, null);
+    try engine.defineFn("reverseBytes", 1, reverseBytesFn, null);
+
+    try engine.eval(
+        \\const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+        \\console.log(xorChecksum(payload), reverseBytes(payload).toHex());
+    );
+}
+```
+
+```bash
+# 1. Static link against libzrun.a (default, ~3.0 s, 100% standalone binary)
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \
+  zrun-sdk/lib/libzrun.a -femit-bin=./my-app
+
+# 2. Dynamic link against libzrun.so (~2.4 s, requires -lc and -rpath)
+zig build-exe -OReleaseFast -fstrip -lc \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zig-out/sdk/zrun_sdk.zig \
+  zig-out/lib/libzrun.so -rpath zig-out/lib -femit-bin=./my-app-dyn
+
+# 3. Official benchmark included in the repo (static | dynamic | both | source | all)
+bash examples/sdk_fast_build/bench_build.sh both
+```
+
+### C-ABI Reference (include/zrun.h) — C, C++, and Rust
+
+The `include/zrun.h` header exposes the same 22 `extern "C"` functions so you can embed `z-run` from C, C++, or Rust (`bindgen` / `extern "C"`):
+
+| Group | Functions in include/zrun.h |
+| --- | --- |
+| Lifecycle | `zrun_abi_version`, `zrun_create`, `zrun_create_ex`, `zrun_destroy`, `zrun_eval`, `zrun_eval_file` |
+| Host functions | `zrun_define_fn`, `zrun_new_function`, `zrun_define_global` |
+| Immediate values | `zrun_val_undefined`, `zrun_val_null`, `zrun_val_bool`, `zrun_val_number`, `zrun_val_is_*`, `zrun_val_as_*` |
+| Strings & Uint8Array | `zrun_string_slice`, `zrun_new_string`, `zrun_uint8array_slice` (zero-copy), `zrun_new_uint8array` |
+| Objects & Arrays (v1) | `zrun_new_object`, `zrun_set_prop`, `zrun_get_prop`, `zrun_object_keys`, `zrun_new_array`, `zrun_array_push`, `zrun_array_len`, `zrun_array_get` |
+| External Native Handles (v1) | `zrun_new_external(engine, ptr, type_tag, finalizer)`, `zrun_external_ptr`, `zrun_external_tag` |
+| JS Exceptions | `zrun_throw_type_error`, `zrun_throw_range_error`, `zrun_throw_error`, `zrun_new_error_object`, `zrun_new_typed_error(engine, kind, msg, len)` (`ZRUN_ERR_{GENERIC,TYPE,RANGE,SYNTAX}`), `zrun_throw_value` |
+
+```bash
+# Minimal C example linking against libzrun.a
+cat << 'EOF' > demo.c
+#include "zrun.h"
+#include <string.h>
+
+int main(void) {
+    ZRunEngine *engine = zrun_create();
+    const char *code = "const x: number = 21 * 2; console.log({ answer: x });";
+    int rc = zrun_eval(engine, (const uint8_t *)code, strlen(code), true);
+    zrun_destroy(engine);
+    return rc;
+}
+EOF
+cc -O2 -I zrun-sdk/include demo.c zrun-sdk/lib/libzrun.a -o demo && ./demo
+```
+
+### Plugin C-ABI v1, libzrun-core.a & Precompiled libzregex.a
+
+Both the `z-run` CLI binary itself and your SDK projects use the exact same modular architecture: **`libzrun-core.{a,so}`** + 5 decoupled C-ABI v1 engine libraries with ~2–3 KB swappable stubs (**`libzregex`**, **`libzjson`**, **`libztemporal`**, **`libzyaml`**, **`libztoml`** — zero coupling to `z-run` or `z-value`) + official C-ABI v1 plugins (`libzvoca`, `libzargs`, `libzcrypto`, `libzqr`, `libzfetch`, `libzdom`, `libzkdl`, `libzmd`, `libzxml`, `libzshell`), plus any C/C++/Zig libraries you wrap (SQLite3, libcurl, GTK4, Vulkan). Everything links in ~3 s in both static (`.a`) and dynamic (`.so`) modes.
+
+| Library | Release | Archive Size | Role |
+| --- | --- | --- | --- |
+| zrun-sdk (core + all) | v0.1.60 | 9 static incl. Windows + 3 .so | All-in-one bundle: `libzrun-core` + 5 decoupled engine libraries + stubs + all official plugins (9 `.a`/`.lib` + 3 `.so`) |
+| libzjson.a / .lib / .so / .dll | v1.0.1 | 976 KB (14 targets, 0 C deps) | Standalone C-ABI v1 library: RFC 8259 SIMD JSON (swappable with 2.5 KB `libzjson_stub`) |
+| libzyaml.a / .lib / .so / .dll | v1.0.1 | 1.4 MB (14 targets, 0 C deps) | Standalone C-ABI v1 library: YAML 1.2 `{parse, parseAll, stringify, validate}` (swappable with 2.9 KB `libzyaml_stub`) |
+| libztoml.a / .lib / .so / .dll | v1.0.1 | 1.1 MB (14 targets, 0 C deps) | Standalone C-ABI v1 library: TOML 1.0.0 `{parse, stringify, validate}` (884/884 `toml-test`; swappable with 2.7 KB `libztoml_stub`) |
+| libzdom + libzhtml + libzcss | v1.0.0 / v0.1.2 / v1.0.1 | 23 MB (14 targets, 0 C deps) | WHATWG DOM Engine (`dom = false` by default in SDK; HTML5 + CSS 2026 + `querySelector` + `getComputedStyle` + `EventTarget`; auto-detected by `z-run sdk check`) |
+| libzfetch.a / .lib / .so / .dll | v0.1.0 | 30 MB (14 targets, 0 C deps) | Pure-Zig WHATWG Fetch (`fetch = false` by default in SDK; HTTP/1.1 + TLS 1.2/1.3 + `Headers` + SRI + `data:` URLs; auto-detected by `z-run sdk check`) |
+| libztemporal.a / .lib / .so / .dll | v0.3.0 | 560 KB (14 targets) | Decoupled TC39 Temporal (`temporal = false` by default in SDK, swappable with 1.9 KB `libztemporal_stub`; auto-detected by `z-run sdk check`) |
+| libzregex.a / .lib / .so / .dll | v1.0.1 | 6.3 MB (14 targets) | Precompiled ECMA-262 RegExp + Unicode 16 + JIT (swappable with ~2 KB `libzregex-stub`) |
+| libzkdl.a / .lib / .so / .dll | v0.1.3 | 3.4 MB (14 targets, 0 C deps) | Optional plugin (`kdl = false`): KDL v2.0.0 (`KDL.parse`, `format`, `stringify`, 338/338 official spec) |
+| libzmd.a / .lib / .so / .dll | v1.0.1 | 4.1 MB (14 targets, 0 C deps) | Optional plugin (`md = false`): CommonMark 0.31.2 (`Markdown.toHtml`, `render`, `parse`, 652/652 official spec) |
+| libzxml.a / .lib / .so / .dll | v0.1.3 | 2.7 MB (14 targets, 0 C deps) | Optional plugin (`xml = false`): W3C XML 1.0 5th Ed. (`XML.parse`, `format`, `stringify`, 568/568 xmlconf) |
+| libzshell.a / .lib / .so / .dll | v0.1.1 | 14 targets (0 C deps) | Optional plugin (`shell = false`): pure-Zig cross-platform shell engine (`Shell` + `os.shell`) |
+| libzvoca.a / .lib / .so | v0.4.0 | 6.0 MB (12 targets) | External plugin: complete Voca.* (all 67 methods + Voca.chain + version) |
+| libzargs.a / .lib / .so | v0.4.0 | 908 KB (12 targets) | External plugin: complete ParseArgs (all 4 tiers: simple, Builder, Schema, Commands + os.argsParser) |
+| libzcrypto.a / .lib / .so | v0.3.0 | 1.5 MB (12 targets) | External plugin: complete Crypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws + os.crypto) |
+| libzqr_t{1,2,3}.a / .lib / .so / .dll | v1.7.0 | 4.6 MB (14 targets, pure-Zig PNG) | Optional plugin (`qr = false` by default): `Qr` + `Qr.t1`/`t2`/`t3` (ISO/IEC 18004 encode, SVG, ASCII, decode, Structured Append) |
+
+```bash
+# Link libzrun-core.a + C-ABI v1 engine libs + external plugins in ~3 s
+zig build-exe -OReleaseFast -fstrip \
+  --dep zrun_sdk -Mroot=main.zig -Mzrun_sdk=zrun-sdk/sdk/zrun_sdk.zig \
+  libzrun-core.a libzregex.a libzjson.a libztemporal_stub.a \
+  libzyaml.a libztoml.a libzvoca_plugin.a libzvoca.a libzargs_plugin.a libzargs.a libzcrypto_plugin.a libzcrypto.a \
+  -femit-bin=./my-modular-app
+
+# Build z-run from source faster with precompiled libzregex.a, or omit RegExp (~5.5 MB binary)
+zig build install -Doptimize=ReleaseFast -Dregex-sdk-dir=/path/to/libzregex
+zig build install -Doptimize=ReleaseFast -Dregex=false
+```
+
+> [!NOTE] Plugin C-ABI v1 is live (objects, arrays, and External handles)
+> Both `include/zrun.h` and `sdk/zrun_sdk.zig` expose **`ZRUN_ABI_VERSION = 1`** with nested JS object/array constructors (`zrun_new_object`, `zrun_set_prop`, `zrun_new_array`, `zrun_array_push`), `zrun_object_keys`, `zrun_new_function`, and GC-finalized **`External`** opaque pointers (`zrun_new_external`) for wrapping native C handles like `sqlite3*`, `CURL*`, or `VkDevice`.
+
+### Declarative Asset & Remote HTTPS ESM Embedding (`[embed]` + `@embedFile`)
+
+Without adding any non-standard JavaScript/TypeScript syntax, enable `[embed]` in `zrun.toml` so `z-run sdk build` bakes `app.js`, local ESM imports, **`import ... from "https://..."`** modules (including transitive CDN sub-imports), and local assets (`.json`, `.yaml`, `.toml`, `.kdl`, `.xml`, `.md`, `.csv`, `.html`, `.png`, `.jpg`, `.wasm`, etc.) directly into `.rodata` via Zig's native `@embedFile`. At runtime, the executable runs **100% offline with zero external files** through the in-memory VFS wired into `import`, `os.readFile`, `os.readFileBytes`, and `os.embeddedFiles()`.
+
+```toml
+[embed]
+enabled = true
+urls = true              # Also embed `import ... from "https://..."` modules via .zrun-cache/ (100% offline binary)
+include = ["."]          # Root files or directories to scan (relative to project root)
+# extensions = ["js", "ts", "json", "yaml", "toml", "kdl", "xml", "md", "csv", "txt", "html", "css", "png", "jpg", "wasm"]
+exclude_extensions = ["mp4", "mov", "avi", "mkv", "zip", "tar", "gz"]
+exclude_paths = ["assets/videos/**", "secrets.json"]
+max_file_mb = 10
+```
+
+| `[embed]` Key | Default | Behavior |
+| --- | --- | --- |
+| enabled | false | Enables the asset scanner and emits `@embedFile` constants in `.zig-cache/zrun_config.zig`. |
+| urls | true | Crawls and embeds `import ... from "https://..."` plus transitive CDN sub-imports while preserving `final_url` after redirects. |
+| include | ["."] | Project-relative directories or files to scan (never follows symlinks or `..`). |
+| extensions | 33 extensions (code, data, images, wasm) | Extension allowlist (case-insensitive, with or without leading dot). |
+| exclude_extensions | [] | Exclude by extension (e.g. `["mp4", "mkv"]`). Always takes priority over `extensions`. |
+| exclude_paths | [] | Exclude by path or glob (`*`, `**`, `?`). Infrastructure paths (`.git`, `.zig-cache`, `bin`, `node_modules`, `zrun.toml`, `main.zig`) are always excluded. |
+| max_file_mb | 10 | Per-file safety cap in MiB to prevent accidentally embedding huge binaries (`0` = unlimited). |
+
+```js
+// 100% standard JS/TS: works identically under `z-run app.js` (disk) and the standalone binary (VFS .rodata)
+import { greet } from "./helper.js";
+import ppIs from "https://cdn.jsdelivr.net/npm/pp-is@2.1.0/+esm";
+
+const data = JSON.parse(os.readFile("./data.json"));
+const logo = os.readFileBytes("./assets/logo.png"); // Uint8Array
+console.log(greet(data.app), ppIs.isString("offline"), logo.length, os.embeddedFiles());
+```
+
+> [!TIP] Zero changes to main.zig
+> `config.registerPlugins(engine)` automatically registers the entire `@embedFile` table in the engine's VFS (zero-copy) and deduplicates shared `.zrun-cache/` files across redirected URL aliases.
+
+### Measured Benchmarks (Linux x86_64, ReleaseFast)
+
+| Mode / Runtime | Cold Compile | sumSq(10M) | xor(10MB) | rev(1MB) |
+| --- | --- | --- | --- | --- |
+| pure-zig (baseline) | — | 0.000 ms | 2.750 ms | 0.277 ms |
+| sdk + libzrun.a (static, 7.6 MB) | 3.01 s | 0.000 ms | 2.776 ms | 0.534 ms |
+| sdk + libzrun.so (dynamic, 6.3 MB) | 2.41 s | 0.001 ms | 2.760 ms | 0.550 ms |
+| z-run + native (from source) | ~45 s | 0.000 ms | 2.580 ms | 0.754 ms |
+| bun (pure JS) | — | 11.415 ms | 3.244 ms | 0.793 ms |
+| node (pure JS) | — | 19.027 ms | 6.422 ms | 1.212 ms |
+
+---
+
+## 20. Plugins (C-ABI v1) (C-ABI v1)
+
+> Step-by-step engineering guide to authoring, building, testing, packaging, and consuming third-party native plugins in the z-run SDK.
+
+- **Section**: `plugins` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/plugins.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/plugins
+
+The `z-run SDK` plugin system lets you extend the JavaScript engine with compiled native code in Zig (and in the future C, Rust, Nim, Crystal, or CMake/Ninja) via the **C-ABI v1** contract. This guide breaks down **every file**, **every function called and executed**, and the complete end-to-end flow from plugin author to consumer app — with zero black boxes.
+
+- **Real build.zig**: Every Zig plugin owns a real, editable `build.zig` + `build.zig.zon` with ZLS support and `zig build test`.
+- **Automatic tree-shaking**: If a plugin is listed in `zrun.toml` but `src/app.js` never references its global, it adds 0 bytes to the final binary.
+- **3 packaging modes**: Authors choose `--per-target` (zero dead weight), `--bundle`, `--source`, or `--all` with unified `SHA256SUMS.txt`.
+- **Zero-libc by default**: `-lc` is only added if an active plugin declares `libc = true`. Custom build scripts require `--allow-build-scripts`.
+
+### 1. Technical distinction: native lib vs plugin
+
+Before inspecting the files, it is essential to separate an independent native library (`lib`) from a `z-run` `plugin`. A plugin can contain pure Zig logic or act as a thin bridge around an already compiled `.a`/`.lib` library (such as `libmath_c.a`).
+
+| Concept | Real example | Knowledge of z-run | Contract / Symbol |
+| --- | --- | --- | --- |
+| **Native library (`lib`)** | `libmath_c.a`, `libsqlite3.a`, `libzshell.a` | **None.** Standalone Zig/C/Rust code usable from any program. | Its own C API (e.g. `int32_t math_add(int32_t a, int32_t b)`). |
+| **`z-run` Plugin** | `libhello.a`, `libzshell_plugin.a` | Knows `zrun_sdk.zig` and the JS engine C-ABI v1. | `zrun_plugin_<name>_init(*zrun.Engine) callconv(.c) c_int` |
+
+### 2. File layout (`z-run sdk plugin-zig init`)
+
+When initializing a Zig plugin, `runPluginInit()` calls `sdk_plugins.scaffoldPlugin()` (which generates a valid Zig 0.17 `.fingerprint` via `computeZigFingerprint()`) and creates a flat root layout matching a standard SDK app: plugin files sit alongside the local test harness (`zrun.toml`, `main.zig`, `src/app.js`), which is **never** included when packing.
+
+```bash
+# Scaffold a Zig plugin from scratch (future: plugin-c, plugin-rust, etc.)
+mkdir my-plugin && cd my-plugin
+z-run sdk plugin-zig init hello
+```
+
+```text
+my-plugin/
+├── zrun-plugin.toml        # [1] Manifest containing the main plugin configuration (INCLUDED in pack)
+├── build.zig               # [2] Real Zig build script (INCLUDED in pack)
+├── build.zig.zon           # [3] Zig package & dependencies (INCLUDED in pack)
+├── plugin.zig              # [4] C-ABI v1 plugin source (INCLUDED in pack)
+├── lib/<target>/           # [5] Compiled .a / .lib per target (included in --per-target / --bundle)
+├── zrun.toml               # [6] Local test config (NEVER included in pack)
+├── main.zig                # [7] Local test Zig entrypoint (NEVER included in pack)
+├── src/
+│   └── app.js              # [8] Local test JS script (NEVER included in pack)
+└── .zig-cache/
+    └── zrun_config.zig     # [9] Auto-generated by `sdk build` (NEVER included in pack)
+```
+
+| File / Directory | Read / executed by | Exact purpose | Included in `pack`? |
+| --- | --- | --- | --- |
+| `zrun-plugin.toml` | `sdk_plugins.parsePluginManifest()` | Declares identity, ABI, language (`lang`), JS global, `init` symbol, logical library name, and `libc`. | Yes |
+| `build.zig` | `zig build` (`buildPluginInDir()`) | Compiles `plugin.zig` into `lib/<target>/lib<name>.{a,lib}` and defines `zig build test`. | Yes |
+| `build.zig.zon` | `zig build` / `zig fetch --save` | Lets you add external Zig dependencies with `zig fetch --save <url>`. | Yes |
+| `plugin.zig` | `build.zig` (`b.addLibrary` / `b.addTest`) | Implements `callconv(.c)` callbacks, `initPlugin()`, and Zig unit tests. | Yes |
+| `lib/<target>/` | `runBuild()` + `zig build-exe` | Stores compiled per-target archives (`libhello.a` on POSIX, `hello.lib` on Windows). | In `--per-target` / `--bundle` |
+| `zrun.toml` | `z-run sdk plugin test` / `z-run sdk run` | Configures the local test app pointing to `[plugins] hello = "path:."`. | No (local dev only) |
+| `main.zig` | `zig build-exe` (local) | Initializes `zrun.Engine`, calls `registerPlugins()`, and executes `src/app.js`. | No (local dev only) |
+| `src/app.js` | `engine.evalFile(config.script)` (local) | Verifies that the JS global (`Hello.*`) works end-to-end inside the engine. | No (local dev only) |
+| `.zig-cache/zrun_config.zig` | `renderConfigZigFull()` | Declares `extern fn zrun_plugin_*_init` and `registerPlugins()` calls for active plugins only. | No (local dev only) |
+
+### 3. File 1: `zrun-plugin.toml`
+
+This is **always the first file `z-run` reads** via `sdk_plugins.parsePluginManifest()`. Every field drives a specific build or link decision (if `lang` is omitted, `effectiveLang()` falls back to `[build].lang` and then `"zig"` for full backward compatibility).
+
+```toml
+[plugin]
+name = "hello"
+version = "0.1.0"
+abi = 1
+lang = "zig"
+global = "Hello"
+init = "zrun_plugin_hello_init"
+lib = "hello"
+entry = "plugin.zig"
+libc = false
+
+[native]
+# Optional: logical names of external native libs installed into lib/<target>/ by build.zig
+# libs = ["math_c"]
+
+[build]
+# Empty = uses build.zig; or custom command (CMake/Ninja/Rust) gated by --allow-build-scripts
+command = ""
+```
+
+| Field | Consumed by | Exact effect |
+| --- | --- | --- |
+| `[plugin].name` | `runAddPlugin()` / `runPluginPack()` | Plugin key under `[plugins]` in `zrun.toml` and prefix of `zrun-plugin-<name>-v<ver>.tar.gz`. |
+| `[plugin].version` | `ensureGithubPluginCached()` / `runPluginPack()` | Semantic version used in releases and global installs (`-g`: `~/.z-run/plugins/<owner>/<repo>/<ver>/`). |
+| `[plugin].abi` | `runAddPlugin()` (`abi == 1`) | Must be `1`. Otherwise `z-run sdk add` rejects the plugin to prevent ABI mismatches. |
+| `[plugin].lang` | `manifest.effectiveLang()` + `isSupportedLang()` | Implementation language (`zig` default; also `c`, `cpp`, `cmake`, `ninja`, `rust`, `nim`, `crystal`, `custom`). |
+| `[plugin].global` | `scanJsSourceEx()` + `evaluateThirdPartyPluginActivation()` | JS global identifier (e.g. `Hello`). Scanned across `src/app.js` and imports to auto-enable or tree-shake the plugin. |
+| `[plugin].init` | `renderConfigZigFull()` (`extern fn`) | Exported C symbol (`zrun_plugin_hello_init`) called by `renderConfigZigFull()` at engine startup. |
+| `[plugin].lib` | `resolveStaticLibFilename()` (POSIX `.a` / Win `.lib`) | Logical name without `lib` prefix or extension: `resolveStaticLibFilename()` maps it to `libhello.a` (POSIX) or `hello.lib` (Windows). |
+| `[plugin].entry` | `runPluginPack()` | Primary plugin source file (`plugin.zig`) included across all `z-run sdk plugin pack` modes. |
+| `[plugin].libc` | `runBuild()` (`-lc`) | Only when `true` **and the plugin is active**, `runBuild()` passes `-lc` to `zig build-exe`. |
+| `[native].libs` | `findNativeLibInDir()` (`lib/<target>/`) | Logical names of wrapped native libs (e.g. `["math_c"]`). `findNativeLibInDir()` resolves `libmath_c.a` or `math_c.lib` in `lib/<target>/`. |
+| `[build].command` | `effectiveBuildCommand()` (`--allow-build-scripts`) | Custom build recipe. Never executed automatically in consumer apps without explicit `--allow-build-scripts`. |
+
+### 4. File 2: `build.zig` (every function executed)
+
+`z-run` never compiles Zig plugins blindly: `z-run sdk plugin build` (`buildPluginInDir()`) directly runs `zig build -Dtarget=<T> -Doptimize=<O> -Dsdk-dir=<SDK> -Dout-target=<T> --prefix .`. You own every module, flag, native library, and test step.
+
+```zig
+const std = @import("std");
+
+fn defaultSdkDir(b: *std.Build) []const u8 {
+    if (b.graph.environ_map.get("ZRUN_SDK_ROOT")) |root| {
+        if (root.len > 0) return b.fmt("{s}/v0.1.60", .{root});
+    }
+    if (b.graph.environ_map.get("HOME")) |home| {
+        if (home.len > 0) return b.fmt("{s}/.z-run/sdk/v0.1.60", .{home});
+    }
+    return "zrun-sdk";
+}
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const sdk_dir = b.option([]const u8, "sdk-dir", "Path to z-run SDK directory") orelse
+        defaultSdkDir(b);
+    const out_target = b.option([]const u8, "out-target", "Target subdirectory under lib/") orelse
+        (target.result.zigTriple(b.allocator) catch @panic("OOM"));
+
+    const zrun_sdk_mod = b.createModule(.{
+        .root_source_file = .{ .cwd_relative = b.fmt("{s}/sdk/zrun_sdk.zig", .{sdk_dir}) },
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const plugin_mod = b.createModule(.{
+        .root_source_file = b.path("plugin.zig"),
+        .target = target,
+        .optimize = optimize,
+        .pic = true,
+        .strip = optimize != .debug,
+        .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
+    });
+
+    const lib = b.addLibrary(.{ .linkage = .static, .name = "hello", .root_module = plugin_mod });
+    const out_dir: std.Build.InstallDir = .{ .custom = b.fmt("lib/{s}", .{out_target}) };
+    const install_lib = b.addInstallArtifact(lib, .{
+        .dest_dir = .{ .override = out_dir },
+        .h_dir = .disabled,
+    });
+    b.getInstallStep().dependOn(&install_lib.step);
+
+    // Optional example: install an external native library (libmath_c.a / math_c.lib) alongside the plugin
+    // const is_win = target.result.os.tag == .windows;
+    // const native_name = if (is_win) "math_c.lib" else "libmath_c.a";
+    // const native_path = b.option([]const u8, "native-lib", "Path to libmath_c") orelse
+    //     b.fmt("../zig-out/dist/lib/{s}/{s}", .{ out_target, native_name });
+    // b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = native_path }, out_dir, native_name).step);
+
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("plugin.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
+    });
+    const tests = b.addTest(.{ .root_module = test_mod });
+    // tests.addObjectFile(.{ .cwd_relative = native_path }); // Link libmath_c.a into `zig build test` if your plugin calls `extern fn math_add`
+    b.step("test", "Run plugin unit tests").dependOn(&b.addRunArtifact(tests).step);
+}
+```
+
+| Function in `build.zig` | Exact responsibility |
+| --- | --- |
+| `defaultSdkDir(b)` | Resolves the SDK from `$ZRUN_SDK_ROOT` → `$HOME/.z-run/sdk/v<ver>` → `zrun-sdk` when running `zig build` directly. |
+| `b.option("sdk-dir")` / `b.option("out-target")` | Accepts the SDK directory and output target triple (`x86_64-linux-musl`, `x86_64-windows-gnu`, etc.) passed by `z-run`. |
+| `b.createModule` (`zrun_sdk_mod`) | Registers `<sdk-dir>/sdk/zrun_sdk.zig` as `@import("zrun_sdk")` (also enables ZLS autocomplete). |
+| `b.createModule` (`plugin_mod`, `.pic = true`) | Compiles `plugin.zig` with `.pic = true` (position-independent code for static & dynamic linking) and `.strip` in Release. |
+| `b.addLibrary(.static)` + `b.addInstallArtifact` | Builds `lib<name>.a` (POSIX) or `<name>.lib` (Windows) and installs it into `lib/<target>/`. |
+| `b.addInstallFileWithDir` (opcional) | Copies the wrapped native archive (e.g. `libmath_c.a` / `math_c.lib`) into `lib/<target>/` so the output is self-contained. |
+| `b.addTest` + `tests.addObjectFile` | Defines `zig build test` and, when wrapping an external `.a`, links it via `addObjectFile()`. |
+
+### 5. File 3: `build.zig.zon`
+
+Standard Zig 0.17 package manifest. `computeZigFingerprint()` generates a valid `(Crc32(ident) << 32) | id` fingerprint up front so `zig fetch --save` works immediately.
+
+```zig
+.{
+    .name = .hello,
+    .version = "0.1.0",
+    .fingerprint = 0x3610a6865a727574, // Valid Zig 0.17 fingerprint generated by `computeZigFingerprint()`
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // Add Zig dependencies with `zig fetch --save <url>`
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "zrun-plugin.toml", "plugin.zig" },
+}
+```
+
+### 6. File 4: `plugin.zig` (every C-ABI v1 function)
+
+Implements the C-ABI v1 bridge between Zig (or an external `.a`) and the JS engine. Every function has a clear role:
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+const zrun = @import("zrun_sdk");
+
+// Optional: declare an external native `.a` symbol WITHOUT pulling in libc
+// extern fn math_add(a: i32, b: i32) callconv(.c) i32;
+
+pub fn formatGreeting(name: []const u8, buf: []u8) ?[]const u8 {
+    const prefix = "Hello from hello, ";
+    if (prefix.len + name.len + 1 > buf.len) return null;
+    @memcpy(buf[0..prefix.len], prefix);
+    @memcpy(buf[prefix.len..][0..name.len], name);
+    buf[prefix.len + name.len] = '!';
+    return buf[0 .. prefix.len + name.len + 1];
+}
+
+fn helloFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    if (argc < 1) return engine.throwTypeError("Hello.hello(name): expected string");
+    const name = args[0].asString() orelse
+        return engine.throwTypeError("Hello.hello(name): expected string");
+    var buf: [256]u8 = undefined;
+    const out = formatGreeting(name, &buf) orelse
+        return engine.throwRangeError("Hello.hello(name): input too long");
+    return engine.newString(out);
+}
+
+fn initPlugin(engine: *zrun.Engine) callconv(.c) c_int {
+    const obj = engine.newObject();
+    engine.setProp(obj, "hello", engine.newFunction("hello", 1, helloFn, null)) catch return 1;
+    engine.defineGlobal("Hello", obj) catch return 1;
+    return 0;
+}
+
+// Exports the C-ABI v1 symbol when building the library; skipped during `zig build test`
+comptime {
+    if (!builtin.is_test) {
+        @export(&initPlugin, .{ .name = "zrun_plugin_hello_init" });
+    }
+}
+
+test "formatGreeting formats plugin greeting" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("Hello from hello, z-run!", formatGreeting("z-run", &buf).?);
+}
+```
+
+| Function / Declaration | Called by / Lives in | What it executes |
+| --- | --- | --- |
+| `extern fn math_add(...) callconv(.c)` | Linker (`lld`) against `libmath_c.a` | Declares an external C-ABI symbol without requiring `-lc` (`extern "c"` in Zig pulls in `libc`; `extern fn` + `callconv(.c)` does not). |
+| `formatGreeting(...)` | `zig build test` / `helloFn` | Pure Zig logic with no engine pointers; unit-testable in milliseconds via `zig build test`. |
+| `args[0].asString()` | `zrun_string_slice` (`libzrun-core.a`) | Reads a JS `Value` argument as a Zig slice `[]const u8` (or `null` if not a string). |
+| `engine.newString()` / `throwTypeError()` | `zrun_new_string` / `zrun_throw_type_error` | Allocates a GC-managed JS `String` or throws a native JS exception (`TypeError` / `RangeError`). |
+| `initPlugin(engine)` | `config.registerPlugins(engine)` | Runs once at app startup: creates the JS object (`newObject`), attaches methods (`newFunction` + `setProp`), and binds the global (`defineGlobal`). |
+| `comptime { if (!builtin.is_test) @export(...) }` | Zig compiler (`comptime`) | In `zig build` exports `zrun_plugin_hello_init`. In `zig build test` skips export so unit tests compile standalone without linking `libzrun-core.a`. |
+
+> [!NOTE] Important: `extern fn` vs `extern "c" fn` in Zig
+> In Zig, writing `extern "c" fn foo()` tells the compiler that `foo` comes from `libc` and forces `-lc`. To link symbols from an external zero-libc static archive like `libmath_c.a`, always write `extern fn foo(...) callconv(.c)` (without `"c"`).
+
+### 7. Local test files (`zrun.toml`, `main.zig`, `src/app.js`) & `.zig-cache/zrun_config.zig`
+
+These files live at the root so you can test the raw plugin inside the real `z-run` engine, and are **never** included in `dist/` archives. At build time, `renderConfigZigFull()` emits `.zig-cache/zrun_config.zig` containing active plugins only.
+
+```zig
+// main.zig (Always excluded from `z-run sdk plugin pack`)
+const zrun = @import("zrun_sdk");
+const config = @import("zrun_config");
+
+pub fn main() !void {
+    const engine = try zrun.Engine.initWithFeatures(config.features); // 1. Initializes the JS engine (z-interpreter) inside libzrun-core.a
+    defer engine.deinit();                                            // 2. Releases the engine and GC on exit
+
+    try config.registerPlugins(engine);                               // 3. Calls every active `zrun_plugin_*_init(engine)` in zrun_config.zig
+    try engine.evalFile(config.script);                               // 4. Runs src/app.js with the plugin global registered
+}
+```
+
+```zig
+// .zig-cache/zrun_config.zig (Generated by `renderConfigZigFull()`; omitted when unused in JS)
+extern fn zrun_plugin_hello_init(engine: *zrun.Engine) callconv(.c) c_int;
+
+pub fn registerPlugins(engine: *zrun.Engine) !void {
+    if (zrun_plugin_hello_init(engine) != 0) return error.PluginInitFailed;
+}
+```
+
+### 8. Two test levels: `zig build test` vs `z-run sdk plugin test`
+
+Both commands test different layers and complement each other:
+
+| Command | Execution chain | Links `libzrun-core.a`? | What it validates |
+| --- | --- | --- | --- |
+| `zig build test` | `b.addTest` → `test "..."` en `plugin.zig` | No (~0.2 s) | Pure Zig logic and direct calls into your wrapped `.a` (`libmath_c.a`). |
+| `z-run sdk plugin test` | `runPluginTest()` → `buildPluginInDir()` → `z-run sdk build --force run` | Yes (full binary) | Builds `lib/<host>/`, links `main.zig` + `libzrun-core.a` + plugin, and runs `src/app.js` in the real JS engine. |
+
+### 9. Multi-target builds & packaging (`plugin build` and `plugin pack`)
+
+`z-run sdk plugin build` reads `lang` from `zrun-plugin.toml` and builds one or all 9 targets (`--target=all`). Then `z-run sdk plugin pack` verifies real `.a`/`.lib` archives exist (except `--source`), strictly excludes `zrun.toml`, `main.zig`, and `src/`, and writes the selected archives plus a unified `dist/SHA256SUMS.txt`:
+
+```bash
+# Inspect the exact `zig build` command without running it
+z-run sdk plugin build --dry-run
+
+# Cross-compile all 9 static targets (Linux musl, macOS, FreeBSD, Windows)
+z-run sdk plugin build --target=all
+
+# Authors pick one, several, or all distribution modes:
+z-run sdk plugin pack                 # Default: --per-target (one tiny .tar.gz per architecture)
+z-run sdk plugin pack --bundle        # Single universal .tar.gz with all targets in lib/
+z-run sdk plugin pack --source        # Source-only (0 bytes of binaries)
+z-run sdk plugin pack --all           # Generates all 3 modes + unified dist/SHA256SUMS.txt
+```
+
+| Mode | File(s) in `dist/` | Exact contents | Best for |
+| --- | --- | --- | --- |
+| `--per-target` (default) | `zrun-plugin-<n>-v<v>-<target>.tar.gz` | `zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig`, `lib/<target>/` | Zero dead weight: consumers download only the target(s) they build. |
+| `--bundle` | `zrun-plugin-<n>-v<v>.tar.gz` | `zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig`, `lib/` | Tiny libraries where a single file is convenient. |
+| `--source` | `zrun-plugin-<n>-v<v>-src.tar.gz` | `zrun-plugin.toml`, `build.zig`, `build.zig.zon`, `plugin.zig` (`0 B`) | 100% source distribution; built on demand on the consumer's machine. |
+| `--all` | All of the above + `SHA256SUMS.txt` | All 3 modes combined | Maximum compatibility for every consumer workflow. |
+
+### 10. Consumer Flow (`add`, `check`, `build`, `remove`) & Tree-Shaking
+
+When an application adds your plugin, `z-run` follows a deterministic 5-step pipeline. If a plugin is listed in `[plugins]` but the JS code never references its `global`, it is **automatically omitted** from the final binary (0 extra bytes, no `extern fn`, no `-lc`).
+
+```bash
+# Install from GitHub Releases (tries per-target -> bundle -> source + SHA256)
+z-run sdk add https://github.com/owner/hello-plugin@v0.1.0
+
+# Or install from a local folder during development
+z-run sdk add ../my-plugin
+
+# Scan src/app.js + imports and inspect active vs skipped plugins
+z-run sdk check
+
+# Build and run (links active plugins only)
+z-run sdk build run
+
+# Remove plugin from [plugins] in zrun.toml
+z-run sdk remove hello
+```
+
+```toml
+# zrun.toml (Inline manual overrides (same convention as [features]))
+[plugins]
+hello = "github:owner/hello-plugin@v0.1.0"         # Auto: linked only if `Hello` or `globalThis.Hello` is referenced in JS/TS
+extra = "path:../my-extra"                 # pin   # Forced active (useful for dynamic access like globalThis["Extra"])
+old   = "path:../my-old"                   # off   # Forced disabled (never linked even if referenced in code)
+```
+
+| Step in `z-run` | Functions executed | What happens |
+| --- | --- | --- |
+| 1. `runAddPlugin()` | `parsePluginSpec()` → `ensureGithubPluginCached()` → `downloadPluginArchiveForTarget()` | Downloads in order `per-target` → `bundle` → `src`, verifies `SHA256SUMS.txt`, extracts into `./plugins/<repo>/` (visible in your project; or `~/.z-run/plugins/` with `-g`), checks `abi == 1`, and writes `[plugins]` in `zrun.toml`. |
+| 2. `resolveThirdPartyPlugins()` | `parseActivationComment()` + `parsePluginManifest()` | Parses each `[plugins]` line, reads `# pin` / `# off` / `auto`, and loads `lang`, `global`, `init`, `lib`, `libc`, and `[native].libs` from `zrun-plugin.toml`. |
+| 3. `evaluateThirdPartyPluginActivation()` | `scanProjectUsageEx()` → `scanJsSourceEx()` | Walks `src/app.js` and all local/remote ESM imports looking for `<Global>` or `globalThis.<Global>` (ignoring comments, strings, and `other.<Global>`). |
+| 4. `renderConfigZigFull()` | Emits `.zig-cache/zrun_config.zig` | Emits `extern fn` and `registerPlugins()` calls only for plugins with `active == true`. |
+| 5. `runBuild()` (`zig build-exe`) | `resolveStaticLibFilename()` + `findNativeLibInDir()` + `-lc` | Fetches missing cross-compile targets on demand for GitHub plugins; links only active `.a`/`.lib` archives and passes `-lc` only if an active plugin has `libc = true`. |
+
+> [!WARNING] Security: never runs third-party build scripts silently
+> If a third-party plugin declares a custom `[build].command` (CMake, Ninja, Rust, shell) and the prebuilt archive is missing (or `--rebuild-plugins` is set), `z-run sdk build` stops, prints the exact command for inspection, and only executes it if you explicitly pass `--allow-build-scripts`.
+
+### 11. `libc` rule (zero-libc vs `musl` vs `glibc`)
+
+`musl` and `glibc` are two different implementations of `libc`. Whether `-lc` is passed depends strictly on whether the plugin is active and its `libc` setting:
+
+| Scenario | `libc` in manifest | Build mode | `z-run` behavior |
+| --- | --- | --- | --- |
+| **Unused** plugin (or `# off`) | `false` / `true` | Any | Skipped completely: neither the `.a` nor `-lc` is linked. |
+| **Active** plugin (pure Zig / freestanding) | `false` | `build-static` / `build-dynamic` | No `-lc` in static mode (**100% zero-libc**). Works in both modes with zero clashes. |
+| **Active** C plugin built with `zig cc -target *-musl` | `true` | `build-static` (`*-musl`) | `z-run` automatically adds `-lc` (statically links `musl` inside the binary). |
+| **Active** C/CMake/Rust plugin built against `glibc` | `true` | `build-dynamic` (`*-gnu`) | Uses the dynamic `-lc` of `build-dynamic` (`libc.so.6`) with zero symbol clashes. |
+
+### 12. Command quick reference
+
+| Command | Role | Description |
+| --- | --- | --- |
+| `z-run sdk plugin-zig init <name> [-f]` | Author | Scaffolds `build.zig`, `build.zig.zon`, `zrun-plugin.toml`, `plugin.zig`, `zrun.toml`, `main.zig`, and `src/app.js`. |
+| `z-run sdk plugin build [--target=all] [--dry-run]` | Author | Reads `lang` from `zrun-plugin.toml` and builds the plugin (and `[native].libs`) into `lib/<target>/`. |
+| `z-run sdk plugin test` | Author | Builds the plugin for the host and runs `main.zig` + `src/app.js` inside the real `z-run` engine. |
+| `z-run sdk plugin pack [--per-target\|--bundle\|--source\|--all]` | Author | Packages into `dist/` with `SHA256SUMS.txt` (always excludes `zrun.toml`, `main.zig`, and `src/`). |
+| `z-run sdk add <path\|github-url>` | Consumer | Installs/caches a local or GitHub Releases plugin and registers it under `[plugins]` in `zrun.toml`. |
+| `z-run sdk remove <name>` | Consumer | Removes a plugin from `[plugins]` in `zrun.toml`. |
+| `z-run sdk check` | Consumer | Scans JS/TS and reports official features plus third-party plugin status (`active` / `skipped`). |
+| `z-run sdk build [--rebuild-plugins] [--allow-build-scripts]` | Consumer | Builds the app linking active plugins only (with optional source rebuild flags). |

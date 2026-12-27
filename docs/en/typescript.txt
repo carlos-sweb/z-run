@@ -1,0 +1,68 @@
+# TypeScript Support (z-ts) (-Dts=true)
+
+> Run .ts, .mts, and .cts files directly with 1:1 line-preserving type stripping and native transforms.
+
+- **Version**: v0.1.60
+- **Section**: `typescript` — Getting Started (`start`)
+- **Keywords**: ts mts cts strip-only enum namespace interface type zod valibot radash
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/typescript.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/typescript
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+Like Bun, Deno, and Node, z-run executes TypeScript directly without running a static type-checker at runtime (use `tsc --noEmit` in your editor or CI). The built-in `z-ts` engine scores 99.54% on the official TypeScript conformance suite (`--ts-strip-only`) and 98.81% in full transform mode.
+
+## What works
+
+| Category | Supported features |
+| --- | --- |
+| Erasable syntax (1:1 lines) | Type annotations on variables, destructuring, parameters (`?`, `...rest`, `this: Ctx`), `catch (e: unknown)`, `interface`, `type`, `declare`, generics `<T extends U = V>`, `as`, `as const`, `satisfies`, `<Type>expr`, non-null `!`, `abstract`, `implements`, `override`, `accessor`, and overload signatures. |
+| Transforms (enabled by default) | `enum` (numeric with constant expressions `1 << 2`, auto-increment, reverse mapping, string enums, `export enum`, `const enum`), constructor parameter properties (`constructor(public x: number)` respecting `super()`), `namespace` (simple, `export`, `A.B`, declaration merging), and automatic elision of type-only import bindings. |
+| TS module resolution | Extensionless imports (`'./lib'` → `.ts`/`.mts`/`.js`/`.mjs`), directory index resolution (`'./pkg'` → `/index.ts`), and TS ESM fallback (`'./lib.js'` → `'./lib.ts'`). |
+| Real-world libraries verified | Tested directly from `.ts` source with zero pre-transpilation: Zod v4, Valibot, Radash, Neverthrow, and Superstruct. |
+
+```ts
+interface Config {
+  host: string;
+  port: number;
+}
+
+enum Perm {
+  Read = 1 << 0,
+  Write = 1 << 1,
+  RW = Read | Write,
+}
+
+class Server {
+  constructor(public readonly cfg: Config, private retries = 3) {}
+  label(): string {
+    return `${this.cfg.host}:${this.cfg.port} (perm=${Perm[Perm.RW]})`;
+  }
+}
+
+console.log(new Server({ host: "127.0.0.1", port: 8080 }).label());
+```
+
+## Strict mode (--ts-strip-only) & scope limits
+
+```bash
+# Standard execution (supports enum, namespace & parameter properties)
+z-run app.ts
+
+# Strict Node-compatible mode (rejects non-erasable syntax with file:line:col)
+z-run --ts-strip-only app.ts
+```
+
+> [!WARNING] What is deliberately NOT supported
+> No static type-checking at runtime; `tsconfig.json` (`paths`, `baseUrl`) is ignored; no `node_modules` resolution; no legacy `experimentalDecorators` (standard ES2025 Stage 3 decorators are supported natively); no legacy CommonJS TS (`import x = require(...)` / `export =`); and `const enum` emits as a local enum object without cross-file inlining.
+
+---
+
+## Navigation
+
+- Previous: [ES Modules & Imports](https://carlos-sweb.github.io/z-run/docs/en/modules.txt)
+- Next: [Global os (Files, Args & Process)](https://carlos-sweb.github.io/z-run/docs/en/os.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

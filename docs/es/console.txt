@@ -1,0 +1,59 @@
+# Console Expresivo y Colores ANSI (18 métodos)
+
+> Salida con colores ANSI automáticos en TTY, tablas Unicode, protección contra ciclos, printf y cronómetros.
+
+- **Versión**: v0.1.60
+- **Sección**: `console` — Runtime y E/S (`runtime`)
+- **Palabras clave**: log warn error dir table assert time timeEnd timeLog count group clear trace ansi no_color force_color
+- **Índice LLM (ES)**: https://carlos-sweb.github.io/z-run/llms-es.txt
+- **Documentación completa (ES)**: https://carlos-sweb.github.io/z-run/llms-es-full.txt
+- **Versión en inglés**: https://carlos-sweb.github.io/z-run/docs/en/console.txt
+- **URL Web (SPA)**: https://carlos-sweb.github.io/z-run/#!/es/docs/console
+- **Repositorio**: https://github.com/carlos-sweb/z-run
+
+---
+
+En terminal interactiva (TTY), `console` activa automáticamente una paleta de colores ANSI: amarillo para números/booleans/BigInt, verde para strings citados y Symbols, gris dim para `undefined`, negrita para `null`, cyan para funciones, magenta para `Date`/`Temporal` y rojo para `RegExp`/`Error`. En pipes o redirecciones emite texto plano automáticamente. Respeta las variables de entorno estándar `NO_COLOR` y `FORCE_COLOR`.
+
+| Método | Destino | Comportamiento |
+| --- | --- | --- |
+| log / info / debug | stdout | Formateo expresivo + especificadores `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%j`, `%%`. |
+| warn / error | stderr | Mismo formateo expresivo dirigido a stderr con detección TTY independiente. |
+| dir(obj, opts?) | stdout | Inspección configurable con `{ depth: number \| null, colors: boolean }`. |
+| table(data, cols?) | stdout | Tabla con bordes Unicode (`┌─┬─┐`), alineación respetando ANSI y filtro opcional de columnas. |
+| assert(cond, ...args) | stderr | Si `cond` es falsy, imprime `Assertion failed: ...` en stderr. |
+| time / timeLog / timeEnd | stdout | Cronómetros monotónicos de alta resolución (`µs`, `ms`, `s`) por etiqueta. |
+| count / countReset | stdout | Contadores persistentes por etiqueta (`default: 1`, `req: 2`). |
+| group / groupCollapsed / groupEnd | stdout | Acumula sangría de 2 espacios por nivel en todas las salidas posteriores. |
+| clear() | stdout | Limpia la terminal (`\x1b[2J\x1b[H`) solo cuando stdout es TTY. |
+| trace(...args) | stderr | Imprime prefijo `Trace:` seguido de los argumentos formateados. |
+
+```js
+// Objetos multi-línea, tipos ricos y referencias circulares seguras
+const a = { ok: true, count: 42n };
+a.self = a;
+console.log(a);
+console.log(new Map([["k", 1]]), new Set(["a", "b"]), new Uint8Array([1, 2, 255]));
+
+// Tabla Unicode compacta + filtro de columnas
+console.table([
+  { lang: "Zig", speed: 100, mem: "manual" },
+  { lang: "JS",  speed: 85,  mem: "gc" },
+], ["lang", "speed"]);
+
+// Cronómetros, contadores y grupos
+console.time("job");
+console.group("step 1");
+console.count("item");
+console.log("user=%s age=%d json=%j", "John", 30, { role: "dev" });
+console.groupEnd();
+console.timeEnd("job");
+```
+
+---
+
+## Navegación
+
+- Anterior: [Global os (Archivos, Args y Proceso)](https://carlos-sweb.github.io/z-run/docs/es/os.txt)
+- Siguiente: [Binarios Standalone y Feature Flags](https://carlos-sweb.github.io/z-run/docs/es/compile.txt)
+- Índice completo: [llms-es.txt](https://carlos-sweb.github.io/z-run/llms-es.txt)

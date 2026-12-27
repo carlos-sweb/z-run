@@ -1,0 +1,236 @@
+# DOM Engine (HTML5 + CSS 2026) (HTML5 + CSS 2026)
+
+> Pure-Zig WHATWG DOM Engine (z-html + z-css + z-dom) with isolated Sandbox and 0 C dependencies.
+
+- **Version**: v0.1.60
+- **Section**: `dom` — Native Libraries (`stdlib`)
+- **Keywords**: dom html5 css querySelector getComputedStyle umbrellajs cash zepto events sandbox exec eval z-dom z-html z-css
+- **LLM Index (EN)**: https://carlos-sweb.github.io/z-run/llms.txt
+- **Full Documentation (EN)**: https://carlos-sweb.github.io/z-run/llms-full.txt
+- **Spanish Version**: https://carlos-sweb.github.io/z-run/docs/es/dom.txt
+- **Web URL (SPA)**: https://carlos-sweb.github.io/z-run/#!/en/docs/dom
+- **Repository**: https://github.com/carlos-sweb/z-run
+
+---
+
+The optional `dom` plugin exposes a high-performance native WHATWG DOM + CSSOM engine (`z-dom` v1.0.0) composed from three independent zero-libc pure-Zig libraries: `z-html` v0.1.2 (HTML5 parser with 100% `html5lib-tests` conformance, 6,921/6,921), `z-css` v1.0.1 (CSS Snapshot 2026 parser, selector matcher, and cascade engine), and `z-dom` v1.0.0 (DOM tree, events, `MutationObserver`, `ShadowRoot`, `Range`, and `getComputedStyle`).
+
+> [!NOTE] Auto-enabled with z-run sdk check
+> In SDK projects, `dom = false` by default to keep minimal binaries small. When your code uses `DOM`, `DOMParser`, `document`, or `getComputedStyle`, `z-run sdk check build run` flips `dom = true` (and `regex = true`) automatically, linking `libzdom_plugin` + `libzdom` + `libzhtml` + `libzcss`.
+
+## Choosing a Mode: parse vs mount vs createSandbox
+
+`z-dom` provides three entry points depending on how much isolation you need between host application JavaScript and HTML/DOM scripts:
+
+| Mode | Isolation | Best for |
+| --- | --- | --- |
+| DOM.parse(html) | No globals (returns `Document` only) | Fast parsing, CSS queries, and serialization without touching `globalThis`. |
+| DOM.mount(html) | Shares host engine (`globalThis.document`) | Trusted first-party scripts that want direct `document` and `window` globals. |
+| DOM.createSandbox(html, opts) | Separate `ZRunEngine` (`zrun_create_ex(0)`), no `os`/`fetch`/`Crypto` | Untrusted HTML, SSR templates, embedded `<script>` tags, and third-party DOM libraries (UmbrellaJS, Cash-DOM, Zepto). |
+
+## Basic Usage: DOM.mount(), Computed Styles & Events
+
+`DOM.mount(html)` sets global `document` and `window`, ready for standard scripts or real DOM manipulation libraries like **UmbrellaJS**, **Cash-DOM**, and **Zepto**.
+
+```javascript
+// Mount HTML5 with embedded <style>
+DOM.mount(`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: #ff6347; }
+  #app .card.active { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <section id="app"><div class="card">Inicial</div></section>
+</body></html>`);
+
+// Selectors, classList & DOM mutation
+const card = document.querySelector("#app .card");
+card.classList.add("active");
+card.setAttribute("data-ready", "true");
+card.innerHTML = '<p class="msg">Hola desde z-dom</p>';
+
+// Real computed styles (var() + calc() + inheritance)
+const cs = getComputedStyle(card);
+console.log("color:", cs.color, "width:", cs.width); // rgb(255, 99, 71) 124px
+
+// WHATWG events (capture -> target -> bubble)
+document.getElementById("app").addEventListener("click", (e) => {
+  console.log("bubble en #app, target:", e.target.tagName);
+});
+card.dispatchEvent(new CustomEvent("click", { bubbles: true, detail: { ok: true } }));
+```
+
+## Secure Isolation with DOM.createSandbox()
+
+`DOM.createSandbox(html, opts)` spawns a completely separate `ZRunEngine` (`zrun_create_ex(0)`) for page JavaScript: it has zero access to `os.*`, `fetch`, `Crypto`, `YAML`, `TOML`, or the host `Object.prototype`. All values cross a strict JSON membrane.
+
+> [!TIP] Key Difference: sb.exec() vs sb.eval()
+> Use **`sb.exec(code)`** to run top-level scripts with no return value (injecting libraries like `umbrella.js`, declaring globals/functions, or running multi-statement DOM mutations). Use **`sb.eval(expr)`** to evaluate an **expression** and return its JSON-cloned value back to the host.
+
+| Option / Method | Description |
+| --- | --- |
+| opts.url | Sets `location.href` inside the sandbox (e.g. `"https://example.com/page"`). |
+| opts.css | Injects an additional CSS stylesheet (`document.addStylesheet`). |
+| opts.globals | Plain JSON-cloned object injected into sandbox `globalThis` (zero shared references with host). |
+| opts.runScripts | Boolean (`false` by default). When `true`, executes embedded `<script>` tags inside the isolated engine. |
+| sb.exec(code) | Executes top-level JS code inside the sandbox (ideal for loading DOM libraries or mutation scripts). Does not serialize a return value. |
+| sb.eval(expr) | Evaluates a JS expression inside the sandbox and returns its JSON-cloned result to the host. Propagates exceptions as `Error`. |
+| sb.setGlobal(name, value) | Injects or updates `globalThis[name]` inside the sandbox with a JSON-cloned value. |
+| sb.html() | Serializes and returns the current HTML5 document (`document.toString()`). |
+| sb.getComputedStyle(sel, prop) | Queries the computed CSS property (`getComputedStyle`) for a selector inside the sandbox and returns it as a string. |
+| sb.destroy() | Immediately frees the sandbox `ZRunEngine` and DOM tree (also auto-freed by finalizer). Subsequent calls throw. |
+
+## Recipe 1: Injecting DOM Libraries (UmbrellaJS, Cash-DOM, Zepto) with sb.exec()
+
+The **host** reads the library source from disk (`os.readFile`) or network (`fetch`) as plain text and injects it into the sandbox via `sb.exec(src)`. The library registers `u` or `$` **only inside the sandbox** and never sees `os` or `fetch`:
+
+```javascript
+// 1. Host reads library from disk (sandbox never sees os.*)
+const umbrellaSrc = os.readFile("umbrella.js");
+// Alternative from CDN using the fetch plugin:
+// const umbrellaSrc = await (await fetch("https://cdn.jsdelivr.net/npm/umbrellajs@3.3.3/umbrella.min.js")).text();
+
+const sb = DOM.createSandbox(`<!DOCTYPE html>
+<html><head><style>
+  :root { --accent: rgb(255, 99, 71); }
+  #hero { color: var(--accent); width: calc(100px + 24px); }
+</style></head>
+<body>
+  <div id="hero"><span id="msg">Inicial</span><button id="btn">Go</button></div>
+</body></html>`);
+
+// 2. Inject UmbrellaJS into the isolated engine (same flow for cash.js or zepto.js)
+sb.exec(umbrellaSrc);
+
+// 3. Mutate the DOM and dispatch events inside the sandbox
+sb.exec(`
+  var clicks = 0;
+  u("#hero").addClass("active").attr("data-lib", "umbrella");
+  u("#msg").text("Hola UmbrellaJS");
+  u("#btn").on("click", function () { clicks++; });
+  u("#btn").trigger("click");
+  globalThis.__out = { msg: u("#msg").text(), clicks: clicks, hasOs: typeof os };
+`);
+
+// 4. Extract only JSON data and computed styles back to the host
+const res = sb.eval("globalThis.__out");
+console.log(res); // { msg: "Hola UmbrellaJS", clicks: 1, hasOs: "undefined" }
+console.log(sb.getComputedStyle("#hero", "color"), sb.getComputedStyle("#hero", "width"));
+console.log("host u:", typeof u); // "undefined"
+sb.destroy();
+```
+
+## Recipe 2: SSR with Data Injection (opts.globals + sb.setGlobal + sb.html)
+
+Pass JSON-cloned data safely from the host, render DOM nodes inside the sandbox, and retrieve the final HTML with `sb.html()`:
+
+```javascript
+const sb = DOM.createSandbox(`<!DOCTYPE html>
+<html><body><h1 id="title"></h1><ul id="list"></ul></body></html>`, {
+  globals: { PAGE_TITLE: "Catálogo z-run" },
+});
+
+// Inject JSON-cloned data array into the sandbox
+sb.setGlobal("ITEMS", [
+  { name: "z-html", speed: "108 MB/s" },
+  { name: "z-css", speed: "96 MB/s" },
+  { name: "z-dom", speed: "WPT OK" },
+]);
+
+// Render DOM nodes inside the sandbox
+sb.exec(`
+  document.getElementById("title").textContent = PAGE_TITLE;
+  const ul = document.getElementById("list");
+  for (const item of ITEMS) {
+    const li = document.createElement("li");
+    li.textContent = item.name + " — " + item.speed;
+    ul.appendChild(li);
+  }
+`);
+
+const renderedHtml = sb.html();
+console.log(renderedHtml);
+sb.destroy();
+```
+
+## Recipe 3: Safe Scraping Combining fetch() + DOM.createSandbox()
+
+Fetch a remote page from the host with `fetch()` and parse it with `runScripts: false` to extract structured data without running any remote scripts:
+
+```javascript
+async function scrapeLinks(url) {
+  const res = await fetch(url);
+  const html = await res.text();
+
+  // runScripts: false guarantees no remote <script> is executed
+  const sb = DOM.createSandbox(html, { url, runScripts: false });
+  const links = sb.eval(`
+    document.querySelectorAll("a[href]").map((a) => ({
+      text: a.textContent.trim(),
+      href: a.getAttribute("href"),
+    }))
+  `);
+  sb.destroy();
+  return links;
+}
+
+scrapeLinks("https://carlos-sweb.github.io/z-run/").then((links) => {
+  console.log("Links:", links.length);
+});
+```
+
+## Recipe 4: Security, runScripts & Prototype Pollution Guard
+
+Even with `runScripts: true` on untrusted HTML, the isolated engine blocks `os`/`fetch`, prevents host `Object.prototype` pollution, and cleanly contains thrown errors:
+
+```javascript
+const untrustedHtml = `<!DOCTYPE html>
+<html><body>
+  <p id="status">init</p>
+  <script>
+    Object.prototype.hacked = "pwned";
+    document.getElementById("status").textContent =
+      "os=" + (typeof os) + ",fetch=" + (typeof fetch);
+  </script>
+</body></html>`;
+
+const sb = DOM.createSandbox(untrustedHtml, { runScripts: true });
+
+console.log("sandbox status:", sb.eval('document.getElementById("status").textContent'));
+// -> "os=undefined,fetch=undefined"
+console.log("host polluted?:", ({}).hacked); // undefined
+console.log("host os ok?:", typeof os);      // "object"
+
+// Sandbox exceptions are caught cleanly in the host
+try {
+  sb.eval('(function(){ throw new Error("boom"); })()');
+} catch (err) {
+  console.log("capturado en host:", err.message);
+}
+sb.destroy();
+```
+
+## Full API Reference
+
+| API | Description |
+| --- | --- |
+| DOM.parse(html) / DOM.mount(html) | Parses a full HTML5 document. `mount()` also assigns `globalThis.document` and `globalThis.window`. |
+| DOM.createSandbox(html, opts) | Spawns an isolated DOM + JS sandbox in its own `ZRunEngine` with zero access to `os`/`fetch`/`Crypto`. Exposes `exec()`, `eval()`, `setGlobal()`, `html()`, `getComputedStyle()`, and `destroy()`. |
+| querySelector / querySelectorAll / matches / closest | Selectors 4 engine (`:nth-child`, `:has`, `:is`, `:not`, combinators) with 0 allocations over `zhtml_get_dom_vtable()`. |
+| createElement / DocumentFragment / insertAdjacentHTML / normalize | Full in-memory HTML5 tree mutation (`appendChild`, `insertBefore`, `remove`, `cloneNode`, `innerHTML` via fragment parser). |
+| getComputedStyle(el) / el.style (CSSStyleDeclaration) | Full CSS Cascade 5 (`<style>`, `addStylesheet`, inline `style="..."`, `:root` `--*` inheritance, `calc()`, `@media`, `@layer`). |
+| EventTarget / window.load / DOMContentLoaded / AbortController | WHATWG §2.9 propagation (`capture → target → bubble → window`), `once`, `passive`, `AbortController`/`AbortSignal`, `DOMContentLoaded`, and `window.load`. |
+| MutationObserver / ShadowRoot (<slot>) / Range | `MutationObserver` (`childList`/`attributes`/`subtree`/`attributeFilter`), `attachShadow` + `<slot>` + `composed: true` retargeting, and full `Range` API. |
+| UmbrellaJS / Cash-DOM / Zepto | Verified 3/3 unmodified with UmbrellaJS, Cash-DOM, and Zepto both on the host and inside `DOM.createSandbox()`. |
+
+## Full Documentation in the Original Repositories
+
+The engine is composed of three decoupled repositories: **[z-dom](https://github.com/carlos-sweb/z-dom)**, **[z-html](https://github.com/carlos-sweb/z-html)**, and **[z-css](https://github.com/carlos-sweb/z-css)**.
+
+---
+
+## Navigation
+
+- Previous: [Cross-Platform Shell (z-shell)](https://carlos-sweb.github.io/z-run/docs/en/shell.txt)
+- Next: [Web Scraping Guide](https://carlos-sweb.github.io/z-run/docs/en/scraping.txt)
+- Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)
