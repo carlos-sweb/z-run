@@ -26,8 +26,16 @@
         const saved = localStorage.getItem("zrun-lang");
         if (saved === "es" || saved === "en") return saved;
       } catch (_) {}
-      const nav = (navigator.language || "es").toLowerCase();
-      return nav.startsWith("es") ? "es" : "en";
+      const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language || navigator.userLanguage || ""];
+      for (const raw of list) {
+        const code = String(raw || "").trim().toLowerCase();
+        if (!code) continue;
+        if (code === "es" || code.startsWith("es-") || code.startsWith("es_")) return "es";
+        if (code === "en" || code.startsWith("en-") || code.startsWith("en_")) return "en";
+      }
+      return "en";
     },
     current() {
       const p = m.route.param("lang");
