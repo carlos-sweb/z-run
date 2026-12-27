@@ -2881,14 +2881,14 @@ old   = "path:../my-old"                   # off   # {{c_ov_off}}`,
   }
 
   function load(lang) {
-    const code = lang === "en" ? "en" : "es";
+    const code = String(lang || "en").toLowerCase();
     if (cache[code]) return Promise.resolve(cache[code]);
     if (inflight[code]) return inflight[code];
 
-    const other = code === "es" ? "en" : "es";
+    const fallback = code === "en" ? "es" : "en";
     inflight[code] = fetchDict(code)
       .then((dict) => {
-        const bundle = compileBundle(dict, rawDicts[other]);
+        const bundle = compileBundle(dict, rawDicts[fallback]);
         cache[code] = bundle;
         window.ZRUN_DOCS = window.ZRUN_DOCS || {};
         window.ZRUN_DOCS[code] = bundle;
@@ -2896,9 +2896,9 @@ old   = "path:../my-old"                   # off   # {{c_ov_off}}`,
       })
       .catch((err) => {
         delete inflight[code];
-        // Fallback to the other language if primary JSON fails
-        if (!rawDicts[other]) {
-          return fetchDict(other).then((fb) => {
+        // Fallback to English (or Spanish if English failed) when datadoc-{code}.json is absent
+        if (code !== fallback) {
+          return fetchDict(fallback).then((fb) => {
             const bundle = compileBundle(fb, null);
             cache[code] = bundle;
             window.ZRUN_DOCS = window.ZRUN_DOCS || {};
@@ -2918,7 +2918,8 @@ old   = "path:../my-old"                   # off   # {{c_ov_off}}`,
     compileBundle,
     load,
     get(lang) {
-      return cache[lang === "en" ? "en" : "es"] || null;
+      const code = String(lang || "en").toLowerCase();
+      return cache[code] || cache.en || null;
     },
   };
 })();

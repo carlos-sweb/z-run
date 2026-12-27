@@ -1,0 +1,360 @@
+{
+  "pageTitle": "z-run — Runtime nativo de JavaScript e TypeScript escrito em Zig",
+  "nav": {
+    "home": "Início",
+    "install": "Instalar",
+    "docs": "Docs",
+    "compile": "Compilar",
+    "releases": "Binários"
+  },
+  "theme": {
+    "toLight": "Claro",
+    "toDark": "Escuro",
+    "toLightTitle": "Mudar para modo claro",
+    "toDarkTitle": "Mudar para modo escuro"
+  },
+  "copy": {
+    "idle": "Copiar",
+    "done": "Copiado",
+    "aria": "Copiar comando"
+  },
+  "footer": {
+    "tagline": "· Escrito em Zig 0.17 · Licença MIT",
+    "docs": "Documentação"
+  },
+  "hero": {
+    "h1Pre": "Execute ",
+    "h1Mid": " e ",
+    "h1Post": " em um único binário nativo.",
+    "sub": "z-run é um runtime minimalista escrito do zero em Zig 0.17. Zero dependências externas, com DOM Engine (HTML5 + CSS 2026), Fetch (HTTP/TLS), Crypto, YAML, TOML, KDL, Markdown, XML, QR (SVG/PNG), Temporal e compilação para binários standalone ou microsserviços dinâmicos de ~184 KB.",
+    "ctaDocs": "Ler documentação",
+    "ctaBinaries": "Baixar binários (9 targets)"
+  },
+  "installTabs": [
+    {
+      "id": "bash",
+      "label": "Linux / macOS / BSD",
+      "cmd": "curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash",
+      "note": "Detecta automaticamente seu OS e arquitetura, verifica SHA256 e instala em ~/.z-run/bin/z-run."
+    },
+    {
+      "id": "zig",
+      "label": "A partir do código (Zig 0.17)",
+      "cmd": "git clone https://github.com/carlos-sweb/z-run && cd z-run && zig build install -Doptimize=ReleaseFast",
+      "note": "Compilação nativa com Zig 0.17.0. As dependências são baixadas de releases fixadas com hashes verificados."
+    },
+    {
+      "id": "js-only",
+      "label": "Binário apenas JS",
+      "cmd": "zig build install -Doptimize=ReleaseFast -Dts=false -Dcrypto=false -Dyaml=false -Dtoml=false",
+      "note": "Desative módulos em tempo de compilação: o linker remove tudo automaticamente."
+    }
+  ],
+  "metrics": [
+    {
+      "value": "100.00%",
+      "label": "Test262 executados",
+      "detail": "45,639 / 45,639 PASS · 0 FAIL · 92/92 áreas"
+    },
+    {
+      "value": "99.54%",
+      "label": "Conformidade TS",
+      "detail": "Suíte oficial TypeScript (modo --ts-strip-only)"
+    },
+    {
+      "value": "0",
+      "label": "Dependências de runtime",
+      "detail": "Binário nativo estático único compilado com Zig 0.17"
+    },
+    {
+      "value": "9",
+      "label": "Targets cross-compilados",
+      "detail": "Linux musl (x64/ARM64/RISC-V), macOS, FreeBSD e Windows"
+    }
+  ],
+  "home": {
+    "batteriesTitle": "Tudo o que é essencial em um binário.",
+    "batteriesSub": "Construído sobre o ecossistema modular z-* em Zig: motor ECMAScript completo, utilitários do sistema e bibliotecas nativas prontas para uso sem `npm install`.",
+    "quickTitle": "Pronto em 10 segundos",
+    "quickSub": "Instale o binário pré-compilado para sua arquitetura, execute scripts JS/TS diretamente ou compile seu próprio CLI standalone.",
+    "quickLink": "Ver guia completo de instalação →"
+  },
+  "demos": [
+    {
+      "id": "console",
+      "label": "Console",
+      "cmd": "z-run -e 'console.log({ user: \"John\", tags: [\"zig\", \"js\"], ok: true }); console.table([{ lang: \"Zig\", fast: true }, { lang: \"JS\", fast: true }])'",
+      "lines": [
+        "{",
+        "  user: <span class=\"t-green\">\"John\"</span>,",
+        "  tags: [<span class=\"t-green\">\"zig\"</span>, <span class=\"t-green\">\"js\"</span>],",
+        "  ok: <span class=\"t-yellow\">true</span>,",
+        "}",
+        "┌───┬──────┬──────┐",
+        "│   │ <span class=\"t-bold\">lang</span> │ <span class=\"t-bold\">fast</span> │",
+        "├───┼──────┼──────┤",
+        "│ <span class=\"t-yellow\">0</span> │ Zig  │ <span class=\"t-yellow\">true</span> │",
+        "│ <span class=\"t-yellow\">1</span> │ JS   │ <span class=\"t-yellow\">true</span> │",
+        "└───┴──────┴──────┘"
+      ]
+    },
+    {
+      "id": "ts",
+      "label": "TypeScript",
+      "cmd": "z-run app.ts",
+      "code": [
+        "<span class=\"t-cyan\">interface</span> User { name: <span class=\"t-yellow\">string</span>; role: <span class=\"t-green\">\"admin\"</span> | <span class=\"t-green\">\"dev\"</span> }",
+        "<span class=\"t-cyan\">enum</span> Status { Ready = <span class=\"t-yellow\">1</span>, Running }",
+        "<span class=\"t-cyan\">const</span> u: User = { name: <span class=\"t-green\">\"John\"</span>, role: <span class=\"t-green\">\"admin\"</span> };",
+        "console.log(u.name, Status[Status.Running]);"
+      ],
+      "lines": [
+        "John Running",
+        "<span class=\"t-dim\"># Executa .ts/.mts/.cts diretamente sem tsc nem node_modules</span>",
+        "<span class=\"t-dim\"># Verificado com Zod, Valibot, Radash, Neverthrow e Superstruct</span>"
+      ]
+    },
+    {
+      "id": "crypto",
+      "label": "Crypto & UUID",
+      "cmd": "z-run -e 'console.log({ id: Crypto.uuid.v7(), sha: Crypto.hash.sha256(\"z-run\").slice(0, 16) })'",
+      "lines": [
+        "{",
+        "  id: <span class=\"t-green\">\"0195f1b4-3c8a-7d2e-9f01-a4c6e8b02d1f\"</span>,",
+        "  sha: <span class=\"t-green\">\"3bcac954788baadd\"</span>,",
+        "}",
+        "<span class=\"t-dim\"># Inclui UUID v4/v7, SHA-256/512, BLAKE3, HMAC, AEAD, TOTP e JWS</span>"
+      ]
+    },
+    {
+      "id": "compile",
+      "label": "z-run compile",
+      "cmd": "z-run compile app.ts -o ./my-cli && ./my-cli --hello",
+      "lines": [
+        "<span class=\"t-green\">✓</span> Empacotado ./my-cli (binário standalone auto-extraível)",
+        "Olá de um binário nativo sem instalações",
+        "<span class=\"t-dim\"># Distribua um único executável com seu script JS ou TS embutido</span>"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "YAML / TOML",
+      "cmd": "z-run -e 'console.log(TOML.parse(\"port = 8080\\nname = \\\"api\\\"\"))'",
+      "lines": [
+        "{",
+        "  port: <span class=\"t-yellow\">8080</span>,",
+        "  name: <span class=\"t-green\">\"api\"</span>,",
+        "}",
+        "<span class=\"t-dim\"># YAML.parse/stringify e TOML.parse/stringify nativos em Zig</span>"
+      ]
+    }
+  ],
+  "features": [
+    {
+      "badge": "ECMAScript 2025",
+      "title": "100% Test262, sem atalhos",
+      "desc": "Bytecode VM + tree-walker aprovando 45,639 / 45,639 testes executados: ES Modules, Top-Level await, import attributes, Temporal (4,611/4,611), RegExp /v, Proxy, Stage 3 Decorators, TCO e Atomics."
+    },
+    {
+      "badge": "z-ts integrado",
+      "title": "TypeScript direto, zero build",
+      "desc": "Execute arquivos .ts, .mts e .cts diretamente com type-stripping mais enum, namespace e parameter properties. Suporta modo estrito --ts-strip-only (99.54% de conformidade oficial)."
+    },
+    {
+      "badge": "Baterias em Zig",
+      "title": "Crypto, Formatos, Voca & Args",
+      "desc": "Globais nativos sem instalar pacotes: Crypto (UUID v4/v7, SHA, BLAKE3, HMAC, AEAD, TOTP, JWS), YAML, TOML, KDL, Markdown, XML, Voca e ParseArgs."
+    },
+    {
+      "badge": "Executável único",
+      "title": "Compile scripts em binários",
+      "desc": "Execute `z-run compile app.ts -o app` para gerar um executável nativo standalone pronto para copiar para qualquer servidor sem instalar runtime."
+    },
+    {
+      "badge": "Modularidade real",
+      "title": "Remova o que não precisa",
+      "desc": "Flags de compilação `-Dts=false`, `-Dcrypto=false`, `-Dyaml=false`, `-Dtoml=false`, `-Dvoca=false`, `-Dargs=false` removem o código não usado direto do linker."
+    },
+    {
+      "badge": "DX no terminal",
+      "title": "Console colorido expressivo",
+      "desc": "Paleta ANSI automática em TTY (respeita NO_COLOR/FORCE_COLOR), objetos multilinha, console.table em Unicode, Map/Set/TypedArray, printf (%s/%d/%o/%j), time, count e group."
+    }
+  ],
+  "installPage": {
+    "eyebrow": "INSTALAÇÃO",
+    "title": "Instale o z-run na sua máquina",
+    "sub": "Binários nativos pré-compilados em cross-compile com Zig 0.17 para Linux (musl estático e GNU .so), macOS, FreeBSD e Windows.",
+    "s1Title": "1. Instalador rápido (recomendado)",
+    "s1Desc": "Detecta automaticamente seu OS e arquitetura, baixa o tarball oficial do GitHub Releases, verifica SHA256 e adiciona `~/.z-run/bin` ao seu PATH.",
+    "s1Ver": "Instalar uma versão específica:",
+    "s2Title": "2. Verifique sua instalação",
+    "s3Title": "3. Compilar do código-fonte (Zig 0.17.0)",
+    "s3Desc": "Se preferir compilar localmente ou personalizar quais módulos serão incluídos:",
+    "s3JsOnly": "Compilar sem TypeScript (binário apenas JavaScript):",
+    "s4Title": "Desinstalar"
+  },
+  "docsPage": {
+    "eyebrow": "DOCUMENTAÇÃO",
+    "title": "Início rápido e referência",
+    "sub": "Tudo o que você precisa para escrever scripts JavaScript ou TypeScript com z-run.",
+    "cliTitle": "Opções de linha de comando",
+    "colFlag": "Comando / Flag",
+    "colDesc": "Descrição",
+    "apisTitle": "APIs integradas",
+    "cliFlags": [
+      {
+        "flag": "z-run <script.js|ts> [args...]",
+        "desc": "Executa um arquivo de script (detecta automaticamente ES Module, Classic Script e TypeScript)."
+      },
+      {
+        "flag": "-e, --eval <code>",
+        "desc": "Avalia uma string de código diretamente."
+      },
+      {
+        "flag": "-p, --print",
+        "desc": "Com -e, imprime o valor resultante com formatação colorida."
+      },
+      {
+        "flag": "--ts",
+        "desc": "Força modo TypeScript para -e, --preload, REPL ou scripts sem extensão."
+      },
+      {
+        "flag": "--ts-strip-only",
+        "desc": "Modo estrito compatível com Node: rejeita enum, namespace e parameter properties."
+      },
+      {
+        "flag": "--module / --script",
+        "desc": "Força o modo ES Module ou Classic Script."
+      },
+      {
+        "flag": "--preload <file>",
+        "desc": "Avalia um script de preload antes do alvo principal."
+      },
+      {
+        "flag": "--engine=bytecode|ast|tree",
+        "desc": "Seleciona o motor de execução (bytecode por padrão)."
+      },
+      {
+        "flag": "--disasm",
+        "desc": "Imprime o disassembly do bytecode antes da execução."
+      },
+      {
+        "flag": "z-run compile <file> -o <out>",
+        "desc": "Empacota um script .js ou .ts em um executável nativo standalone."
+      },
+      {
+        "flag": "-v, --version / -h, --help",
+        "desc": "Exibe a versão instalada ou a ajuda do CLI."
+      }
+    ],
+    "apis": [
+      {
+        "title": "Global os (arquivos, argumentos e saída)",
+        "code": "const raw = os.readFile(\"config.toml\");\nos.writeFile(\"out.txt\", \"done\\n\");\nconsole.log(os.args); // argumentos após o caminho do script\nos.exit(0);"
+      },
+      {
+        "title": "Crypto & UUID (Zig nativo)",
+        "code": "Crypto.uuid.v4();                  // UUID aleatório\nCrypto.uuid.v7();                  // UUID ordenado por tempo\nCrypto.hash.sha256(\"hello\");       // SHA-256 hex (também sha512, blake3)\nCrypto.hmac.sha256(\"key\", \"msg\");\nCrypto.totp.generate(\"JBSWY3DPEHPK3PXP\");\nCrypto.jws.sign({ sub: \"1\" }, \"secret\");"
+      },
+      {
+        "title": "YAML, TOML, Voca & ParseArgs",
+        "code": "const cfg = TOML.parse(os.readFile(\"app.toml\"));\nconst yml = YAML.stringify({ env: \"prod\", replicas: 3 });\nconst slug = Voca.slugify(\"Olá Mundo do z-run!\");\nconst cli = ParseArgs.simple(os.args, [{ short: \"p\", long: \"port\", kind: \"value\" }]);"
+      },
+      {
+        "title": "Console expressivo (cores automáticas em TTY)",
+        "code": "console.log({ user: \"John\", active: true, score: 99 });\nconsole.table([{ id: 1, name: \"Ana\" }, { id: 2, name: \"Luis\" }]);\nconsole.time(\"load\");\nconsole.count(\"req\");\nconsole.timeEnd(\"load\");\nconsole.group(\"details\"); console.log(\"nested\"); console.groupEnd();"
+      },
+      {
+        "title": "Escopo TypeScript (z-ts)",
+        "code": "// Suportados: tipos, interfaces, generics, as/satisfies, type imports,\n// enum (numérico, string e reverse mapping), namespace e parameter properties.\n// Execução direta:\n//   z-run app.ts\n// Modo estrito compatível com Node (apenas sintaxe removível):\n//   z-run --ts-strip-only app.ts"
+      }
+    ]
+  },
+  "compilePage": {
+    "eyebrow": "EXECUTÁVEIS STANDALONE",
+    "title": "Compile seu script para um binário",
+    "sub": "Empacote um arquivo .js ou .ts junto com o motor em um único executável nativo com zero dependências externas.",
+    "m1Title": "Modo 1: z-run compile (instantâneo)",
+    "m1Desc": "Produz um binário auto-extraível anexando seu script (pré-removidos os tipos se TypeScript) ao executável z-run. Não requer Zig instalado.",
+    "m2Title": "Modo 2: Embed em tempo de build (Zig)",
+    "m2Desc": "Usa `@embedFile` para construir um binário mínimo otimizado para qualquer arquitetura suportada pelo Zig.",
+    "flagsTitle": "Feature flags modulares de compilação",
+    "flagsDesc": "Cada flag remove tanto a API visível em JS quanto sua dependência Zig do grafo de build:",
+    "flags": [
+      {
+        "opt": "-Dts=false",
+        "effect": "Remove z-ts (binário apenas JavaScript)."
+      },
+      {
+        "opt": "-Dregex=false",
+        "effect": "Substitui z-regex por um stub de ~2 KB, economizando ~1.6 MB."
+      },
+      {
+        "opt": "-Dtemporal=false",
+        "effect": "Substitui TC39 Temporal por um stub de ~2 KB, economizando ~1.8 MB."
+      },
+      {
+        "opt": "-Dcrypto=false",
+        "effect": "Remove o global Crypto e as deps z-crypto/z-uuid."
+      },
+      {
+        "opt": "-Dcrypto-<submod>=false",
+        "effect": "Sub-flags granulares: uuid, random, hash, hmac, aead, password, base32, totp, jws."
+      },
+      {
+        "opt": "-Dyaml=false",
+        "effect": "Remove o global YAML."
+      },
+      {
+        "opt": "-Dtoml=false",
+        "effect": "Remove o global TOML."
+      },
+      {
+        "opt": "-Dvoca=false",
+        "effect": "Remove o global Voca."
+      },
+      {
+        "opt": "-Dargs=false",
+        "effect": "Remove o global ParseArgs e os.argsParser."
+      },
+      {
+        "opt": "qr = true (zrun.toml)",
+        "effect": "Plugin opcional do SDK: ativa Qr (SVG/ASCII/PNG) via libzqr."
+      },
+      {
+        "opt": "fetch = true (zrun.toml)",
+        "effect": "Plugin opcional do SDK: ativa fetch() e Headers (HTTP/TLS 1.3) via libzfetch."
+      },
+      {
+        "opt": "dom = true (zrun.toml)",
+        "effect": "Plugin opcional do SDK: ativa DOM (WHATWG HTML5 + CSSOM + sandbox) via libzdom."
+      }
+    ]
+  },
+  "releasesPage": {
+    "eyebrowPrefix": "BINÁRIOS OFICIAIS",
+    "title": "Download direto por arquitetura",
+    "sub": "Todos os binários CLI e pacotes SDK pré-compilados (libzrun.a + zrun_sdk.zig + zrun.h) são cross-compilados localmente com Zig 0.17 em ReleaseFast e publicados com checksums SHA256 verificáveis.",
+    "allFilter": "Todos",
+    "colTarget": "Target Zig",
+    "colOs": "OS",
+    "colArch": "Arquitetura",
+    "colNotes": "Notas",
+    "colDownload": "Download (CLI / SDK)",
+    "verifyTitle": "Verificação manual de integridade",
+    "targetNotes": {
+      "x86_64-linux-musl": "Desktops e servidores Intel/AMD · 2.6 MB (estático)",
+      "aarch64-linux-musl": "AWS Graviton, Raspberry Pi 4/5, ARM64 · 2.4 MB (estático)",
+      "riscv64-linux-musl": "Placas e servidores RISC-V 64 · 2.6 MB (estático)",
+      "aarch64-macos": "Apple Silicon M1 / M2 / M3 / M4 · 2.4 MB",
+      "x86_64-macos": "Mac Intel 64-bit · 2.5 MB",
+      "x86_64-freebsd": "Servidores FreeBSD 64-bit · 3.0 MB",
+      "aarch64-freebsd": "FreeBSD ARM64 · 2.9 MB",
+      "x86_64-windows-gnu": "Windows 10/11 64-bit (z-run.exe) · 3.3 MB",
+      "aarch64-windows-gnu": "Windows ARM64 (z-run.exe) · 3.2 MB"
+    },
+    "pluginsTitle": "Bibliotecas e plugins pré-compilados (C-ABI v1)",
+    "pluginsSub": "9 targets estáticos (.a/.lib incl. Windows x64/ARM64) + 3 Linux GNU dinâmicos (.so) publicados em 1 arquivo unificado por repo."
+  }
+}

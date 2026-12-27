@@ -14,6 +14,13 @@
       "native": "Español",
       "dir": "ltr",
       "flag": "FlagEs"
+    },
+    {
+      "code": "pt",
+      "label": "PT",
+      "native": "Português",
+      "dir": "ltr",
+      "flag": "FlagBr"
     }
   ]
 }
