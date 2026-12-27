@@ -208,6 +208,98 @@ if (!YAML.validate(rawYaml) || !TOML.validate(rawToml) || !KDL.validate(rawKdl) 
 }
 ```
 
+## Conversión entre formatos: data.yaml a data.xml (SDK)
+
+`XML` es un plugin modular del SDK (`xml = true` en `zrun.toml`) y `XML.format(str, opts?)` (alias `XML.stringify`) formatea y valida un **string XML**, no un objeto JS. Para convertir `data.yaml` → `data.xml` en un binario standalone, parsea con `YAML.parse`, serializa de forma segura a texto XML 1.0 (escapando `& < > " '` y sanitizando nombres de etiqueta inválidos), y luego formatea y valida con `XML.format` / `XML.validate`. `z-run sdk check` activa `yaml = true` y `xml = true` automáticamente.
+
+```bash
+# Crear un proyecto mínimo del SDK (zrun.toml, main.zig, src/app.js)
+z-run sdk init yaml2xml
+cd yaml2xml
+# Detectar yaml/xml en zrun.toml, compilar binario estático (~5.6 MB) y ejecutar
+z-run sdk check build run -- data.yaml data.xml
+```
+
+```js
+// src/app.js — Convierte data.yaml -> data.xml (compilado con z-run sdk)
+const inputPath = os.args[0] || "data.yaml";
+const outputPath = os.args[1] || "data.xml";
+
+function escapeXmlText(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeXmlAttr(str) {
+  return escapeXmlText(str)
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function sanitizeTagName(raw) {
+  const name = String(raw);
+  const valid = /^[A-Za-z_][A-Za-z0-9._-]*$/;
+  if (valid.test(name) && !/^xml/i.test(name)) {
+    return { tag: name, attr: "" };
+  }
+  const safe = name
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/^([^A-Za-z_])/, "_$1");
+  const tag = /^xml/i.test(safe) ? `_${safe}` : safe;
+  return { tag, attr: ` key="${escapeXmlAttr(name)}"` };
+}
+
+function valueToXml(value, rawTag = "root") {
+  const { tag, attr } = sanitizeTagName(rawTag);
+
+  if (value === null || value === undefined) {
+    return `<${tag}${attr}/>`;
+  }
+  if (Array.isArray(value)) {
+    const items = value.map((item) => valueToXml(item, "item")).join("");
+    return `<${tag}${attr}>${items}</${tag}>`;
+  }
+  if (typeof value === "object") {
+    const children = Object.keys(value)
+      .map((k) => valueToXml(value[k], k))
+      .join("");
+    return `<${tag}${attr}>${children}</${tag}>`;
+  }
+  return `<${tag}${attr}>${escapeXmlText(value)}</${tag}>`;
+}
+
+try {
+  const rawYaml = os.readFile(inputPath);
+  if (!YAML.validate(rawYaml)) {
+    // Re-parsear para lanzar SyntaxError estructurado con code/line/column
+    YAML.parse(rawYaml);
+  }
+
+  const data = YAML.parse(rawYaml);
+  const rawXml = valueToXml(data, "root");
+  const xml = XML.format(rawXml, { indent: 2, declaration: true });
+
+  if (!XML.validate(xml)) {
+    throw new Error("Generated XML failed W3C XML 1.0 validation");
+  }
+
+  // Verificación round-trip con z-xml
+  const ast = XML.parse(xml);
+  os.writeFile(outputPath, xml);
+  console.log(`OK: ${inputPath} -> ${outputPath} (root: <${ast.name}>)`);
+} catch (err) {
+  const loc = err.line ? ` at ${err.line}:${err.column}` : "";
+  const code = err.code ? ` [${err.code}]` : "";
+  console.error(`${err.name}${code}${loc}: ${err.message}`);
+  throw err;
+}
+```
+
+> [!TIP] Errores estructurados sin perder stderr
+> En el bloque `catch (err)`, relanza `err` tras `console.error(...)` en lugar de llamar `os.exit(1)` de inmediato, para que el runtime vacíe (flush) el mensaje de diagnóstico y aun así termine con código de salida `1` (ej. `SyntaxError [TAB_INDENTATION] at 2:1`).
+
 ---
 
 ## Navegación

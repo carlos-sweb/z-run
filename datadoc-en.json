@@ -319,7 +319,16 @@
       "c_err_parse": "Catch structured errors in YAML and TOML (SyntaxError + line/col/offset)",
       "c_err_stringify": "Catch serialization errors (TypeError / RangeError + err.code)",
       "c_err_plugins": "Catch structured errors in XML, KDL, and Markdown",
-      "c_err_validate": "Fast exception-free validation across YAML, TOML, KDL, and XML"
+      "c_err_validate": "Fast exception-free validation across YAML, TOML, KDL, and XML",
+      "h_convert": "Converting between formats: data.yaml to data.xml (SDK)",
+      "p_convert": "`XML` is a modular SDK plugin (`xml = true` in `zrun.toml`), and `XML.format(str, opts?)` (alias `XML.stringify`) formats and validates an **XML string**, not a JS object. To convert `data.yaml` → `data.xml` into a standalone binary, parse with `YAML.parse`, serialize safely to XML 1.0 text (escaping `& < > \" '` and sanitizing invalid tag names), then format and validate with `XML.format` / `XML.validate`. `z-run sdk check` automatically enables `yaml = true` and `xml = true`.",
+      "c_conv_init": "Scaffold a minimal SDK project (zrun.toml, main.zig, src/app.js)",
+      "c_conv_run": "Auto-enable yaml/xml in zrun.toml, compile static binary (~5.6 MB), and run",
+      "c_conv_js_title": "src/app.js — Convert data.yaml -> data.xml (compiled with z-run sdk)",
+      "c_conv_reparse": "Re-parse to throw structured SyntaxError with code/line/column",
+      "c_conv_roundtrip": "Round-trip verification with z-xml",
+      "t_conv_title": "Structured errors without losing stderr",
+      "t_conv_text": "In the `catch (err)` block, rethrow `err` after `console.error(...)` instead of calling `os.exit(1)` immediately, so the runtime flushes the diagnostic message and still exits with status code `1` (e.g., `SyntaxError [TAB_INDENTATION] at 2:1`)."
     },
     "parseargs": {
       "title": "ParseArgs (4-Tier CLI Parser)",
