@@ -21,8 +21,8 @@
 
   // --- Async Language Registry & Loader (manifest-driven: ./locales.json + ./i18n/{lang}.json) ---
   const FALLBACK_LOCALES = [
-    { code: "en", label: "EN", native: "English", dir: "ltr" },
-    { code: "es", label: "ES", native: "Español", dir: "ltr" },
+    { code: "en", label: "EN", native: "English", dir: "ltr", flag: "FlagUs" },
+    { code: "es", label: "ES", native: "Español", dir: "ltr", flag: "FlagEs" },
   ];
   const i18nCache = {};
   const i18nInflight = {};

@@ -5,6 +5,129 @@
   const D = window.ZRUN_DATA;
   const { Theme, Lang, Icon } = window.ZRUN;
 
+  // Lazy per-flag ESM loader using circle-flags-mithril/flags/{Flag}.js
+  window.ZRUN_FLAGS = window.ZRUN_FLAGS || {};
+  const flagInflight = {};
+
+  function ensureFlag(flagName) {
+    if (!flagName || window.ZRUN_FLAGS[flagName] || flagInflight[flagName]) return;
+    flagInflight[flagName] = import(`circle-flags-mithril/flags/${flagName}.js`)
+      .then((mod) => {
+        if (mod && mod.default) {
+          window.ZRUN_FLAGS[flagName] = mod.default;
+          if (window.m && window.m.redraw) window.m.redraw();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        delete flagInflight[flagName];
+      });
+  }
+
+  function FlagBadge(flagName, size) {
+    if (flagName) ensureFlag(flagName);
+    const Comp = flagName && window.ZRUN_FLAGS[flagName];
+    if (Comp) {
+      return m(Comp, { size: size || 16, class: "rounded-full shrink-0 block" });
+    }
+    return m("span", {
+      class: "inline-block rounded-full bg-[#262A36] shrink-0",
+      style: `width:${size || 16}px;height:${size || 16}px`,
+      "aria-hidden": "true",
+    });
+  }
+
+  const LangDropdown = {
+    oninit(vnode) {
+      vnode.state.open = false;
+      vnode.state.onDocClick = (e) => {
+        if (vnode.state.open && vnode.dom && !vnode.dom.contains(e.target)) {
+          vnode.state.open = false;
+          m.redraw();
+        }
+      };
+      vnode.state.onKeyDown = (e) => {
+        if (vnode.state.open && e.key === "Escape") {
+          vnode.state.open = false;
+          m.redraw();
+        }
+      };
+    },
+    oncreate(vnode) {
+      document.addEventListener("click", vnode.state.onDocClick);
+      document.addEventListener("keydown", vnode.state.onKeyDown);
+    },
+    onremove(vnode) {
+      document.removeEventListener("click", vnode.state.onDocClick);
+      document.removeEventListener("keydown", vnode.state.onKeyDown);
+    },
+    view(vnode) {
+      const lang = Lang.current();
+      const locales = Lang.list();
+      const active = Lang.getMeta(lang) || locales[0] || { code: lang, label: lang.toUpperCase(), native: lang, flag: null };
+
+      return m("div", { class: "relative" }, [
+        m(
+          "button",
+          {
+            type: "button",
+            onclick: () => {
+              vnode.state.open = !vnode.state.open;
+            },
+            "aria-haspopup": "listbox",
+            "aria-expanded": vnode.state.open ? "true" : "false",
+            "aria-label": `${active.native}`,
+            class:
+              "theme-elevated theme-ink inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1B1E27] border border-[#262A36] hover:border-[#F5A623]/50 font-mono text-xs text-[#F4F5F7] transition-colors cursor-pointer",
+          },
+          [
+            FlagBadge(active.flag, 16),
+            m("span", active.label),
+            Icon("ChevronDown", { size: 13, class: "text-[#949BA8] transition-transform " + (vnode.state.open ? "rotate-180" : "") }, "▾"),
+          ]
+        ),
+        vnode.state.open
+          ? m(
+              "div",
+              {
+                role: "listbox",
+                "aria-label": "Language",
+                class:
+                  "theme-elevated absolute right-0 mt-1.5 min-w-[160px] max-h-72 overflow-y-auto rounded-xl bg-[#13151B] border border-[#262A36] shadow-xl py-1 z-50",
+              },
+              locales.map((loc) => {
+                const isActive = loc.code === lang;
+                return m(
+                  "button",
+                  {
+                    type: "button",
+                    role: "option",
+                    "aria-selected": isActive ? "true" : "false",
+                    onclick: () => {
+                      vnode.state.open = false;
+                      Lang.switchTo(loc.code);
+                    },
+                    class:
+                      "w-full flex items-center justify-between gap-2.5 px-3 py-2 text-left text-xs transition-colors cursor-pointer " +
+                      (isActive
+                        ? "bg-[#F5A623]/15 text-[#F5A623] font-semibold"
+                        : "text-[#D1D5DB] hover:bg-[#1B1E27] hover:text-[#F4F5F7]"),
+                  },
+                  [
+                    m("span", { class: "inline-flex items-center gap-2 min-w-0" }, [
+                      FlagBadge(loc.flag, 16),
+                      m("span", { class: "truncate" }, loc.native),
+                    ]),
+                    isActive ? Icon("Check", { size: 13, class: "text-[#F5A623] shrink-0" }, "✓") : null,
+                  ]
+                );
+              })
+            )
+          : null,
+      ]);
+    },
+  };
+
   const Navbar = {
     oninit(vnode) {
       vnode.state.menuOpen = false;
@@ -53,39 +176,7 @@
           ),
           // Right controls: Lang switch + Theme toggle + GitHub
           m("div", { class: "flex items-center gap-1.5 sm:gap-2" }, [
-            (function () {
-              const locales = Lang.list();
-              if (locales.length <= 3) {
-                return m(
-                  "div",
-                  { class: "theme-elevated inline-flex items-center rounded-lg bg-[#1B1E27] border border-[#262A36] p-0.5 font-mono text-xs" },
-                  locales.map((loc) =>
-                    m(
-                      "button",
-                      {
-                        type: "button",
-                        onclick: () => Lang.switchTo(loc.code),
-                        "aria-label": loc.native,
-                        class:
-                          "px-2 py-1 rounded-md transition-colors cursor-pointer " +
-                          (lang === loc.code ? "bg-[#F5A623] text-[#0B0C10] font-semibold" : "text-[#949BA8] hover:text-[#F4F5F7]"),
-                      },
-                      loc.label
-                    )
-                  )
-                );
-              }
-              return m(
-                "select",
-                {
-                  "aria-label": "Language",
-                  value: lang,
-                  onchange: (e) => Lang.switchTo(e.target.value),
-                  class: "theme-elevated rounded-lg bg-[#1B1E27] border border-[#262A36] px-2 py-1.5 font-mono text-xs text-[#F4F5F7] cursor-pointer",
-                },
-                locales.map((loc) => m("option", { value: loc.code }, loc.native))
-              );
-            })(),
+            m(LangDropdown),
             m(
               "button",
               {

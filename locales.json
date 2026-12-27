@@ -5,13 +5,15 @@
       "code": "en",
       "label": "EN",
       "native": "English",
-      "dir": "ltr"
+      "dir": "ltr",
+      "flag": "FlagUs"
     },
     {
       "code": "es",
       "label": "ES",
       "native": "Español",
-      "dir": "ltr"
+      "dir": "ltr",
+      "flag": "FlagEs"
     }
   ]
 }
