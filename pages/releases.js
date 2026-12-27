@@ -119,10 +119,8 @@
           ]),
           m("div", { class: "card-surface rounded-2xl p-6 space-y-4" }, [
             m("div", [
-              m("h2", { class: "font-display text-lg font-bold" }, Lang.current() === "es" ? "Librerías y plugins precompilados (C-ABI v1)" : "Precompiled Libraries & Plugins (C-ABI v1)"),
-              m("p", { class: "text-xs text-[#949BA8] mt-1" }, Lang.current() === "es"
-                ? "9 targets estáticos (.a/.lib incl. Windows x64/ARM64) + 3 Linux GNU dinámicos (.so) publicados en 1 archivo unificado por repo."
-                : "9 static targets (.a/.lib incl. Windows x64/ARM64) + 3 Linux GNU dynamic targets (.so) published as 1 unified archive per repo."),
+              m("h2", { class: "font-display text-lg font-bold" }, t.releasesPage.pluginsTitle),
+              m("p", { class: "text-xs text-[#949BA8] mt-1" }, t.releasesPage.pluginsSub),
             ]),
             m("div", { class: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" },
               [

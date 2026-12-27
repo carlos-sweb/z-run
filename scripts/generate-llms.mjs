@@ -43,6 +43,20 @@ function loadSources() {
     throw new Error("Failed to load ZRUN_DATA / ZRUN_DOCS_LOADER from data.js and docs.js");
   }
 
+  // Load locales manifest and per-language UI JSONs (fallback to data.i18n if present)
+  const localesPath = path.join(ROOT, "locales.json");
+  const localesJson = fs.existsSync(localesPath)
+    ? JSON.parse(fs.readFileSync(localesPath, "utf8"))
+    : { default: "en", locales: [{ code: "en" }, { code: "es" }] };
+
+  data.i18n = data.i18n || {};
+  for (const loc of localesJson.locales || []) {
+    const i18nPath = path.join(ROOT, "i18n", `${loc.code}.json`);
+    if (fs.existsSync(i18nPath)) {
+      data.i18n[loc.code] = JSON.parse(fs.readFileSync(i18nPath, "utf8"));
+    }
+  }
+
   const dictEn = JSON.parse(fs.readFileSync(path.join(ROOT, "datadoc-en.json"), "utf8"));
   const dictEs = JSON.parse(fs.readFileSync(path.join(ROOT, "datadoc-es.json"), "utf8"));
 

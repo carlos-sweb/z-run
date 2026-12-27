@@ -93,7 +93,7 @@
     view(vnode) {
       const { Layout } = window.ZRUN.components;
       const lang = Lang.current();
-      const docs = (window.ZRUN_DOCS && (window.ZRUN_DOCS[lang] || window.ZRUN_DOCS.es || window.ZRUN_DOCS.en)) || null;
+      const docs = (window.ZRUN_DOCS && (window.ZRUN_DOCS[lang] || window.ZRUN_DOCS[Lang.defaultCode] || window.ZRUN_DOCS.en)) || null;
       if (!docs) {
         return Layout(
           m("div", { class: "max-w-6xl mx-auto px-4 sm:px-6 py-16 text-sm font-mono text-[#949BA8]" }, "Loading...")
@@ -244,11 +244,14 @@
     },
   };
 
-  // RouteResolver: loads only ./datadoc-{lang}.json on demand (cached in memory)
+  // RouteResolver: loads only ./i18n/{lang}.json + ./datadoc-{lang}.json on demand (cached in memory)
   const DocsRoute = {
     onmatch(args) {
-      const lang = args.lang === "en" || args.lang === "es" ? args.lang : Lang.detectDefault();
-      return window.ZRUN_DOCS_LOADER.load(lang).then(() => DocsPage);
+      const lang = Lang.isSupported(args.lang) ? args.lang : Lang.detectDefault();
+      return Promise.all([
+        Lang.load(lang),
+        window.ZRUN_DOCS_LOADER.load(lang),
+      ]).then(() => DocsPage);
     },
   };
 

@@ -19,32 +19,117 @@
     },
   };
 
-  // --- Language Helpers (URL-driven: #!/es/... and #!/en/...) ---
+  // --- Async Language Registry & Loader (manifest-driven: ./locales.json + ./i18n/{lang}.json) ---
+  const FALLBACK_LOCALES = [
+    { code: "en", label: "EN", native: "English", dir: "ltr" },
+    { code: "es", label: "ES", native: "Español", dir: "ltr" },
+  ];
+  const i18nCache = {};
+  const i18nInflight = {};
+  let manifestPromise = null;
+
   const Lang = {
+    defaultCode: "en",
+    manifest: FALLBACK_LOCALES.slice(),
+    list() {
+      return Lang.manifest;
+    },
+    getMeta(code) {
+      const c = String(code || "").toLowerCase();
+      return Lang.manifest.find((l) => l.code === c) || null;
+    },
+    isSupported(code) {
+      return Boolean(Lang.getMeta(code));
+    },
+    loadManifest() {
+      if (manifestPromise) return manifestPromise;
+      const ver = D.assetRev || D.version || "1";
+      manifestPromise = fetch(`./locales.json?v=${encodeURIComponent(ver)}`)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status} loading locales.json`);
+          return res.json();
+        })
+        .then((json) => {
+          if (json && Array.isArray(json.locales) && json.locales.length > 0) {
+            Lang.manifest = json.locales;
+            Lang.defaultCode = Lang.isSupported(json.default) ? json.default : json.locales[0].code;
+          }
+          return Lang.manifest;
+        })
+        .catch(() => Lang.manifest);
+      return manifestPromise;
+    },
     detectDefault() {
       try {
         const saved = localStorage.getItem("zrun-lang");
-        if (saved === "es" || saved === "en") return saved;
+        if (saved && Lang.isSupported(saved)) return saved;
       } catch (_) {}
-      const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      const prefs = Array.isArray(navigator.languages) && navigator.languages.length > 0
         ? navigator.languages
         : [navigator.language || navigator.userLanguage || ""];
-      for (const raw of list) {
-        const code = String(raw || "").trim().toLowerCase();
+      for (const raw of prefs) {
+        const code = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
         if (!code) continue;
-        if (code === "es" || code.startsWith("es-") || code.startsWith("es_")) return "es";
-        if (code === "en" || code.startsWith("en-") || code.startsWith("en_")) return "en";
+        if (Lang.isSupported(code)) return code;
+        const base = code.split("-")[0];
+        if (base && Lang.isSupported(base)) return base;
       }
-      return "en";
+      return Lang.defaultCode;
+    },
+    applyDocument(code) {
+      const meta = Lang.getMeta(code) || Lang.getMeta(Lang.defaultCode);
+      document.documentElement.lang = (meta && meta.code) || Lang.defaultCode;
+      document.documentElement.dir = (meta && meta.dir) || "ltr";
+    },
+    load(code) {
+      const target = Lang.isSupported(code) ? String(code).toLowerCase() : Lang.defaultCode;
+      if (i18nCache[target]) {
+        Lang.applyDocument(target);
+        return Promise.resolve(i18nCache[target]);
+      }
+      if (i18nInflight[target]) return i18nInflight[target];
+
+      const ver = D.assetRev || D.version || "1";
+      const url = `./i18n/${encodeURIComponent(target)}.json?v=${encodeURIComponent(ver)}`;
+      i18nInflight[target] = fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+          return res.json();
+        })
+        .then((dict) => {
+          i18nCache[target] = dict;
+          D.i18n = D.i18n || {};
+          D.i18n[target] = dict;
+          delete i18nInflight[target];
+          Lang.applyDocument(target);
+          return dict;
+        })
+        .catch((err) => {
+          delete i18nInflight[target];
+          if (target !== Lang.defaultCode) {
+            return Lang.load(Lang.defaultCode);
+          }
+          throw err;
+        });
+      return i18nInflight[target];
+    },
+    init() {
+      return Lang.loadManifest().then(() => {
+        const hash = String(window.location.hash || "").replace(/^#!/, "");
+        const mSeg = hash.match(/^\/([a-zA-Z0-9_-]+)(?=\/|$)/);
+        const initial = mSeg && Lang.isSupported(mSeg[1]) ? mSeg[1].toLowerCase() : Lang.detectDefault();
+        return Lang.load(initial).then(() => initial);
+      });
     },
     current() {
-      const p = m.route.param("lang");
-      const lang = p === "en" || p === "es" ? p : Lang.detectDefault();
-      document.documentElement.lang = lang;
+      const p = m.route && m.route.param ? m.route.param("lang") : null;
+      const lang = p && Lang.isSupported(p) ? p.toLowerCase() : Lang.detectDefault();
+      Lang.applyDocument(lang);
       return lang;
     },
     t() {
-      return D.i18n[Lang.current()];
+      const cur = Lang.current();
+      return i18nCache[cur] || i18nCache[Lang.defaultCode] || (D.i18n && (D.i18n[cur] || D.i18n[Lang.defaultCode]));
     },
     path(subpath) {
       const lang = Lang.current();
@@ -52,12 +137,12 @@
       return `/${lang}${subpath.startsWith("/") ? subpath : "/" + subpath}`;
     },
     switchTo(nextLang) {
-      if (nextLang !== "es" && nextLang !== "en") return;
+      if (!Lang.isSupported(nextLang)) return;
       try {
         localStorage.setItem("zrun-lang", nextLang);
       } catch (_) {}
       const cur = m.route.get() || "/";
-      const rest = cur.replace(/^\/(es|en)(?=\/|$)/, "");
+      const rest = cur.replace(/^\/[a-zA-Z0-9_-]+(?=\/|$)/, "");
       m.route.set(`/${nextLang}${rest}`);
     },
   };
@@ -129,7 +214,8 @@
   }
   const SEO = {
     update(title, description) {
-      const t = title || D.i18n[Lang.current()].pageTitle;
+      const dict = Lang.t();
+      const t = title || (dict && dict.pageTitle) || "z-run";
       const d = description || "";
       const key = `${t}||${d}`;
       if (key === lastSeoKey) return;

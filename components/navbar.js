@@ -53,32 +53,39 @@
           ),
           // Right controls: Lang switch + Theme toggle + GitHub
           m("div", { class: "flex items-center gap-1.5 sm:gap-2" }, [
-            m("div", { class: "theme-elevated inline-flex items-center rounded-lg bg-[#1B1E27] border border-[#262A36] p-0.5 font-mono text-xs" }, [
-              m(
-                "button",
+            (function () {
+              const locales = Lang.list();
+              if (locales.length <= 3) {
+                return m(
+                  "div",
+                  { class: "theme-elevated inline-flex items-center rounded-lg bg-[#1B1E27] border border-[#262A36] p-0.5 font-mono text-xs" },
+                  locales.map((loc) =>
+                    m(
+                      "button",
+                      {
+                        type: "button",
+                        onclick: () => Lang.switchTo(loc.code),
+                        "aria-label": loc.native,
+                        class:
+                          "px-2 py-1 rounded-md transition-colors cursor-pointer " +
+                          (lang === loc.code ? "bg-[#F5A623] text-[#0B0C10] font-semibold" : "text-[#949BA8] hover:text-[#F4F5F7]"),
+                      },
+                      loc.label
+                    )
+                  )
+                );
+              }
+              return m(
+                "select",
                 {
-                  type: "button",
-                  onclick: () => Lang.switchTo("es"),
-                  "aria-label": "Español",
-                  class:
-                    "px-2 py-1 rounded-md transition-colors cursor-pointer " +
-                    (lang === "es" ? "bg-[#F5A623] text-[#0B0C10] font-semibold" : "text-[#949BA8] hover:text-[#F4F5F7]"),
+                  "aria-label": "Language",
+                  value: lang,
+                  onchange: (e) => Lang.switchTo(e.target.value),
+                  class: "theme-elevated rounded-lg bg-[#1B1E27] border border-[#262A36] px-2 py-1.5 font-mono text-xs text-[#F4F5F7] cursor-pointer",
                 },
-                "ES"
-              ),
-              m(
-                "button",
-                {
-                  type: "button",
-                  onclick: () => Lang.switchTo("en"),
-                  "aria-label": "English",
-                  class:
-                    "px-2 py-1 rounded-md transition-colors cursor-pointer " +
-                    (lang === "en" ? "bg-[#F5A623] text-[#0B0C10] font-semibold" : "text-[#949BA8] hover:text-[#F4F5F7]"),
-                },
-                "EN"
-              ),
-            ]),
+                locales.map((loc) => m("option", { value: loc.code }, loc.native))
+              );
+            })(),
             m(
               "button",
               {
