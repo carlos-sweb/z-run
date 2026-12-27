@@ -737,7 +737,7 @@ z-run sdk check build run -- data.yaml data.toml`,
     {
       id: "parseargs",
       group: "stdlib",
-      badge: "-Dargs=true",
+      badge: "args = true",
       blocks: [
         { type: "prose", text: "{{p1}}" },
         {
@@ -745,9 +745,9 @@ z-run sdk check build run -- data.yaml data.toml`,
           headers: ["{{t1_h0}}", "{{t1_h1}}", "{{t1_h2}}"],
           rows: [
             ["Tier 1 — Simple", "ParseArgs.simple(argv, specs)", "{{t1_r0}}"],
-            ["Tier 2 — Builder", "new ParseArgs(banner?).flag(...).option(...).parse(argv)", "{{t1_r1}}"],
+            ["Tier 2 — Builder", "new ParseArgs(banner?).banner(...).flag(...).option(...).stopAtPositional(...).parse(argv)", "{{t1_r1}}"],
             ["Tier 3 — Schema", "ParseArgs.parse(argv, schema) / ParseArgs.usage(schema)", "{{t1_r2}}"],
-            ["Tier 4 — Commands", "ParseArgs.run(argv, tree) / resolve / commandUsage", "{{t1_r3}}"],
+            ["Tier 4 — Commands", "ParseArgs.run(argv, tree) / resolve(argv, tree) / commandUsage(tree, path?)", "{{t1_r3}}"],
           ],
         },
         { type: "heading", text: "{{h_t1}}" },
@@ -755,71 +755,159 @@ z-run sdk check build run -- data.yaml data.toml`,
         {
           type: "code",
           lang: "js",
-          code: `const tokens = ParseArgs.simple(
-  ["-vo", "out.txt", "--", "-not-a-flag"],
-  [
-    { short: "v", long: "verbose" },
-    { short: "o", long: "output", kind: "value" },
-  ]
-);
-// [
-//   { type: "flag", short: "v", long: "verbose" },
-//   { type: "option", short: "o", long: "output", value: "out.txt" },
-//   { type: "positional", value: "-not-a-flag" }
-// ]`,
+          code: `// copy-cli.js — {{c_t1_title}}
+const tokens = ParseArgs.simple(os.args, [
+  { short: "v", long: "verbose" },
+  { short: "o", long: "output", kind: "value" },
+]);
+
+let verbose = false;
+let output = null;
+const files = [];
+
+for (const tok of tokens) {
+  switch (tok.type) {
+    case "flag":
+      if (tok.long === "verbose") verbose = true;
+      break;
+    case "option":
+      if (tok.long === "output") output = tok.value;
+      break;
+    case "positional":
+      files.push(tok.value);
+      break;
+    case "unknownOption":
+    case "missingValue":
+    case "unexpectedValue":
+      console.error(\`Parse issue (\${tok.type}):\`, JSON.stringify(tok));
+      throw new Error(\`Invalid CLI token: \${tok.type}\`);
+  }
+}
+
+console.log(JSON.stringify({ verbose, output, files }));`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# {{c_t1_run1}}
+z-run copy-cli.js -- -vo out.txt -- -archivo.txt
+# {"verbose":true,"output":"out.txt","files":["-archivo.txt"]}
+
+# {{c_t1_run2}}
+z-run copy-cli.js -- -o
+# Parse issue (missingValue): {"type":"missingValue","short":"o","long":"output"}`,
         },
         { type: "heading", text: "{{h_t2}}" },
         { type: "prose", text: "{{p_t2}}" },
         {
           type: "code",
           lang: "js",
-          code: `const cli = new ParseArgs("Usage: deploy [options] <target>")
+          code: `// deploy.js — {{c_t2_title}}
+const cli = new ParseArgs()
+  .banner("Usage: deploy [options] <target>")
   .flag("dryRun", { short: "n", help: "Preview without executing" })
   .flag("force",  { short: "f", help: "Skip confirmation prompt" })
   .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .stopAtPositional(false)
   .requires("force", "env")
   .conflicts("dryRun", "force");
 
-const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
-// parsed.flags       -> { dryRun: false, force: true }
-// parsed.options     -> { env: "staging" }
-// parsed.positionals -> ["web-01"]
-console.log(cli.usage());`,
+try {
+  const parsed = cli.parse(os.args);
+  if (parsed.positionals.length === 0) {
+    console.log(cli.usage());
+    throw new Error("Missing <target> positional");
+  }
+  console.log(JSON.stringify({
+    flags: parsed.flags,
+    options: parsed.options,
+    positionals: parsed.positionals,
+  }));
+} catch (e) {
+  if (e.code) {
+    console.error(\`Error [\${e.code}]: \${e.message}\`);
+    console.error(cli.usage());
+  }
+  throw e;
+}`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `z-run deploy.js -- -e staging -f web-01
+# {"flags":{"dryRun":false,"force":true},"options":{"env":"staging"},"positionals":["web-01"]}
+
+z-run deploy.js -- -e staging -n -f web-01
+# Error [CONFLICTING_OPTIONS]: Option 'dryRun' conflicts with 'force'
+
+z-run deploy.js -- -f web-01
+# Error [MISSING_REQUIREMENT]: Option 'force' requires 'env'`,
         },
         { type: "heading", text: "{{h_t3}}" },
         { type: "prose", text: "{{p_t3}}" },
         {
           type: "code",
           lang: "js",
-          code: `const schema = {
+          code: `// build.js — {{c_t3_title}}
+const schema = {
   banner: "Usage: build [options] <entry> [files...]",
   flags: {
-    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
-    minify: { type: "boolean", default: true, help: "Minify output" },
-    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
-    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+    port:    { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    timeout: { type: "number", default: 30.0, help: "Timeout in seconds" },
+    minify:  { type: "boolean", default: true, help: "Minify output (--no-minify)" },
+    watch:   { type: "bool", short: "w", default: false, help: "Watch mode" },
+    format:  { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define:  { type: "string", short: "D", multiple: true, valueName: "K=V" },
   },
   positionals: [
     { name: "entry", type: "string", required: true, help: "Entry file" },
     { name: "files", type: "string", rest: true, help: "Extra input files" },
   ],
+  conflicts: [["watch", "minify"]],
 };
 
-const { values, positionals, rest } = ParseArgs.parse(
-  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
-  schema
-);
-// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
-// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
-// rest        -> ["a.js", "b.js"]`,
+try {
+  const { values, positionals, rest, rawPositionals } = ParseArgs.parse(os.args, schema);
+  console.log(JSON.stringify({ values, positionals, rest, rawPositionals }));
+} catch (e) {
+  if (e.code) {
+    console.error(\`Error [\${e.code}]: \${e.message}\`);
+    console.error(ParseArgs.usage(schema));
+  }
+  throw e;
+}`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `z-run build.js -- -p 3000 --no-minify -D A=1 -D B=2 main.js a.js b.js
+# {"values":{"port":3000,"timeout":30,"minify":false,"watch":false,"format":"esm","define":["A=1","B=2"]},"positionals":{"entry":"main.js","files":["a.js","b.js"]},"rest":["a.js","b.js"],"rawPositionals":["main.js","a.js","b.js"]}
+
+z-run build.js -- --format=xml main.js
+# Error [INVALID_VALUE]: Invalid value 'xml' for 'format'`,
         },
         { type: "heading", text: "{{h_t4}}" },
         { type: "prose", text: "{{p_t4}}" },
         {
+          type: "table",
+          headers: ["{{tctx_h0}}", "{{tctx_h1}}", "{{tctx_h2}}"],
+          rows: [
+            ["`ctx.command`", "`string`", "{{tctx_r0}}"],
+            ["`ctx.path`", "`string[]`", "{{tctx_r1}}"],
+            ["`ctx.args`", "`string[]`", "{{tctx_r2}}"],
+            ["`ctx.usage`", "`string`", "{{tctx_r3}}"],
+            ["`ctx.values`", "`object`", "{{tctx_r4}}"],
+            ["`ctx.positionals`", "`object`", "{{tctx_r5}}"],
+            ["`ctx.rest`", "`string[]`", "{{tctx_r6}}"],
+            ["`ctx.rawPositionals`", "`string[]`", "{{tctx_r7}}"],
+          ],
+        },
+        {
           type: "code",
           lang: "js",
-          code: `const tree = {
-  name: "git",
+          code: `// repo-cli.js — {{c_t4_title}}
+const tree = {
+  name: "repo",
   commands: [
     {
       name: "remote",
@@ -830,7 +918,7 @@ const { values, positionals, rest } = ParseArgs.parse(
           alias: "a",
           help: "Add a new remote",
           flags: {
-            fetch: { type: "boolean", short: "f", default: false },
+            fetch: { type: "boolean", short: "f", default: false, help: "Fetch immediately" },
           },
           positionals: [
             { name: "name", type: "string", required: true },
@@ -838,6 +926,7 @@ const { values, positionals, rest } = ParseArgs.parse(
           ],
           action(ctx) {
             return {
+              command: ctx.command,
               path: ctx.path,
               fetch: ctx.values.fetch,
               name: ctx.positionals.name,
@@ -847,17 +936,53 @@ const { values, positionals, rest } = ParseArgs.parse(
         },
       ],
     },
+    {
+      name: "status",
+      alias: "st",
+      help: "Show working tree status",
+      action(ctx) {
+        return { command: ctx.command, path: ctx.path, args: ctx.args };
+      },
+    },
   ],
 };
 
-const result = ParseArgs.run(
-  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
-  tree
-);
-// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
-console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
+if (os.args.length === 0 || os.args[0] === "--help" || os.args[0] === "-h") {
+  console.log(ParseArgs.commandUsage(tree));
+} else if (os.args[0] === "--inspect") {
+  // {{c_t4_inspect}}
+  const info = ParseArgs.resolve(os.args.slice(1), tree);
+  console.log(JSON.stringify(info));
+} else {
+  try {
+    const result = ParseArgs.run(os.args, tree);
+    console.log(JSON.stringify(result));
+  } catch (e) {
+    if (e.code) {
+      console.error(\`Error [\${e.code}]: \${e.message}\`);
+      console.error(ParseArgs.commandUsage(tree, e.field ? [e.field] : undefined));
+    }
+    throw e;
+  }
+}`,
+        },
+        {
+          type: "code",
+          lang: "bash",
+          code: `z-run repo-cli.js -- remote a -f origin https://example.com/repo.git
+# {"command":"add","path":["remote","add"],"fetch":true,"name":"origin","url":"https://example.com/repo.git"}
+
+z-run repo-cli.js -- --inspect remote a -f origin https://example.com/repo.git
+# {"command":"add","path":["remote","add"],"args":["-f","origin",...],"node":{...},"usage":"..."}
+
+z-run repo-cli.js -- --help
+# Usage: repo <command> ...
+
+z-run repo-cli.js -- remote
+# Error [MISSING_SUBCOMMAND]: Missing subcommand for 'remote'`,
         },
         { type: "heading", text: "{{h_err}}" },
+        { type: "prose", text: "{{p_err}}" },
         {
           type: "table",
           headers: ["e.code", "Tiers", "{{t2_h2}}"],
@@ -872,6 +997,7 @@ console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
             ["MISSING_REQUIREMENT", "2, 3, 4", "{{t2_r7}}"],
             ["CONFLICTING_OPTIONS", "2, 3, 4", "{{t2_r8}}"],
             ["MISSING_SUBCOMMAND", "4", "{{t2_r9}}"],
+            ["TypeError (INVALID_SCHEMA)", "2, 3, 4", "{{t2_r10}}"],
           ],
         },
         {
@@ -882,9 +1008,9 @@ console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));`,
   console.log(values, positionals);
 } catch (e) {
   if (e.code) {
-    console.error(\`Error [\${e.code}]: \${e.message}\\n\`);
-    console.log(ParseArgs.usage(schema));
-    os.exit(1);
+    console.error(\`Error [\${e.code}]: \${e.message}\`);
+    console.error({ field: e.field, option: e.option, raw: e.raw, related: e.related });
+    console.error(ParseArgs.usage(schema));
   }
   throw e;
 }`,

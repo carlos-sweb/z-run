@@ -74,7 +74,7 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 
 - [Global Crypto (9 Sub-módulos)](https://carlos-sweb.github.io/z-run/docs/es/crypto.txt): Criptografía moderna nativa en Zig: UUID, CSPRNG, hashing, HMAC, cifrado autenticado AEAD, Argon2id, Base32, TOTP y JWS.
 - [Formatos de Datos y Documentos](https://carlos-sweb.github.io/z-run/docs/es/formats.txt): Parsers y serializadores nativos en Zig para JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2) y W3C XML 1.0.
-- [ParseArgs (CLI en 4 Niveles)](https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt): Parseo nativo de argumentos CLI basado en z-args: desde tokenizer POSIX hasta árboles de subcomandos tipados con errores estructurados.
+- [ParseArgs (CLI en 4 Niveles)](https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt): Parseo nativo de argumentos CLI basado en libzargs (plugin C-ABI v1): desde tokenizer POSIX sobre os.args hasta árboles de subcomandos tipados con errores estructurados.
 - [Voca (68 Utilidades de Strings)](https://carlos-sweb.github.io/z-run/docs/es/voca.txt): API compatible con voca.js implementada en Zig: 68 funciones en 10 capítulos más encadenamiento fluido.
 - [Códigos QR (z-libqr)](https://carlos-sweb.github.io/z-run/docs/es/qr.txt): Codificador, renderizador (SVG / ASCII / PNG) y decodificador QR ISO/IEC 18004 completo impulsado por `z-libqr` con los 3 Niveles (`Qr.t1`, `Qr.t2`, `Qr.t3`).
 - [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/es/fetch.txt): Cliente WHATWG Fetch nativo en Zig puro (HTTP/1.1 + TLS 1.2/1.3, 0 dependencias C) como plugin opcional del SDK.
@@ -772,94 +772,176 @@ z-run sdk check build run -- data.yaml data.toml
 
 ---
 
-## 10. ParseArgs (CLI en 4 Niveles) (-Dargs=true)
+## 10. ParseArgs (CLI en 4 Niveles) (args = true)
 
-> Parseo nativo de argumentos CLI basado en z-args: desde tokenizer POSIX hasta árboles de subcomandos tipados con errores estructurados.
+> Parseo nativo de argumentos CLI basado en libzargs (plugin C-ABI v1): desde tokenizer POSIX sobre os.args hasta árboles de subcomandos tipados con errores estructurados.
 
 - **Sección**: `parseargs` | **Archivo individual**: https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/es/docs/parseargs
 
-`ParseArgs` es una clase/namespace nativa en `z-interpreter` impulsada por `z-args`. Recibe siempre un arreglo explícito de strings (en `z-run` pasas `os.args` directamente) y ofrece 4 niveles progresivos de abstracción.
+`ParseArgs` se expone mediante el plugin C-ABI v1 `libzargs_plugin` respaldado por la librería agnóstica `libzargs` v0.4.0+ (0 globales, 0 `threadlocal`), controlado por `args = true` (`-Dargs=true` en build). Recibe siempre un arreglo explícito de strings (`os.args` en `z-run`) y mantiene el alias de compatibilidad `os.argsParser.simple` → `ParseArgs.simple`.
 
 | Nivel | Punto de entrada | Cuándo usarlo |
 | --- | --- | --- |
 | Tier 1 — Simple | ParseArgs.simple(argv, specs) | Tokenizer POSIX/GNU `getopt_long`; emite tokens y nunca lanza error de sintaxis CLI. |
-| Tier 2 — Builder | new ParseArgs(banner?).flag(...).option(...).parse(argv) | Builder fluido con `.requires()`, `.conflicts()`, `.stopAtPositional()` y `.usage()`. |
-| Tier 3 — Schema | ParseArgs.parse(argv, schema) / ParseArgs.usage(schema) | Esquema declarativo tipado (`boolean`, `string`, `int`, `number`, `enum` con `choices`, `--no-*`, `multiple`, `rest`). |
-| Tier 4 — Commands | ParseArgs.run(argv, tree) / resolve / commandUsage | Árboles de subcomandos anidados (estilo `git`/`docker`), alias, auto-parseo Nivel 3 y ayuda jerárquica. |
+| Tier 2 — Builder | new ParseArgs(banner?).banner(...).flag(...).option(...).stopAtPositional(...).parse(argv) | Builder fluido con `.banner()`, `.requires()`, `.conflicts()`, `.stopAtPositional()` y `.usage()`. |
+| Tier 3 — Schema | ParseArgs.parse(argv, schema) / ParseArgs.usage(schema) | Esquema declarativo tipado (`boolean`/`bool`, `string`, `int`/`integer`, `number`/`float`, `enum` con `choices`, `--no-*`, `multiple`, `rest`, `requires`, `conflicts`). |
+| Tier 4 — Commands | ParseArgs.run(argv, tree) / resolve(argv, tree) / commandUsage(tree, path?) | Árboles de subcomandos anidados (estilo `git`/`docker`), alias, auto-parseo Nivel 3, inspección con `resolve` y ayuda jerárquica con `commandUsage`. |
 
 ### Nivel 1 — Tokenizer POSIX (ParseArgs.simple)
 
-Convierte `argv` en un arreglo de tokens etiquetados (`flag`, `option`, `positional`, `unknownOption`, `missingValue`, `unexpectedValue`). Soporta agrupación corta (`-vo out.txt`), `--` para cortar opciones y `'-'` como posicional.
+Convierte `os.args` en un arreglo de tokens etiquetados (`flag`, `option`, `positional`, `unknownOption`, `missingValue`, `unexpectedValue`). Soporta agrupación corta (`-vo out.txt`), `--` para cortar opciones y `'-'` como posicional.
 
 ```js
-const tokens = ParseArgs.simple(
-  ["-vo", "out.txt", "--", "-not-a-flag"],
-  [
-    { short: "v", long: "verbose" },
-    { short: "o", long: "output", kind: "value" },
-  ]
-);
-// [
-//   { type: "flag", short: "v", long: "verbose" },
-//   { type: "option", short: "o", long: "output", value: "out.txt" },
-//   { type: "positional", value: "-not-a-flag" }
-// ]
+// copy-cli.js — Tokenizer POSIX consumiendo os.args directamente
+const tokens = ParseArgs.simple(os.args, [
+  { short: "v", long: "verbose" },
+  { short: "o", long: "output", kind: "value" },
+]);
+
+let verbose = false;
+let output = null;
+const files = [];
+
+for (const tok of tokens) {
+  switch (tok.type) {
+    case "flag":
+      if (tok.long === "verbose") verbose = true;
+      break;
+    case "option":
+      if (tok.long === "output") output = tok.value;
+      break;
+    case "positional":
+      files.push(tok.value);
+      break;
+    case "unknownOption":
+    case "missingValue":
+    case "unexpectedValue":
+      console.error(`Parse issue (${tok.type}):`, JSON.stringify(tok));
+      throw new Error(`Invalid CLI token: ${tok.type}`);
+  }
+}
+
+console.log(JSON.stringify({ verbose, output, files }));
+```
+
+```bash
+# Agrupación corta (-vo), -- para cortar opciones y posicional con guión
+z-run copy-cli.js -- -vo out.txt -- -archivo.txt
+# {"verbose":true,"output":"out.txt","files":["-archivo.txt"]}
+
+# Valor faltante reportado como token (no lanza excepción)
+z-run copy-cli.js -- -o
+# Parse issue (missingValue): {"type":"missingValue","short":"o","long":"output"}
 ```
 
 ### Nivel 2 — Builder Fluido (new ParseArgs)
 
-Constructor encadenable con estado reutilizable. Si omites `short` y `long`, deriva automáticamente `--kebab-case` desde el nombre (`dryRun` → `--dry-run`). Valida dependencias (`.requires`) y exclusiones mutuas (`.conflicts`).
+Constructor encadenable con estado reutilizable. Si omites `short` y `long`, deriva automáticamente `--kebab-case` desde el nombre (`dryRun` → `--dry-run`). Soporta `.banner(text)`, `.stopAtPositional(bool)`, `.requires()` y `.conflicts()`.
 
 ```js
-const cli = new ParseArgs("Usage: deploy [options] <target>")
+// deploy.js — Builder fluido consumiendo os.args directamente
+const cli = new ParseArgs()
+  .banner("Usage: deploy [options] <target>")
   .flag("dryRun", { short: "n", help: "Preview without executing" })
   .flag("force",  { short: "f", help: "Skip confirmation prompt" })
   .option("env",  { short: "e", valueName: "ENV", help: "Target environment" })
+  .stopAtPositional(false)
   .requires("force", "env")
   .conflicts("dryRun", "force");
 
-const parsed = cli.parse(["-e", "staging", "-f", "web-01"]);
-// parsed.flags       -> { dryRun: false, force: true }
-// parsed.options     -> { env: "staging" }
-// parsed.positionals -> ["web-01"]
-console.log(cli.usage());
+try {
+  const parsed = cli.parse(os.args);
+  if (parsed.positionals.length === 0) {
+    console.log(cli.usage());
+    throw new Error("Missing <target> positional");
+  }
+  console.log(JSON.stringify({
+    flags: parsed.flags,
+    options: parsed.options,
+    positionals: parsed.positionals,
+  }));
+} catch (e) {
+  if (e.code) {
+    console.error(`Error [${e.code}]: ${e.message}`);
+    console.error(cli.usage());
+  }
+  throw e;
+}
+```
+
+```bash
+z-run deploy.js -- -e staging -f web-01
+# {"flags":{"dryRun":false,"force":true},"options":{"env":"staging"},"positionals":["web-01"]}
+
+z-run deploy.js -- -e staging -n -f web-01
+# Error [CONFLICTING_OPTIONS]: Option 'dryRun' conflicts with 'force'
+
+z-run deploy.js -- -f web-01
+# Error [MISSING_REQUIREMENT]: Option 'force' requires 'env'
 ```
 
 ### Nivel 3 — Esquema Declarativo Tipado (ParseArgs.parse)
 
-Convierte y valida tipos (`boolean`, `string`, `int`, `number`, `enum` vía `choices`), soporta negación automática `--no-<flag>` para booleanos, opciones repetibles (`multiple: true`) y posicionales nombrados + cola `rest: true`.
+Convierte y valida tipos (`boolean`/`bool`, `string`, `int`/`integer`, `number`/`float`, `enum` vía `choices`), soporta negación automática `--no-<flag>`, opciones repetibles (`multiple: true`), `requires`/`conflicts` declarativos y posicionales tipados (`type`, `choices`, `default`, `rest: true`). Devuelve `{ values, positionals, rest, rawPositionals }`.
 
 ```js
+// build.js — Esquema declarativo tipado consumiendo os.args directamente
 const schema = {
   banner: "Usage: build [options] <entry> [files...]",
   flags: {
-    port:   { type: "int", short: "p", default: 8080, help: "Dev server port" },
-    minify: { type: "boolean", default: true, help: "Minify output" },
-    format: { type: "enum", choices: ["esm", "cjs"], default: "esm" },
-    define: { type: "string", short: "D", multiple: true, valueName: "K=V" },
+    port:    { type: "int", short: "p", default: 8080, help: "Dev server port" },
+    timeout: { type: "number", default: 30.0, help: "Timeout in seconds" },
+    minify:  { type: "boolean", default: true, help: "Minify output (--no-minify)" },
+    watch:   { type: "bool", short: "w", default: false, help: "Watch mode" },
+    format:  { type: "enum", choices: ["esm", "cjs"], default: "esm" },
+    define:  { type: "string", short: "D", multiple: true, valueName: "K=V" },
   },
   positionals: [
     { name: "entry", type: "string", required: true, help: "Entry file" },
     { name: "files", type: "string", rest: true, help: "Extra input files" },
   ],
+  conflicts: [["watch", "minify"]],
 };
 
-const { values, positionals, rest } = ParseArgs.parse(
-  ["-p", "3000", "--no-minify", "-D", "A=1", "-D", "B=2", "main.js", "a.js", "b.js"],
-  schema
-);
-// values      -> { port: 3000, minify: false, format: "esm", define: ["A=1", "B=2"] }
-// positionals -> { entry: "main.js", files: ["a.js", "b.js"] }
-// rest        -> ["a.js", "b.js"]
+try {
+  const { values, positionals, rest, rawPositionals } = ParseArgs.parse(os.args, schema);
+  console.log(JSON.stringify({ values, positionals, rest, rawPositionals }));
+} catch (e) {
+  if (e.code) {
+    console.error(`Error [${e.code}]: ${e.message}`);
+    console.error(ParseArgs.usage(schema));
+  }
+  throw e;
+}
+```
+
+```bash
+z-run build.js -- -p 3000 --no-minify -D A=1 -D B=2 main.js a.js b.js
+# {"values":{"port":3000,"timeout":30,"minify":false,"watch":false,"format":"esm","define":["A=1","B=2"]},"positionals":{"entry":"main.js","files":["a.js","b.js"]},"rest":["a.js","b.js"],"rawPositionals":["main.js","a.js","b.js"]}
+
+z-run build.js -- --format=xml main.js
+# Error [INVALID_VALUE]: Invalid value 'xml' for 'format'
 ```
 
 ### Nivel 4 — Árboles de Subcomandos (ParseArgs.run / resolve / commandUsage)
 
-Enruta subcomandos anidados (hasta 64 niveles), soporta alias cortos, ejecuta automáticamente el esquema Nivel 3 del nodo coincidente y llama a `action(ctx)` con `ctx.path`, `ctx.values`, `ctx.positionals` y `ctx.usage`.
+Enruta subcomandos anidados (hasta 64 niveles), soporta alias cortos, ejecuta automáticamente el esquema Nivel 3 del nodo coincidente y llama a `action(ctx)`. Con `ParseArgs.resolve(argv, tree)` inspeccionas el comando sin ejecutar `action`, y `ParseArgs.commandUsage(tree, path?)` devuelve la ayuda raíz (sin `path`) o del subcomando.
+
+| Propiedad | Tipo | Contenido en action(ctx) |
+| --- | --- | --- |
+| `ctx.command` | `string` | Nombre del subcomando resuelto (ej. `"add"`). |
+| `ctx.path` | `string[]` | Ruta completa desde la raíz (ej. `["remote", "add"]`). |
+| `ctx.args` | `string[]` | Argumentos restantes sin parsear tras el subcomando. |
+| `ctx.usage` | `string` | Texto de ayuda formateado para el subcomando activo. |
+| `ctx.values` | `object` | Flags/opciones parseados por el esquema Nivel 3 del nodo. |
+| `ctx.positionals` | `object` | Posicionales nombrados del esquema Nivel 3. |
+| `ctx.rest` | `string[]` | Cola de posicionales `rest: true` (o copia de `args` si no hay esquema). |
+| `ctx.rawPositionals` | `string[]` | Todos los posicionales en crudo. |
 
 ```js
+// repo-cli.js — Árbol de subcomandos consumiendo os.args directamente
 const tree = {
-  name: "git",
+  name: "repo",
   commands: [
     {
       name: "remote",
@@ -870,7 +952,7 @@ const tree = {
           alias: "a",
           help: "Add a new remote",
           flags: {
-            fetch: { type: "boolean", short: "f", default: false },
+            fetch: { type: "boolean", short: "f", default: false, help: "Fetch immediately" },
           },
           positionals: [
             { name: "name", type: "string", required: true },
@@ -878,6 +960,7 @@ const tree = {
           ],
           action(ctx) {
             return {
+              command: ctx.command,
               path: ctx.path,
               fetch: ctx.values.fetch,
               name: ctx.positionals.name,
@@ -887,31 +970,68 @@ const tree = {
         },
       ],
     },
+    {
+      name: "status",
+      alias: "st",
+      help: "Show working tree status",
+      action(ctx) {
+        return { command: ctx.command, path: ctx.path, args: ctx.args };
+      },
+    },
   ],
 };
 
-const result = ParseArgs.run(
-  ["remote", "a", "-f", "origin", "https://example.com/repo.git"],
-  tree
-);
-// { path: ["remote", "add"], fetch: true, name: "origin", url: "https://example.com/repo.git" }
-console.log(ParseArgs.commandUsage(tree, ["remote", "add"]));
+if (os.args.length === 0 || os.args[0] === "--help" || os.args[0] === "-h") {
+  console.log(ParseArgs.commandUsage(tree));
+} else if (os.args[0] === "--inspect") {
+  // Inspeccionar resolución sin ejecutar action()
+  const info = ParseArgs.resolve(os.args.slice(1), tree);
+  console.log(JSON.stringify(info));
+} else {
+  try {
+    const result = ParseArgs.run(os.args, tree);
+    console.log(JSON.stringify(result));
+  } catch (e) {
+    if (e.code) {
+      console.error(`Error [${e.code}]: ${e.message}`);
+      console.error(ParseArgs.commandUsage(tree, e.field ? [e.field] : undefined));
+    }
+    throw e;
+  }
+}
 ```
 
-### Errores estructurados (e.code)
+```bash
+z-run repo-cli.js -- remote a -f origin https://example.com/repo.git
+# {"command":"add","path":["remote","add"],"fetch":true,"name":"origin","url":"https://example.com/repo.git"}
+
+z-run repo-cli.js -- --inspect remote a -f origin https://example.com/repo.git
+# {"command":"add","path":["remote","add"],"args":["-f","origin",...],"node":{...},"usage":"..."}
+
+z-run repo-cli.js -- --help
+# Usage: repo <command> ...
+
+z-run repo-cli.js -- remote
+# Error [MISSING_SUBCOMMAND]: Missing subcommand for 'remote'
+```
+
+### Errores estructurados (e.code y campos de diagnóstico)
+
+Las excepciones lanzadas por `ParseArgs` adjuntan `e.code` y `e.message`, además de campos opcionales según el fallo: `e.field`, `e.option`, `e.raw` y `e.related`. Un esquema mal formado lanza `TypeError` (`"Invalid ParseArgs schema"`).
 
 | e.code | Tiers | Cuándo se lanza |
 | --- | --- | --- |
 | UNKNOWN_OPTION | 2, 3, 4 | Flag `-x` o `--foo` no reconocido. |
 | MISSING_VALUE | 2, 3, 4 | Opción de valor al final de `argv` sin argumento. |
 | UNEXPECTED_VALUE | 2, 3, 4 | `--flag=value` pasado a un flag booleano. |
-| INVALID_VALUE | 3, 4 | Valor inválido para `int`, `number`/`float` o `enum` (`choices`). |
+| INVALID_VALUE | 3, 4 | Valor inválido para `int`/`integer`, `number`/`float` o `enum` (`choices`). |
 | MISSING_REQUIRED_FLAG | 3, 4 | Falta un flag con `required: true`. |
 | MISSING_REQUIRED_POSITIONAL | 3, 4 | Falta un posicional con `required: true`. |
 | TOO_MANY_POSITIONALS | 3, 4 | Posicional extra cuando el esquema no termina en `rest: true`. |
 | MISSING_REQUIREMENT | 2, 3, 4 | Falta la opción requerida por `.requires()` / `requires`. |
-| CONFLICTING_OPTIONS | 2, 3, 4 | Se pasaron dos opciones mutuamente excluyentes (`.conflicts()`). |
+| CONFLICTING_OPTIONS | 2, 3, 4 | Se pasaron dos opciones mutuamente excluyentes (`.conflicts()` / `conflicts`). |
 | MISSING_SUBCOMMAND | 4 | El nodo resuelto no tiene un handler `action` invocable. |
+| TypeError (INVALID_SCHEMA) | 2, 3, 4 | Definición de esquema inválida (tipos o propiedades incorrectas). |
 
 ```js
 try {
@@ -919,16 +1039,16 @@ try {
   console.log(values, positionals);
 } catch (e) {
   if (e.code) {
-    console.error(`Error [${e.code}]: ${e.message}\n`);
-    console.log(ParseArgs.usage(schema));
-    os.exit(1);
+    console.error(`Error [${e.code}]: ${e.message}`);
+    console.error({ field: e.field, option: e.option, raw: e.raw, related: e.related });
+    console.error(ParseArgs.usage(schema));
   }
   throw e;
 }
 ```
 
-> [!TIP] Uso de -- con z-run vs binarios compilados
-> Al correr un script con `z-run deploy.js -- -v -p 3000 prod`, el `--` separa los flags de `z-run` de los de tu script (`-v` llegaría a `z-run --version` sin `--`). En un binario generado con `z-run compile`, todos los argumentos pasan directo a `os.args` sin necesitar `--`.
+> [!TIP] Uso de -- con z-run y flush de stderr
+> Al correr un script con `z-run deploy.js -- -e staging -f web-01`, el `--` separa los flags de `z-run` de `os.args`. En un binario compilado (`z-run compile` o `z-run sdk build`), todos los argumentos pasan directo sin `--`. En `catch (e)`, relanza `e` tras `console.error(...)` en lugar de llamar `os.exit(1)` inmediato para asegurar que `stderr` se imprima antes de salir con código `1`.
 
 ---
 

@@ -74,7 +74,7 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 
 - [Global Crypto (9 Sub-módulos)](https://carlos-sweb.github.io/z-run/docs/es/crypto.txt): Criptografía moderna nativa en Zig: UUID, CSPRNG, hashing, HMAC, cifrado autenticado AEAD, Argon2id, Base32, TOTP y JWS.
 - [Formatos de Datos y Documentos](https://carlos-sweb.github.io/z-run/docs/es/formats.txt): Parsers y serializadores nativos en Zig para JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2) y W3C XML 1.0.
-- [ParseArgs (CLI en 4 Niveles)](https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt): Parseo nativo de argumentos CLI basado en z-args: desde tokenizer POSIX hasta árboles de subcomandos tipados con errores estructurados.
+- [ParseArgs (CLI en 4 Niveles)](https://carlos-sweb.github.io/z-run/docs/es/parseargs.txt): Parseo nativo de argumentos CLI basado en libzargs (plugin C-ABI v1): desde tokenizer POSIX sobre os.args hasta árboles de subcomandos tipados con errores estructurados.
 - [Voca (68 Utilidades de Strings)](https://carlos-sweb.github.io/z-run/docs/es/voca.txt): API compatible con voca.js implementada en Zig: 68 funciones en 10 capítulos más encadenamiento fluido.
 - [Códigos QR (z-libqr)](https://carlos-sweb.github.io/z-run/docs/es/qr.txt): Codificador, renderizador (SVG / ASCII / PNG) y decodificador QR ISO/IEC 18004 completo impulsado por `z-libqr` con los 3 Niveles (`Qr.t1`, `Qr.t2`, `Qr.t3`).
 - [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/es/fetch.txt): Cliente WHATWG Fetch nativo en Zig puro (HTTP/1.1 + TLS 1.2/1.3, 0 dependencias C) como plugin opcional del SDK.
