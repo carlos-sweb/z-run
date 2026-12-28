@@ -2542,7 +2542,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
     });
     const tests = b.addTest(.{ .root_module = test_mod });
-    // tests.addObjectFile(.{ .cwd_relative = native_path }); // Link libmath_c.a into `zig build test` if your plugin calls `extern fn math_add`
+    // test_mod.addObjectFile(.{ .cwd_relative = native_path }); // Link libmath_c.a into `zig build test` if your plugin calls `extern fn math_add`
     b.step("test", "Run plugin unit tests").dependOn(&b.addRunArtifact(tests).step);
 }
 ```
@@ -2555,7 +2555,7 @@ pub fn build(b: *std.Build) void {
 | `b.createModule` (`plugin_mod`, `.pic = true`) | Compiles `plugin.zig` with `.pic = true` (position-independent code for static & dynamic linking) and `.strip` in Release. |
 | `b.addLibrary(.static)` + `b.addInstallArtifact` | Builds `lib<name>.a` (POSIX) or `<name>.lib` (Windows) and installs it into `lib/<target>/`. |
 | `b.addInstallFileWithDir` (opcional) | Copies the wrapped native archive (e.g. `libmath_c.a` / `math_c.lib`) into `lib/<target>/` so the output is self-contained. |
-| `b.addTest` + `tests.addObjectFile` | Defines `zig build test` and, when wrapping an external `.a`, links it via `addObjectFile()`. |
+| `b.addTest` + `test_mod.addObjectFile` | Defines `zig build test` and, when wrapping an external `.a`, links it via `addObjectFile()`. |
 
 ### 5. File 3: `build.zig.zon`
 

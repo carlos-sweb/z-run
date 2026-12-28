@@ -2539,7 +2539,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zrun_sdk", .module = zrun_sdk_mod }},
     });
     const tests = b.addTest(.{ .root_module = test_mod });
-    // tests.addObjectFile(.{ .cwd_relative = native_path }); // {{c_test_obj}}
+    // test_mod.addObjectFile(.{ .cwd_relative = native_path }); // {{c_test_obj}}
     b.step("test", "Run plugin unit tests").dependOn(&b.addRunArtifact(tests).step);
 }`,
         },
@@ -2553,7 +2553,7 @@ pub fn build(b: *std.Build) void {
             ["`b.createModule` (`plugin_mod`, `.pic = true`)", "{{tb_r3}}"],
             ["`b.addLibrary(.static)` + `b.addInstallArtifact`", "{{tb_r4}}"],
             ["`b.addInstallFileWithDir` (opcional)", "{{tb_r5}}"],
-            ["`b.addTest` + `tests.addObjectFile`", "{{tb_r6}}"],
+            ["`b.addTest` + `test_mod.addObjectFile`", "{{tb_r6}}"],
           ],
         },
 
