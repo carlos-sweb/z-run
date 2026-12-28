@@ -2666,7 +2666,7 @@ test "formatGreeting formats plugin greeting" {
           type: "code",
           lang: "zig",
           code: `// {{c_sdk_ref_title}}
-fn readNumericInput(val: zrun.Value) f64 {
+fn readNumber(val: zrun.Value) f64 {
     if (val.asNumber()) |n| return n;
     if (val.asString()) |s| return std.fmt.parseFloat(f64, s) catch 0;
     return 0;
@@ -2691,12 +2691,12 @@ fn instAddFn(
     argc: usize,
 ) callconv(.c) zrun.Value {
     const cur = engine.getProp(this_val, "_value").asNumber() orelse 0;
-    const delta = if (argc >= 1) readNumericInput(args[0]) else 0;
+    const delta = if (argc >= 1) readNumber(args[0]) else 0;
     engine.setProp(this_val, "_value", zrun.Value.fromNumber(cur + delta)) catch return zrun.Value.undefinedVal();
     return this_val; // {{c_sdk_ref_chain}}
 }
 
-fn numeralFactoryFn(
+fn counterFactoryFn(
     engine: *zrun.Engine,
     _: ?*anyopaque,
     _: zrun.Value,
@@ -2704,7 +2704,7 @@ fn numeralFactoryFn(
     argc: usize,
 ) callconv(.c) zrun.Value {
     const obj = engine.newObject();
-    const initial = if (argc >= 1) readNumericInput(args[0]) else 0;
+    const initial = if (argc >= 1) readNumber(args[0]) else 0;
     engine.setProp(obj, "_value", zrun.Value.fromNumber(initial)) catch return zrun.Value.undefinedVal();
     engine.setProp(obj, "value", engine.newFunction("value", 0, instValueFn, null)) catch return zrun.Value.undefinedVal();
     engine.setProp(obj, "add", engine.newFunction("add", 1, instAddFn, null)) catch return zrun.Value.undefinedVal();
@@ -2713,8 +2713,8 @@ fn numeralFactoryFn(
 
 fn initPlugin(engine: *zrun.Engine) callconv(.c) c_int {
     // {{c_sdk_ref_factory}}
-    const fn_obj = engine.newFunction("Numeral", 1, numeralFactoryFn, null);
-    engine.defineGlobal("Numeral", fn_obj) catch return 1;
+    const fn_obj = engine.newFunction("Counter", 1, counterFactoryFn, null);
+    engine.defineGlobal("Counter", fn_obj) catch return 1;
     return 0;
 }`,
         },
