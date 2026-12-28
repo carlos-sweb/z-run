@@ -2643,6 +2643,81 @@ test "formatGreeting formats plugin greeting" {
 > [!NOTE] Important: `extern fn` vs `extern "c" fn` in Zig
 > In Zig, writing `extern "c" fn foo()` tells the compiler that `foo` comes from `libc` and forces `-lc`. To link symbols from an external zero-libc static archive like `libmath_c.a`, always write `extern fn foo(...) callconv(.c)` (without `"c"`).
 
+### 6.1 Quick reference: `zrun_sdk.zig` utilities (C-ABI v1)
+
+Beyond `asString()` and `newString()`, `zrun_sdk.zig` exposes typed helpers for numbers, booleans, arrays, objects, callable factories, chainable `this_val` methods, zero-copy `Uint8Array`, GC-finalized externals, and JS exceptions — verified by building a real `numeral.js`-style plugin (`Numeral(1000).add(250).value()`).
+
+| Category | Methods (`zrun.Value` / `zrun.Engine`) | Typical use |
+| --- | --- | --- |
+| Value constructors | `Value.undefinedVal()`, `Value.nullVal()`, `Value.fromBool(b)`, `Value.fromNumber(n)` | Return JS primitives (`undefined`, `null`, `bool`, `number`). |
+| Type guards | `isNumber()`, `isBool()`, `isString()`, `isUndefined()`, `isNull()`, `isObject()`, `isArray()`, `isFunction()`, `isRegex()`, `isBigInt()` | Validate argument kinds before reading. |
+| Value extractors | `asNumber() ?f64`, `asBool() ?bool`, `asString() ?[]const u8`, `asBigIntI64()`, `asBigIntU64()`, `toBool()` | Read numbers, booleans, UTF-8 slices (zero-copy), and 64-bit `BigInt`. |
+| Arrays | `arrayLen()`, `arrayGet(i)`, `newArray()`, `newArrayWithElems(vals)`, `arrayPush(arr, val)` | Read JS arrays or build them in batch (`newArrayWithElems` is fastest). |
+| Objects & Symbols | `newObject()`, `newObjectWithProps(alloc, keys, vals)`, `setProp()`, `getProp()`, `objectKeys()`, `setWellKnownSymbol()` | Read/write properties (incl. `this_val`), batch creation, and well-known symbols (`iterator`, `toPrimitive`, `dispose`). |
+| Functions & Classes | `defineGlobal()`, `getGlobal()`, `defineFn()`, `newFunction()`, `newConstructor()`, `functionPrototype()`, `setPrototype()` | Expose globals, callable factories (`Numeral(...)`), or `new MyClass()` constructors with `.prototype`. |
+| Strings, BigInt & Call | `newString(s)`, `newBigIntI64(v)`, `newBigIntU64(v)`, `toString(v)`, `toNumber(v)`, `call()`, `hasException()`, `regexSource()` | Allocate GC strings/BigInts, coerce values, invoke JS callbacks, and inspect `hasException()`. |
+| Binary zero-copy | `uint8ArraySlice(v) ?[]u8`, `allocUint8Array(len) ?OwnedUint8Array` | Read/write `Uint8Array` bytes directly without copying. |
+| GC Externals | `newExternal(ptr, tag, finalizer)`, `getExternal(val, tag)`, `freeExternal(val, tag)` | Wrap native structs/handles freed automatically by the GC (or via `freeExternal`). |
+| JS Errors | `throwTypeError()`, `throwRangeError()`, `throwError()`, `newErrorObject()`, `newTypedError()`, `throwValue()` | Throw native `TypeError`/`RangeError`/`Error` or attach custom fields (`code`, `field`) before `throwValue`. |
+
+```zig
+// Real pattern: callable factory + numeric helpers + chainable this_val (verified with Numeral)
+fn readNumericInput(val: zrun.Value) f64 {
+    if (val.asNumber()) |n| return n;
+    if (val.asString()) |s| return std.fmt.parseFloat(f64, s) catch 0;
+    return 0;
+}
+
+fn instValueFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    this_val: zrun.Value,
+    _: [*]const zrun.Value,
+    _: usize,
+) callconv(.c) zrun.Value {
+    const cur = engine.getProp(this_val, "_value").asNumber() orelse 0;
+    return zrun.Value.fromNumber(cur);
+}
+
+fn instAddFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    this_val: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    const cur = engine.getProp(this_val, "_value").asNumber() orelse 0;
+    const delta = if (argc >= 1) readNumericInput(args[0]) else 0;
+    engine.setProp(this_val, "_value", zrun.Value.fromNumber(cur + delta)) catch return zrun.Value.undefinedVal();
+    return this_val; // return this_val to enable chaining: Numeral(1000).add(250).value()
+}
+
+fn numeralFactoryFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    const obj = engine.newObject();
+    const initial = if (argc >= 1) readNumericInput(args[0]) else 0;
+    engine.setProp(obj, "_value", zrun.Value.fromNumber(initial)) catch return zrun.Value.undefinedVal();
+    engine.setProp(obj, "value", engine.newFunction("value", 0, instValueFn, null)) catch return zrun.Value.undefinedVal();
+    engine.setProp(obj, "add", engine.newFunction("add", 1, instAddFn, null)) catch return zrun.Value.undefinedVal();
+    return obj;
+}
+
+fn initPlugin(engine: *zrun.Engine) callconv(.c) c_int {
+    // Expose a callable function as the global; attach static methods via engine.setProp(fn_obj, ...)
+    const fn_obj = engine.newFunction("Numeral", 1, numeralFactoryFn, null);
+    engine.defineGlobal("Numeral", fn_obj) catch return 1;
+    return 0;
+}
+```
+
+> [!TIP] Verifying tree-shaking (`sdk check` vs `sdk build`)
+> `z-run sdk check` scans official features and lists active plugins (`+ numeral`). When a plugin in `[plugins]` is unused, **`z-run sdk build`** prints `skipped (unused in JS/TS; add # pin in zrun.toml to force)` and omits its archive and `extern fn` from `.zig-cache/zrun_config.zig`.
+
 ### 7. Local test files (`zrun.toml`, `main.zig`, `src/app.js`) & `.zig-cache/zrun_config.zig`
 
 These files live at the root so you can test the raw plugin inside the real `z-run` engine, and are **never** included in `dist/` archives. At build time, `renderConfigZigFull()` emits `.zig-cache/zrun_config.zig` containing active plugins only.

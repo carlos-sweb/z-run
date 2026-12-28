@@ -2644,6 +2644,82 @@ test "formatGreeting formats plugin greeting" {
         },
         { type: "callout", kind: "info", title: "{{call_extern_title}}", text: "{{call_extern_text}}" },
 
+        { type: "heading", text: "{{h_sdk_ref}}" },
+        { type: "prose", text: "{{p_sdk_ref}}" },
+        {
+          type: "table",
+          headers: ["{{tsdk_h0}}", "{{tsdk_h1}}", "{{tsdk_h2}}"],
+          rows: [
+            ["{{tsdk_r0_0}}", "`Value.undefinedVal()`, `Value.nullVal()`, `Value.fromBool(b)`, `Value.fromNumber(n)`", "{{tsdk_r0_2}}"],
+            ["{{tsdk_r1_0}}", "`isNumber()`, `isBool()`, `isString()`, `isUndefined()`, `isNull()`, `isObject()`, `isArray()`, `isFunction()`, `isRegex()`, `isBigInt()`", "{{tsdk_r1_2}}"],
+            ["{{tsdk_r2_0}}", "`asNumber() ?f64`, `asBool() ?bool`, `asString() ?[]const u8`, `asBigIntI64()`, `asBigIntU64()`, `toBool()`", "{{tsdk_r2_2}}"],
+            ["{{tsdk_r3_0}}", "`arrayLen()`, `arrayGet(i)`, `newArray()`, `newArrayWithElems(vals)`, `arrayPush(arr, val)`", "{{tsdk_r3_2}}"],
+            ["{{tsdk_r4_0}}", "`newObject()`, `newObjectWithProps(alloc, keys, vals)`, `setProp()`, `getProp()`, `objectKeys()`, `setWellKnownSymbol()`", "{{tsdk_r4_2}}"],
+            ["{{tsdk_r5_0}}", "`defineGlobal()`, `getGlobal()`, `defineFn()`, `newFunction()`, `newConstructor()`, `functionPrototype()`, `setPrototype()`", "{{tsdk_r5_2}}"],
+            ["{{tsdk_r6_0}}", "`newString(s)`, `newBigIntI64(v)`, `newBigIntU64(v)`, `toString(v)`, `toNumber(v)`, `call()`, `hasException()`, `regexSource()`", "{{tsdk_r6_2}}"],
+            ["{{tsdk_r7_0}}", "`uint8ArraySlice(v) ?[]u8`, `allocUint8Array(len) ?OwnedUint8Array`", "{{tsdk_r7_2}}"],
+            ["{{tsdk_r8_0}}", "`newExternal(ptr, tag, finalizer)`, `getExternal(val, tag)`, `freeExternal(val, tag)`", "{{tsdk_r8_2}}"],
+            ["{{tsdk_r9_0}}", "`throwTypeError()`, `throwRangeError()`, `throwError()`, `newErrorObject()`, `newTypedError()`, `throwValue()`", "{{tsdk_r9_2}}"],
+          ],
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// {{c_sdk_ref_title}}
+fn readNumericInput(val: zrun.Value) f64 {
+    if (val.asNumber()) |n| return n;
+    if (val.asString()) |s| return std.fmt.parseFloat(f64, s) catch 0;
+    return 0;
+}
+
+fn instValueFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    this_val: zrun.Value,
+    _: [*]const zrun.Value,
+    _: usize,
+) callconv(.c) zrun.Value {
+    const cur = engine.getProp(this_val, "_value").asNumber() orelse 0;
+    return zrun.Value.fromNumber(cur);
+}
+
+fn instAddFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    this_val: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    const cur = engine.getProp(this_val, "_value").asNumber() orelse 0;
+    const delta = if (argc >= 1) readNumericInput(args[0]) else 0;
+    engine.setProp(this_val, "_value", zrun.Value.fromNumber(cur + delta)) catch return zrun.Value.undefinedVal();
+    return this_val; // {{c_sdk_ref_chain}}
+}
+
+fn numeralFactoryFn(
+    engine: *zrun.Engine,
+    _: ?*anyopaque,
+    _: zrun.Value,
+    args: [*]const zrun.Value,
+    argc: usize,
+) callconv(.c) zrun.Value {
+    const obj = engine.newObject();
+    const initial = if (argc >= 1) readNumericInput(args[0]) else 0;
+    engine.setProp(obj, "_value", zrun.Value.fromNumber(initial)) catch return zrun.Value.undefinedVal();
+    engine.setProp(obj, "value", engine.newFunction("value", 0, instValueFn, null)) catch return zrun.Value.undefinedVal();
+    engine.setProp(obj, "add", engine.newFunction("add", 1, instAddFn, null)) catch return zrun.Value.undefinedVal();
+    return obj;
+}
+
+fn initPlugin(engine: *zrun.Engine) callconv(.c) c_int {
+    // {{c_sdk_ref_factory}}
+    const fn_obj = engine.newFunction("Numeral", 1, numeralFactoryFn, null);
+    engine.defineGlobal("Numeral", fn_obj) catch return 1;
+    return 0;
+}`,
+        },
+        { type: "callout", kind: "tip", title: "{{call_skip_title}}", text: "{{call_skip_text}}" },
+
         { type: "heading", text: "{{h_f567}}" },
         { type: "prose", text: "{{p_f567}}" },
         {

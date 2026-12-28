@@ -1,6 +1,6 @@
 window.ZRUN_DATA = {
   "version": "0.1.60",
-  "assetRev": "0.1.60-r10",
+  "assetRev": "0.1.60-r11",
   "tag": "v0.1.60",
   "repo": "https://github.com/carlos-sweb/z-run",
   "pagesUrl": "https://carlos-sweb.github.io/z-run",
