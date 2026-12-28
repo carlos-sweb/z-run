@@ -2079,7 +2079,9 @@ EOF`,
           type: "code",
           lang: "bash",
           code: `cat << 'EOF' > main.zig
+const std = @import("std");
 const zrun = @import("zrun_sdk");
+const config = @import("zrun_config");
 
 // Minimal native Zig function example (uncomment to expose to JavaScript).
 // For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
@@ -2098,12 +2100,14 @@ const zrun = @import("zrun_sdk");
 //     return zrun.Value.fromNumber(a + b);
 // }
 
-pub fn main() !void {
-    const engine = try zrun.Engine.init();
+pub fn main(init: std.process.Init) !void {
+    const engine = try zrun.Engine.initWithFeatures(config.features);
     defer engine.deinit();
 
+    try engine.setProcessArgs(init);
+    try config.registerPlugins(engine);
     // try engine.defineFn("add", 2, addNative, null);
-    try engine.evalFile("src/app.js");
+    try engine.evalFile(config.script);
 }
 EOF`,
         },
@@ -2646,15 +2650,17 @@ test "formatGreeting formats plugin greeting" {
           type: "code",
           lang: "zig",
           code: `// main.zig ({{c_main_excl}})
+const std = @import("std");
 const zrun = @import("zrun_sdk");
 const config = @import("zrun_config");
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     const engine = try zrun.Engine.initWithFeatures(config.features); // 1. {{c_m1}}
     defer engine.deinit();                                            // 2. {{c_m2}}
 
-    try config.registerPlugins(engine);                               // 3. {{c_m3}}
-    try engine.evalFile(config.script);                               // 4. {{c_m4}}
+    try engine.setProcessArgs(init);                                  // 3. os.args
+    try config.registerPlugins(engine);                               // 4. {{c_m3}}
+    try engine.evalFile(config.script);                               // 5. {{c_m4}}
 }`,
         },
         {

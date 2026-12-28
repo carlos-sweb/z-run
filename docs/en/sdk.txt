@@ -137,7 +137,9 @@ EOF
 
 ```bash
 cat << 'EOF' > main.zig
+const std = @import("std");
 const zrun = @import("zrun_sdk");
+const config = @import("zrun_config");
 
 // Minimal native Zig function example (uncomment to expose to JavaScript).
 // For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
@@ -156,12 +158,14 @@ const zrun = @import("zrun_sdk");
 //     return zrun.Value.fromNumber(a + b);
 // }
 
-pub fn main() !void {
-    const engine = try zrun.Engine.init();
+pub fn main(init: std.process.Init) !void {
+    const engine = try zrun.Engine.initWithFeatures(config.features);
     defer engine.deinit();
 
+    try engine.setProcessArgs(init);
+    try config.registerPlugins(engine);
     // try engine.defineFn("add", 2, addNative, null);
-    try engine.evalFile("src/app.js");
+    try engine.evalFile(config.script);
 }
 EOF
 ```

@@ -2098,7 +2098,9 @@ EOF
 
 ```bash
 cat << 'EOF' > main.zig
+const std = @import("std");
 const zrun = @import("zrun_sdk");
+const config = @import("zrun_config");
 
 // Minimal native Zig function example (uncomment to expose to JavaScript).
 // For more information, visit https://carlos-sweb.github.io/z-run/#!/es/docs/sdk
@@ -2117,12 +2119,14 @@ const zrun = @import("zrun_sdk");
 //     return zrun.Value.fromNumber(a + b);
 // }
 
-pub fn main() !void {
-    const engine = try zrun.Engine.init();
+pub fn main(init: std.process.Init) !void {
+    const engine = try zrun.Engine.initWithFeatures(config.features);
     defer engine.deinit();
 
+    try engine.setProcessArgs(init);
+    try config.registerPlugins(engine);
     // try engine.defineFn("add", 2, addNative, null);
-    try engine.evalFile("src/app.js");
+    try engine.evalFile(config.script);
 }
 EOF
 ```
@@ -2645,15 +2649,17 @@ These files live at the root so you can test the raw plugin inside the real `z-r
 
 ```zig
 // main.zig (Always excluded from `z-run sdk plugin pack`)
+const std = @import("std");
 const zrun = @import("zrun_sdk");
 const config = @import("zrun_config");
 
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     const engine = try zrun.Engine.initWithFeatures(config.features); // 1. Initializes the JS engine (z-interpreter) inside libzrun-core.a
     defer engine.deinit();                                            // 2. Releases the engine and GC on exit
 
-    try config.registerPlugins(engine);                               // 3. Calls every active `zrun_plugin_*_init(engine)` in zrun_config.zig
-    try engine.evalFile(config.script);                               // 4. Runs src/app.js with the plugin global registered
+    try engine.setProcessArgs(init);                                  // 3. os.args
+    try config.registerPlugins(engine);                               // 4. Calls every active `zrun_plugin_*_init(engine)` in zrun_config.zig
+    try engine.evalFile(config.script);                               // 5. Runs src/app.js with the plugin global registered
 }
 ```
 
