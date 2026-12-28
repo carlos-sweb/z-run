@@ -41,7 +41,7 @@ z-run is a minimal JavaScript and TypeScript script runtime written from scratch
 | [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
 | [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
 | [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
-| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 69 voca.js-compatible string utilities |
 
 ---
 

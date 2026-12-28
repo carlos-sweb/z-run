@@ -289,5 +289,5 @@ try {
 ## Navigation
 
 - Previous: [Data & Document Formats](https://carlos-sweb.github.io/z-run/docs/en/formats.txt)
-- Next: [Voca (68 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt)
+- Next: [Voca (69 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt)
 - Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)

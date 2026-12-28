@@ -152,6 +152,6 @@ console.log(decoded.version, decoded.ecc, decoded.errorsCorrected);
 
 ## Navigation
 
-- Previous: [Voca (68 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt)
+- Previous: [Voca (69 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt)
 - Next: [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/en/fetch.txt)
 - Full index: [llms.txt](https://carlos-sweb.github.io/z-run/llms.txt)
