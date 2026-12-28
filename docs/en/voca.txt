@@ -1,6 +1,6 @@
-# Voca (68 String Utilities) (-Dvoca=true)
+# Voca (69 String Utilities) (-Dvoca=true)
 
-> voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+> voca.js-compatible string library written in Zig: 69 utilities across 10 chapters plus fluent chaining.
 
 - **Version**: v0.1.60
 - **Section**: `voca` — Native Libraries (`stdlib`)
@@ -12,7 +12,7 @@
 
 ---
 
-`Voca` exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
+`Voca` exposes all 69 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
 
 ```js
 Voca.slugify("Café del Mar!");                           // "cafe-del-mar"

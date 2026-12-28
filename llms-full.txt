@@ -48,7 +48,7 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 | [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
 | [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
 | [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
-| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 69 voca.js-compatible string utilities |
 
 ## Complete Documentation (Single File)
 
@@ -74,7 +74,7 @@ curl -fsSL https://carlos-sweb.github.io/z-run/install.sh | bash
 - [Global Crypto (9 Sub-modules)](https://carlos-sweb.github.io/z-run/docs/en/crypto.txt): Native Zig cryptography: UUID, CSPRNG, hashing, HMAC, AEAD encryption, Argon2id, Base32, TOTP, and JWS.
 - [Data & Document Formats](https://carlos-sweb.github.io/z-run/docs/en/formats.txt): Native Zig parsers and serializers for JSON, YAML, TOML, KDL v2.0.0, Markdown (CommonMark 0.31.2), and W3C XML 1.0.
 - [ParseArgs (4-Tier CLI Parser)](https://carlos-sweb.github.io/z-run/docs/en/parseargs.txt): Native CLI argument parsing powered by libzargs (C-ABI v1 plugin): from POSIX tokenizer over os.args up to nested typed subcommand trees with structured error codes.
-- [Voca (68 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt): voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+- [Voca (69 String Utilities)](https://carlos-sweb.github.io/z-run/docs/en/voca.txt): voca.js-compatible string library written in Zig: 69 utilities across 10 chapters plus fluent chaining.
 - [QR Codes (z-libqr)](https://carlos-sweb.github.io/z-run/docs/en/qr.txt): Full ISO/IEC 18004 QR encoder, renderer (SVG / ASCII / PNG), and decoder powered by `z-libqr` with all 3 Tiers (`Qr.t1`, `Qr.t2`, `Qr.t3`).
 - [Fetch API (HTTP / TLS)](https://carlos-sweb.github.io/z-run/docs/en/fetch.txt): Pure-Zig WHATWG Fetch client (HTTP/1.1 + TLS 1.2/1.3, 0 C dependencies) as an optional SDK plugin.
 - [Cross-Platform Shell (z-shell)](https://carlos-sweb.github.io/z-run/docs/en/shell.txt): Pure-Zig cross-platform command and pipeline execution via injection-proof Shell`...` templates and os.shell(...), with zero /bin/sh or cmd.exe delegation.
@@ -125,7 +125,7 @@ z-run is a minimal JavaScript and TypeScript script runtime written from scratch
 | [z-md](https://github.com/carlos-sweb/z-md) | v1.0.1 | Pure-Zig CommonMark 0.31.2 parser, AST & HTML5 renderer with safe mode (652/652 official spec) |
 | [z-xml](https://github.com/carlos-sweb/z-xml) | v0.1.3 | Pure-Zig W3C XML 1.0 (5th Ed.) parser, AST & serializer with Billion Laughs protection (568/568 xmltest+oasis) |
 | [z-shell](https://github.com/carlos-sweb/z-shell) | v0.1.1 | Pure-Zig cross-platform shell engine without /bin/sh or cmd.exe (pipelines, builtins, globs, $(...), timeouts & injection-proof templates) |
-| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 68 voca.js-compatible string utilities |
+| [z-args](https://github.com/carlos-sweb/z-args) / [z-voca](https://github.com/carlos-sweb/z-voca) | v0.4.0 / v0.4.0 | 4-tier CLI argument parsing and 69 voca.js-compatible string utilities |
 
 ---
 
@@ -1051,13 +1051,13 @@ try {
 
 ---
 
-## 11. Voca (68 String Utilities) (-Dvoca=true)
+## 11. Voca (69 String Utilities) (-Dvoca=true)
 
-> voca.js-compatible string library written in Zig: 68 utilities across 10 chapters plus fluent chaining.
+> voca.js-compatible string library written in Zig: 69 utilities across 10 chapters plus fluent chaining.
 
 - **Section**: `voca` | **Standalone file**: https://carlos-sweb.github.io/z-run/docs/en/voca.txt | **Web**: https://carlos-sweb.github.io/z-run/#!/en/docs/voca
 
-`Voca` exposes all 68 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
+`Voca` exposes all 69 utilities across the 10 `voca.js` chapters (`Case`, `Chop`, `Count`, `Escape`, `Format`, `Index`, `Manipulate`, `Query`, `Split`, `Strip`), plus `Voca.version` and fluent chaining via `Voca.chain(str)...value()`.
 
 ```js
 Voca.slugify("Café del Mar!");                           // "cafe-del-mar"
@@ -2024,7 +2024,7 @@ yaml = false             # YAML 1.2 (libzyaml v1.0.0; false links ~2.9 KB stub)
 toml = false             # TOML 1.0 (libztoml v1.0.0; false links ~2.7 KB stub)
 crypto = false           # Plugin libzcrypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws)
 args = false             # Plugin libzargs (all 4 tiers: simple/Builder/Schema/Commands)
-voca = false             # Plugin libzvoca (all 67 Voca.* methods + chain)
+voca = false             # Plugin libzvoca (all 69 Voca.* methods + chain)
 qr = false               # Plugin libzqr (Qr.* Tiers 1-3, SVG/PNG/ASCII/decode)
 fetch = false            # Plugin libzfetch (WHATWG fetch(), Headers, HTTP/1.1 + TLS)
 dom = false              # Plugin libzdom (WHATWG DOM Engine: z-html + z-css + querySelector + getComputedStyle)
@@ -2310,7 +2310,7 @@ Both the `z-run` CLI binary itself and your SDK projects use the exact same modu
 | libzmd.a / .lib / .so / .dll | v1.0.1 | 4.1 MB (14 targets, 0 C deps) | Optional plugin (`md = false`): CommonMark 0.31.2 (`Markdown.toHtml`, `render`, `parse`, 652/652 official spec) |
 | libzxml.a / .lib / .so / .dll | v0.1.3 | 2.7 MB (14 targets, 0 C deps) | Optional plugin (`xml = false`): W3C XML 1.0 5th Ed. (`XML.parse`, `format`, `stringify`, 568/568 xmlconf) |
 | libzshell.a / .lib / .so / .dll | v0.1.1 | 14 targets (0 C deps) | Optional plugin (`shell = false`): pure-Zig cross-platform shell engine (`Shell` + `os.shell`) |
-| libzvoca.a / .lib / .so | v0.4.0 | 6.0 MB (12 targets) | External plugin: complete Voca.* (all 67 methods + Voca.chain + version) |
+| libzvoca.a / .lib / .so | v0.4.0 | 6.0 MB (12 targets) | External plugin: complete Voca.* (all 69 methods + Voca.chain + version) |
 | libzargs.a / .lib / .so | v0.4.0 | 908 KB (12 targets) | External plugin: complete ParseArgs (all 4 tiers: simple, Builder, Schema, Commands + os.argsParser) |
 | libzcrypto.a / .lib / .so | v0.3.0 | 1.5 MB (12 targets) | External plugin: complete Crypto (all 9 namespaces: uuid/random/hash/hmac/aead/password/base32/totp/jws + os.crypto) |
 | libzqr_t{1,2,3}.a / .lib / .so / .dll | v1.7.0 | 4.6 MB (14 targets, pure-Zig PNG) | Optional plugin (`qr = false` by default): `Qr` + `Qr.t1`/`t2`/`t3` (ISO/IEC 18004 encode, SVG, ASCII, decode, Structured Append) |
