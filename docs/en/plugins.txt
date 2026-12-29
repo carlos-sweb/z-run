@@ -484,7 +484,7 @@ z-run sdk plugin test
 z-run sdk plugin pack
 ```
 
-```text
+```blood
 // package.blood
 Package {
     name: "bloodstats"
@@ -499,7 +499,7 @@ Package {
 }
 ```
 
-```text
+```blood
 // lib.blood — Dynamic heap buffer (Vec<f64>) inside a std.hot opaque u64 handle
 pub struct StatsBuf {
     values: Vec<f64>

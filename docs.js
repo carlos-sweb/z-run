@@ -2876,7 +2876,7 @@ z-run sdk plugin pack`,
         },
         {
           type: "code",
-          lang: "text",
+          lang: "blood",
           code: `// package.blood
 Package {
     name: "bloodstats"
@@ -2892,7 +2892,7 @@ Package {
         },
         {
           type: "code",
-          lang: "text",
+          lang: "blood",
           code: `// lib.blood — {{c_blood_lib}}
 pub struct StatsBuf {
     values: Vec<f64>

@@ -192,10 +192,35 @@
     });
   }
 
+  // --- Custom Prism.js grammar for Blood (https://blood-lang.org/) ---
+  if (window.Prism && window.Prism.languages && !window.Prism.languages.blood) {
+    window.Prism.languages.blood = {
+      comment: {
+        pattern: /\/\/.*/,
+        greedy: true,
+      },
+      string: {
+        pattern: /c?"(?:\\.|[^"\\\r\n])*"/,
+        greedy: true,
+      },
+      annotation: {
+        pattern: /@[a-zA-Z_]\w*/,
+        alias: "decorator",
+      },
+      keyword: /\b(?:pub|priv|fn|struct|enum|union|trait|impl|let|mut|move|const|static|match|if|else|while|for|in|loop|break|continue|return|needs|fails|provide|try|catch|defer|errdefer|test|assert|extern|service|namespace|linear|as|where|Package|Ffi|Link|Dep|Grant)\b/,
+      boolean: /\b(?:true|false)\b/,
+      "class-name": /\b(?:u8|u16|u32|u64|u128|i8|i16|i32|i64|i128|f32|f64|bool|char|str|Vec|Option|Result|Bytes|Map|Set|Ptr|MutPtr|CStr|CSize|StatsBuf|Some|None|Ok|Err)\b/,
+      function: /\b[a-z_]\w*(?=\s*(?:<[^>]+>)?\s*\()/,
+      number: /\b(?:0x[\da-fA-F_]+|0b[01_]+|0o[0-7_]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?:[ui](?:8|16|32|64|128)|f(?:32|64))?)\b/,
+      operator: /=>|->|\.\.=|\.\.|&&|\|\||[=!<>]=|[-+*/%=&|^!<>?]/,
+      punctuation: /[{}[\];(),.:]/,
+    };
+  }
+
   // --- Prism.js syntax highlighter helper ---
   function highlightCode(code, lang) {
     if (!window.Prism || !window.Prism.languages) return null;
-    const map = { js: "javascript", ts: "typescript", sh: "bash", bash: "bash", zig: "zig" };
+    const map = { js: "javascript", ts: "typescript", sh: "bash", bash: "bash", zig: "zig", blood: "blood" };
     const key = map[lang] || lang;
     const grammar = window.Prism.languages[key];
     if (!grammar) return null;
