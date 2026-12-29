@@ -1083,7 +1083,18 @@
       "c_sdk_ref_chain": "retornar this_val para encadear: Counter(10).add(5).value()",
       "c_sdk_ref_factory": "Expor uma função invocável como global; anexar métodos estáticos com engine.setProp(fn_obj, ...)",
       "call_skip_title": "Verificando o tree-shaking (`sdk check` vs `sdk build`)",
-      "call_skip_text": "`z-run sdk check` verifica features oficiais e lista plugins ativos (`+ hello`). Quando um plugin em `[plugins]` não é usado, **`z-run sdk build`** exibe `skipped (unused in JS/TS; add # pin in zrun.toml to force)` e omite seu arquivo e `extern fn` de `.zig-cache/zrun_config.zig`."
+      "call_skip_text": "`z-run sdk check` verifica features oficiais e lista plugins ativos (`+ hello`). Quando um plugin em `[plugins]` não é usado, **`z-run sdk build`** exibe `skipped (unused in JS/TS; add # pin in zrun.toml to force)` e omite seu arquivo e `extern fn` de `.zig-cache/zrun_config.zig`.",
+      "h_blood": "13. Exemplo: Plugin com memória dinâmica escrito em Blood (`BloodStats`)",
+      "p_blood": "Exemplo real multi-linguagem envolvendo uma biblioteca estática de **Blood (`0.0.26`)** (`libbloodstats.a`) com um `Vec<f64>` dinâmico no heap dentro de um handle opaco `std.hot` (0 globais mutáveis, 0 `std.Unsafe`). O adaptador Zig C-ABI v1 vincula o handle de Blood ao GC do `z-run` via `newExternal`, `finalizer`, `freeExternal` e `Symbol.dispose`.",
+      "c_blood_step1": "Compilar a biblioteca estática de Blood + header C para Linux musl",
+      "c_blood_step2": "Criar o plugin, vincular libbloodstats.a no build.zig, testar e empacotar",
+      "c_blood_lib": "Buffer dinâmico no heap (Vec<f64>) dentro de um handle opaco u64 de std.hot",
+      "c_blood_libc": "O runtime de Blood requer libc (setjmp/longjmp, mmap, dprintf, etc.)",
+      "c_blood_zig": "Vincular o handle de Blood ao GC do z-run com newExternal + finalizer + Symbol.dispose",
+      "c_blood_thread": "Registrar a thread host no runtime de Blood",
+      "c_blood_close": "Liberação determinística (instâncias abertas são liberadas pelo finalizer do GC)",
+      "call_blood_title": "Por que `libc = true` é necessário com staticlibs de Blood",
+      "call_blood_text": "O runtime embutido de Blood usa símbolos padrão de `libc` (`_setjmp`, `_longjmp`, `dprintf`, `snprintf`, `mmap`, `open`/`read`/`write`/`close`, `free`, `syscall`) para traps e unwinding. Definir `libc = true` em `zrun-plugin.toml` vincula `musl` estaticamente no binário final sem dependências externas em runtime."
     }
   }
 }

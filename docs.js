@@ -2859,6 +2859,208 @@ old   = "path:../my-old"                   # off   # {{c_ov_off}}`,
             ["`z-run sdk build [--rebuild-plugins] [--allow-build-scripts]`", "{{tr_role_c}}", "{{tr_r7}}"],
           ],
         },
+
+        { type: "heading", text: "{{h_blood}}" },
+        { type: "prose", text: "{{p_blood}}" },
+        {
+          type: "code",
+          lang: "bash",
+          code: `# 1. {{c_blood_step1}}
+blood check && blood test
+blood build . --release --emit staticlib --emit-header bloodstats.h --target x86_64-linux-musl -o libbloodstats.a
+
+# 2. {{c_blood_step2}}
+z-run sdk plugin-zig init bloodstats
+z-run sdk plugin test
+z-run sdk plugin pack`,
+        },
+        {
+          type: "code",
+          lang: "text",
+          code: `// package.blood
+Package {
+    name: "bloodstats"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: [
+            "blood_stats_new", "blood_stats_push", "blood_stats_count",
+            "blood_stats_sum", "blood_stats_mean", "blood_stats_min",
+            "blood_stats_max", "blood_stats_clear", "blood_stats_free",
+        ]
+    }
+}`,
+        },
+        {
+          type: "code",
+          lang: "text",
+          code: `// lib.blood — {{c_blood_lib}}
+pub struct StatsBuf {
+    values: Vec<f64>
+    sum: f64
+    min_val: f64
+    max_val: f64
+}
+
+@export("blood_stats_new")
+pub fn blood_stats_new() -> u64 {
+    let s = StatsBuf { values: Vec.with_capacity<f64>(16), sum: 0.0, min_val: 0.0, max_val: 0.0 }
+    match std.hot.try_box_new(move s) { .Ok(h) => h, .Err(_) => 0 }
+}
+
+@export("blood_stats_push")
+pub fn blood_stats_push(handle: u64, x: f64) -> u64 {
+    let res = std.hot.try_with_box_mut<StatsBuf, u64>(handle, |mut s| {
+        if s.values.is_empty() { s.min_val = x; s.max_val = x }
+        else {
+            if x < s.min_val { s.min_val = x }
+            if x > s.max_val { s.max_val = x }
+        }
+        s.values.push(x)
+        s.sum = s.sum + x
+        s.values.len()
+    })
+    match res { .Some(len) => len, .None => 0 }
+}
+
+@export("blood_stats_mean")
+pub fn blood_stats_mean(handle: u64) -> f64 {
+    match std.hot.try_with_box<StatsBuf, f64>(handle, |s| {
+        let n = s.values.len()
+        if n == 0 { 0.0 } else { s.sum / n.to_f64() }
+    }) { .Some(v) => v, .None => 0.0 }
+}
+
+@export("blood_stats_free")
+pub fn blood_stats_free(handle: u64) -> bool {
+    std.hot.try_box_drop<StatsBuf>(handle)
+}`,
+        },
+        {
+          type: "code",
+          lang: "toml",
+          code: `# zrun-plugin.toml ({{c_blood_libc}})
+[plugin]
+name = "bloodstats"
+version = "0.1.0"
+abi = 1
+lang = "zig"
+global = "BloodStats"
+init = "zrun_plugin_bloodstats_init"
+lib = "bloodstats_plugin"
+entry = "plugin.zig"
+libc = true
+
+[native]
+libs = ["bloodstats"]`,
+        },
+        {
+          type: "code",
+          lang: "zig",
+          code: `// plugin.zig — {{c_blood_zig}}
+const std = @import("std");
+const builtin = @import("builtin");
+const zrun = @import("zrun_sdk");
+
+extern fn blood_stats_new() callconv(.c) u64;
+extern fn blood_stats_push(handle: u64, x: f64) callconv(.c) u64;
+extern fn blood_stats_count(handle: u64) callconv(.c) u64;
+extern fn blood_stats_sum(handle: u64) callconv(.c) f64;
+extern fn blood_stats_mean(handle: u64) callconv(.c) f64;
+extern fn blood_stats_min(handle: u64) callconv(.c) f64;
+extern fn blood_stats_max(handle: u64) callconv(.c) f64;
+extern fn blood_stats_clear(handle: u64) callconv(.c) bool;
+extern fn blood_stats_free(handle: u64) callconv(.c) bool;
+extern fn blood_thread_enter() callconv(.c) i32;
+
+const STATS_TAG: u32 = 0x424C_5354;
+const KEY_EXT = "__bs_ext";
+const KEY_PROTO = "__bs_proto";
+
+fn statsFinalizer(ptr: ?*anyopaque) callconv(.c) void {
+    const p = ptr orelse return;
+    _ = blood_stats_free(@intFromPtr(p));
+}
+
+fn requireHandle(e: *zrun.Engine, this_val: zrun.Value) ?u64 {
+    const ext = e.getProp(this_val, KEY_EXT);
+    if (ext.isUndefined() or ext.isNull()) {
+        _ = e.throwTypeError("BloodStats: invalid or closed instance");
+        return null;
+    }
+    const ptr = e.getExternal(ext, STATS_TAG) orelse {
+        _ = e.throwTypeError("BloodStats: instance already closed");
+        return null;
+    };
+    return @intFromPtr(ptr);
+}
+
+fn ctorFn(e: *zrun.Engine, _: ?*anyopaque, _: zrun.Value, args: [*]const zrun.Value, argc: usize) callconv(.c) zrun.Value {
+    const handle = blood_stats_new();
+    if (handle == 0) return e.throwError("BloodStats: failed to allocate buffer");
+
+    const obj = e.newObject();
+    const proto = e.getProp(e.getGlobal("BloodStats"), KEY_PROTO);
+    if (proto.isObject()) e.setPrototype(obj, proto) catch {};
+
+    const ext = e.newExternal(@ptrFromInt(handle), STATS_TAG, statsFinalizer);
+    e.setProp(obj, KEY_EXT, ext) catch {
+        _ = blood_stats_free(handle);
+        return e.throwError("BloodStats: failed to bind external handle");
+    };
+
+    if (argc >= 1 and args[0].isArray()) {
+        for (0..args[0].arrayLen()) |i| {
+            if (args[0].arrayGet(i).asNumber()) |num| _ = blood_stats_push(handle, num);
+        }
+    }
+    return obj;
+}
+
+fn closeFn(e: *zrun.Engine, _: ?*anyopaque, this_val: zrun.Value, _: [*]const zrun.Value, _: usize) callconv(.c) zrun.Value {
+    const ext = e.getProp(this_val, KEY_EXT);
+    if (!ext.isUndefined() and !ext.isNull()) {
+        e.freeExternal(ext, STATS_TAG);
+        e.setProp(this_val, KEY_EXT, zrun.Value.nullVal()) catch {};
+    }
+    return zrun.Value.undefinedVal();
+}
+
+fn initPlugin(e: *zrun.Engine) callconv(.c) c_int {
+    _ = blood_thread_enter(); // {{c_blood_thread}}
+    const ctor = e.newConstructor("BloodStats", 1, ctorFn, null);
+    const proto = e.functionPrototype(ctor);
+    e.setProp(proto, "push", e.newFunction("push", 1, pushFn, null)) catch return 1;
+    e.setProp(proto, "summary", e.newFunction("summary", 0, summaryFn, null)) catch return 1;
+    const close_fn = e.newFunction("close", 0, closeFn, null);
+    e.setProp(proto, "close", close_fn) catch return 1;
+    e.setWellKnownSymbol(proto, .dispose, close_fn) catch {};
+    e.setProp(ctor, KEY_PROTO, proto) catch return 1;
+    e.defineGlobal("BloodStats", ctor) catch return 1;
+    return 0;
+}`,
+        },
+        {
+          type: "code",
+          lang: "js",
+          code: `// src/app.js
+const s = new BloodStats([10, 20, 30]);
+s.push(40);
+s.push(100);
+console.log("summary:", JSON.stringify(s.summary()));
+// {"count":5,"sum":200,"mean":40,"min":10,"max":100}
+
+s.clear();
+for (let i = 1; i <= 10000; i++) s.push(i);
+console.log("1..10000:", JSON.stringify(s.summary()));
+// {"count":10000,"sum":50005000,"mean":5000.5,"min":1,"max":10000}
+
+s.close(); // {{c_blood_close}}
+try { s.count(); } catch (err) {
+  console.log("after close:", err.name, "-", err.message);
+  // TypeError - BloodStats: invalid or closed instance
+}`,
+        },
+        { type: "callout", kind: "note", title: "{{call_blood_title}}", text: "{{call_blood_text}}" },
       ],
     },
   ];
