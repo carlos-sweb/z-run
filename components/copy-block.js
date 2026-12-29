@@ -44,11 +44,11 @@
         "div",
         {
           class:
-            "theme-code group relative flex items-center justify-between gap-3 rounded-xl bg-[#0E1015] border border-[#262A36] hover:border-[#F5A623]/50 transition-colors " +
+            "theme-code group relative flex items-center justify-between gap-3 w-full max-w-full min-w-0 rounded-xl bg-[#0E1015] border border-[#262A36] hover:border-[#F5A623]/50 transition-colors " +
             (compact ? "px-3.5 py-2.5" : "px-4 py-3.5"),
         },
         [
-          m("div", { class: "flex items-center gap-2.5 overflow-x-auto font-mono text-xs sm:text-sm whitespace-nowrap" }, [
+          m("div", { class: "flex items-center gap-2.5 overflow-x-auto min-w-0 flex-1 font-mono text-xs sm:text-sm whitespace-nowrap" }, [
             prefix ? m("span", { class: "theme-amber text-[#F5A623] select-none font-semibold" }, prefix) : null,
             m("code", { class: "theme-ink text-[#F4F5F7]" }, text),
           ]),

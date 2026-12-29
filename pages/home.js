@@ -13,7 +13,7 @@
       return Layout([
         m("section", { class: "hero-grid border-b border-[#262A36]/70" }, [
           m("div", { class: "max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-20 lg:pt-20 lg:pb-24 grid lg:grid-cols-12 gap-10 lg:gap-12 items-center" }, [
-            m("div", { class: "lg:col-span-6 space-y-6" }, [
+            m("div", { class: "lg:col-span-6 space-y-6 min-w-0" }, [
               m("div", { class: "inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#13151B] border border-[#262A36] text-xs font-mono" }, [
                 m("span", { class: "w-2 h-2 rounded-full bg-[#4ADE80]" }),
                 m("span", { class: "text-[#F4F5F7]" }, "Test262 100.00%"),
@@ -41,7 +41,7 @@
                 ]),
               ]),
             ]),
-            m("div", { class: "lg:col-span-6" }, m(TerminalShowcase)),
+            m("div", { class: "lg:col-span-6 min-w-0" }, m(TerminalShowcase)),
           ]),
         ]),
 
@@ -80,14 +80,14 @@
         // Quick 3-step banner
         m("section", { class: "max-w-6xl mx-auto px-4 sm:px-6 mt-20" }, [
           m("div", { class: "rounded-2xl bg-[#13151B] border border-[#262A36] p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-center" }, [
-            m("div", { class: "lg:col-span-5" }, [
+            m("div", { class: "lg:col-span-5 min-w-0" }, [
               m("h2", { class: "font-display text-2xl sm:text-3xl font-bold text-[#F4F5F7]" }, t.home.quickTitle),
               m("p", { class: "text-sm text-[#949BA8] mt-2 leading-relaxed" }, t.home.quickSub),
               m("div", { class: "mt-5" },
                 m(m.route.Link, { href: Lang.path("/install"), class: "text-sm font-semibold text-[#F5A623] hover:underline" }, t.home.quickLink)
               ),
             ]),
-            m("div", { class: "lg:col-span-7 space-y-3" }, [
+            m("div", { class: "lg:col-span-7 space-y-3 min-w-0" }, [
               m(CopyBlock, { text: D.installCmd, compact: true }),
               m(CopyBlock, { text: "z-run -e 'console.log(Crypto.uuid.v7())'", compact: true }),
               m(CopyBlock, { text: "z-run compile app.ts -o ./app", compact: true }),

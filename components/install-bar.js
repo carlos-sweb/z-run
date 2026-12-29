@@ -12,7 +12,7 @@
       const { CopyBlock } = window.ZRUN.components;
       const tabs = Lang.t().installTabs;
       const current = tabs.find((x) => x.id === vnode.state.active) || tabs[0];
-      return m("div", { class: "w-full max-w-2xl" }, [
+      return m("div", { class: "w-full max-w-2xl min-w-0" }, [
         m("div", { class: "flex flex-wrap items-center gap-1.5 mb-2.5" },
           tabs.map((tab) => {
             const active = tab.id === current.id;

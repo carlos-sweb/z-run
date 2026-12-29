@@ -11,14 +11,14 @@
     view(vnode) {
       const demos = Lang.t().demos;
       const demo = demos.find((d) => d.id === vnode.state.active) || demos[0];
-      return m("div", { class: "terminal-dark rounded-2xl bg-[#11131A] terminal-shadow overflow-hidden border border-[#262A36]" }, [
-        m("div", { class: "flex items-center justify-between gap-2 px-4 py-2.5 bg-[#171A23] border-b border-[#262A36]" }, [
-          m("div", { class: "flex items-center gap-1.5" }, [
+      return m("div", { class: "terminal-dark w-full max-w-full min-w-0 rounded-2xl bg-[#11131A] terminal-shadow overflow-hidden border border-[#262A36]" }, [
+        m("div", { class: "flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 bg-[#171A23] border-b border-[#262A36] min-w-0" }, [
+          m("div", { class: "flex items-center gap-1.5 shrink-0" }, [
             m("span", { class: "w-2.5 h-2.5 rounded-full bg-[#FF5F56]/80" }),
             m("span", { class: "w-2.5 h-2.5 rounded-full bg-[#FFBD2E]/80" }),
             m("span", { class: "w-2.5 h-2.5 rounded-full bg-[#27C93F]/80" }),
           ]),
-          m("div", { class: "flex items-center gap-1 overflow-x-auto" },
+          m("div", { class: "flex items-center gap-1 overflow-x-auto min-w-0 flex-1 justify-start sm:justify-end" },
             demos.map((d) => {
               const active = d.id === demo.id;
               return m(
@@ -37,7 +37,7 @@
             })
           ),
         ]),
-        m("div", { class: "p-5 font-mono text-xs sm:text-[13px] leading-relaxed overflow-x-auto min-h-[290px]" }, [
+        m("div", { class: "p-4 sm:p-5 font-mono text-xs sm:text-[13px] leading-relaxed overflow-x-auto min-h-[290px] w-full max-w-full min-w-0" }, [
           demo.code
             ? m("div", { class: "mb-3 pb-3 border-b border-[#262A36]/80" }, [
                 m("div", { class: "text-[11px] text-[#6B7280] mb-1.5" }, "// app.ts"),
