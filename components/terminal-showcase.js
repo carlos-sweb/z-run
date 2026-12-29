@@ -39,7 +39,7 @@
         ]),
         m("div", { class: "p-4 sm:p-5 font-mono text-xs sm:text-[13px] leading-relaxed overflow-x-auto min-h-[290px] w-full max-w-full min-w-0" }, [
           demo.code
-            ? m("div", { class: "mb-3 pb-3 border-b border-[#262A36]/80" }, [
+            ? m("div", { class: "mb-3 pb-3 border-b border-[#262A36]/80 text-[#E5E7EB]" }, [
                 m("div", { class: "text-[11px] text-[#6B7280] mb-1.5" }, "// app.ts"),
                 demo.code.map((line) => m("div", { class: "whitespace-pre" }, m.trust(line))),
               ])

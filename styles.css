@@ -131,6 +131,7 @@ html.light :not(.terminal-dark):not(.terminal-dark *)[class*="text-[#F5A623]"] {
 html.light :not(.terminal-dark):not(.terminal-dark *)[class*="text-[#38BDF8]"] { color: var(--accent-blue) !important; }
 
 /* Terminal syntax classes (terminal chrome is always dark for ANSI readability) */
+.terminal-dark { color: #E5E7EB; }
 .t-yellow { color: #F5A623; }
 .t-green  { color: var(--term-green); }
 .t-cyan   { color: var(--term-cyan); }
